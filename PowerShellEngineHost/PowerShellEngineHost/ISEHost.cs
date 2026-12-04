@@ -19,7 +19,16 @@ public static class EventKinds
     public const int CommandStarted = 8;
     public const int CommandFinished = 9;
     public const int InputRequested = 10;
-    public const int InputEcho = 11;
+    // 11 is retired: it was the echo of typed input, which the console pane has always done for
+    // itself, so nothing has ever been sent with it. The number is left out rather than reused,
+    // so an old log line that mentions it stays what it is.
+    /// <summary>
+    /// A line is wanted and must not be echoed: <c>Read-Host -AsSecureString</c> and
+    /// <c>Get-Credential</c> ask for a password, and the console pane's input line is an ordinary
+    /// text control that shows what is typed into it. The number says "draw stars instead", the
+    /// text carries the location exactly as an ordinary input request does.
+    /// </summary>
+    public const int InputMasked = 13;
     /// <summary>
     /// One module's verdict from the background verifier: whether it imports into a fresh
     /// PowerShell 7 session and, if not, why. The Commands panel uses these to hide commands
@@ -84,11 +93,28 @@ public sealed class ISEHost : PSHost
     public override System.Globalization.CultureInfo CurrentUICulture
         => System.Globalization.CultureInfo.CurrentUICulture;
 
+    /// <summary>
+    /// Refuses to suspend the pipeline, in words the console pane can show.
+    ///
+    /// A nested prompt is a console feature: the engine stops the pipeline, the host prints a
+    /// second prompt, and what is typed there runs before the first one resumes. This window has
+    /// one input line, and it belongs to the command that is running. Saying so is the whole
+    /// answer, and it has to be a normal error rather than a <c>NotImplementedException</c>:
+    /// this is called from inside <c>Invoke</c>, and an exception that arrives there with nothing
+    /// to say reads in the pane as a crash of the session rather than as a host that will not do
+    /// the one thing being asked of it. The pipeline fails; the runspace stays usable.
+    /// </summary>
     public override void EnterNestedPrompt()
-        => throw new NotImplementedException("Nested prompts are not supported by the PS7 ISE host.");
+        => throw new InvalidOperationException(
+            "The PS7 ISE host has one prompt and cannot suspend a running command to ask a second "
+            + "question. Stop the command (Ctrl+C) and run that step on its own.");
 
-    public override void ExitNestedPrompt()
-        => throw new NotImplementedException("Nested prompts are not supported by the PS7 ISE host.");
+    /// <summary>
+    /// Nothing to unwind: <see cref="EnterNestedPrompt"/> never got in, so no pipeline is held
+    /// and there is no second prompt to leave. Throwing here would only turn a refusal the user
+    /// has already been told about into a second one, in the middle of cleaning up the first.
+    /// </summary>
+    public override void ExitNestedPrompt() { }
 
     public override void NotifyBeginApplication() { }
 
@@ -179,8 +205,13 @@ public sealed class ISEHostUserInterface : PSHostUserInterface
 
     public override System.Security.SecureString ReadLineAsSecureString()
     {
+        // Asked for as a line that must not be echoed. The characters still arrive through the
+        // console's input line, because that is the only input this window has, but the pane draws
+        // stars over them and keeps the line out of its command history, which is what
+        // -AsSecureString promises and what it used not to get: the password sat on the screen in
+        // plain text while it was being typed.
         var secure = new System.Security.SecureString();
-        foreach (char c in _session.ReadLine()) secure.AppendChar(c);
+        foreach (char c in _session.ReadLineMasked()) secure.AppendChar(c);
         return secure;
     }
 
@@ -301,20 +332,6 @@ public sealed class ISERawUserInterface : PSHostRawUserInterface
     {
         _defaultForeground = _foreground;
         _defaultBackground = _background;
-    }
-
-    /// <summary>
-    /// Puts the colours back the way the session likes them. Nothing calls this today: a command
-    /// that sets <c>$Host.UI.RawUI.ForegroundColor</c> means to set it for what follows, the way
-    /// the real console does, so the session does not undo it. It stays because
-    /// <c>PSHostRawUserInterface</c> has no <c>ResetColor</c> to override, so a script that wants
-    /// its colours back has no other way to ask - the front end hands this to one if that ever
-    /// comes up.
-    /// </summary>
-    public void RestoreDefaults()
-    {
-        _foreground = _defaultForeground;
-        _background = _defaultBackground;
     }
 
     public override int CursorSize { get; set; } = 25;

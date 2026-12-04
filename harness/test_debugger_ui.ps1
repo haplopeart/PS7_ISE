@@ -262,7 +262,10 @@ function Shot([string]$name) {
     Write-Host "  shot $path" -ForegroundColor DarkGray
 }
 
+# The log is what the checks read; the injected keyboard is a switch of its own, because replaying
+# a file as typed input is a way to run code and does not come with a request for a trace.
 $env:PS7ISE_DEBUG = '1'
+$env:PS7ISE_INJECT = '1'
 Write-Host "== starting $exe with $target" -ForegroundColor Cyan
 $process = Start-Process $exe -ArgumentList "`"$target`"" -PassThru
 

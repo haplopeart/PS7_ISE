@@ -1,4 +1,6 @@
-# Protocol test for the engine's `M` (command metadata) verb - what the Commands panel reads.
+# Protocol test for the engine's line protocol: the `M` (command metadata) verb the Commands panel
+# reads, the `T` completions the Tab key asks for, a line the shell wants un-echoed, and the `Q`
+# record the session closes with.
 #
 # Drives PowerShellEngineHost.exe over its real line protocol, with no front-end involved, and
 # checks the things the panel will depend on:
@@ -522,11 +524,146 @@ while ($sw4.ElapsedMilliseconds -lt 20000 -and -not $longDone) {
 }
 Assert ($longDone) 'the command running during a metadata request still finished' 'no marker'
 
+# ---------------------------------------------------------------- completion (T)
+# Tab at the prompt sends `T <caret> <line>` and expects one `C` record back: a count and then the
+# items, separated by U+001E. Nothing else in this protocol is allowed a space inside a field, and
+# a completion list is nothing but spaces because it is made of paths - which is precisely what a
+# reply split into too many fields used to throw away, leaving `C:\Program` where the user was
+# offered `C:\Program Files`.
+Write-Host '-- completion (T)' -ForegroundColor Cyan
+
+# The request side of Program.cs Encode: a backslash is written twice, so a path has to be escaped
+# before it goes down the pipe.
+function Encode([string] $s) { return ($s -replace '\\', '\\') }
+
+function Read-Completions([int] $budgetMs) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt $budgetMs) {
+        $line = Read-Line 500
+        if ($null -eq $line) { continue }
+        if ($Wire) { Note ('wire: ' + $line.Substring(0, [Math]::Min(120, $line.Length))) }
+        if ($line -notlike 'C *') { [void] $script:other.Add($line); continue }
+        # Three fields with the payload last, so the payload's own spaces stay where they are.
+        $parts = @($line -split ' ', 3)
+        $count = -1
+        [void] [int]::TryParse($parts[1], [ref] $count)
+        $payload = ''
+        if ($parts.Length -eq 3) { $payload = Decode $parts[2] }
+        return [pscustomobject]@{
+            count = $count; text = $payload
+            ms = [math]::Round($sw.ElapsedTotalSeconds, 2)
+        }
+    }
+    return $null
+}
+
+# Reads records until an event of one of `kinds` arrives. What it passes over is kept, the way every
+# reader here keeps it: those records are the transcript, and one of them is usually the reason a
+# later check went the wrong way.
+function Wait-Event-Kinds([int[]] $kinds, [int] $budgetMs) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt $budgetMs) {
+        $line = Read-Line 500
+        if ($null -eq $line) { continue }
+        if ($Wire) { Note ('wire: ' + $line.Substring(0, [Math]::Min(120, $line.Length))) }
+        if ($line -like 'E *') {
+            $f = @($line -split ' ', 5)
+            $seen = -1
+            if ($f.Length -ge 2) { [void] [int]::TryParse($f[1], [ref] $seen) }
+            if ($kinds -contains $seen) {
+                $text = ''
+                if ($f.Length -eq 5) { $text = Decode $f[4] }
+                return [pscustomobject]@{ kind = $seen; text = $text }
+            }
+        }
+        [void] $script:other.Add($line)
+    }
+    return $null
+}
+
+Send 'T 4 Get-Pr'
+$cmds = Read-Completions 60000
+Assert ($null -ne $cmds) 'T answers a command completion' 'no C record at all'
+$items = @()
+if ($cmds) { $items = @($cmds.text -split $SEP_ROW | Where-Object { $_ -ne '' }) }
+Assert ($items.Count -ge 3) 'a command completion comes back as a list' ('items=' + $items.Count)
+Assert ($items -contains 'Get-Process') 'the word being typed is among the answers' ('first=' + $items[0])
+if ($cmds) {
+    Assert ($cmds.count -eq $items.Count) 'the count agrees with the command items' ('count=' + $cmds.count + ' items=' + $items.Count)
+}
+
+# A path is where the spaces live, and this is the check the record format exists to satisfy. The
+# machine does not have to have anything particular installed: the shell quotes a path that has a
+# space in it, so an item with a space in it is the thing a split at the first space cannot leave
+# behind.
+Send ('T 9 ' + (Encode 'cd C:\Pro'))
+$paths = Read-Completions 60000
+Assert ($null -ne $paths) 'T answers a path completion' 'no C record at all'
+$pitems = @()
+if ($paths) { $pitems = @($paths.text -split $SEP_ROW | Where-Object { $_ -ne '' }) }
+$spaced = @($pitems | Where-Object { $_ -like '* *' })
+Assert ($spaced.Count -ge 1) 'a completion with a space in it arrives whole' ('items=' + ($pitems -join ' | '))
+if ($spaced.Count -ge 1) { Note ('longest item: ' + (($spaced | Sort-Object Length -Descending | Select-Object -First 1))) }
+if ($paths) {
+    Assert ($paths.count -eq $pitems.Count) 'the count agrees with the path items' ('count=' + $paths.count + ' items=' + $pitems.Count)
+}
+
+# A request with nothing in it is answered with nothing in it rather than with silence: the front
+# end is blocked waiting for a reply, and the two look the same to it until six seconds have gone
+# by on a Tab key.
+Send 'T'
+$none = Read-Completions 15000
+$noneOk = $null -ne $none -and $none.count -eq 0 -and $none.text -eq ''
+Assert $noneOk 'a completion request with no line answers C 0 rather than nothing' ('got=' + ($none | Out-String).Trim())
+
+# ---------------------------------------------------------------- a line that must not be echoed
+# `Read-Host -AsSecureString` and `Get-Credential` both end up in
+# PSHostUserInterface.ReadLineAsSecureString. The engine cannot hide the typing by itself - the line
+# still arrives whole, because a password the shell cannot see is not a password - but it has to say
+# that this particular line is one, because the window is the thing that would otherwise print it on
+# the screen and keep it in its command history. Kind 13 is that saying.
+Write-Host '-- a line that must not be echoed (kind 13)' -ForegroundColor Cyan
+Send 'L $null = Read-Host -AsSecureString'
+# Command started first: the prompt's own request for a line is still in the pipe from the last
+# check, and reading past it is what makes this a test of the secure read rather than of the prompt.
+$started = Wait-Event-Kinds @(8) 30000
+$asked = Wait-Event-Kinds @(10, 13) 30000
+$askedKind = 'none'
+if ($asked) { $askedKind = $asked.kind }
+Assert ($askedKind -eq 13) 'a secure read asks for the line un-echoed' ('asked with kind ' + $askedKind)
+if ($asked) { Note ('the request carries the location as text: ' + $asked.text) }
+
+# The line then has to be given back or the session sits there for the rest of the test, and what
+# follows has to be a normal request: the window stops starring over the typing when the shell asks
+# for an ordinary line, so a secure read that left it masked would hide the next command as well.
+Send 'L a-line-that-is-not-a-real-password'
+$null = Wait-Event-Kinds @(9) 30000
+$next = Wait-Event-Kinds @(10, 13) 30000
+$nextKind = 'none'
+if ($next) { $nextKind = $next.kind }
+Assert ($nextKind -eq 10) 'the prompt asks for the line after it the normal way' ('kind ' + $nextKind)
+
 Send 'X '
 $p.StandardInput.Flush()
 $p.StandardInput.Close()
-$null = $p.StandardOutput.ReadToEnd()
+# A read still in flight when the session is closed belongs to the transcript, and the closing
+# record is more often than not the very next line.
+$carry = ''
+if ($script:pending) {
+    if ($script:pending.Wait(2000) -and $script:pending.Result) { $carry = $script:pending.Result + "`n" }
+    $script:pending = $null
+}
+$tail = $carry + $p.StandardOutput.ReadToEnd()
 $p.WaitForExit(20000) | Out-Null
+
+# The last words are one `Q <exit code>` record. It is how the window knows the shell ended on
+# purpose instead of dying: without it there is a process that stopped talking and no way to tell a
+# closed session from a crashed one, which is the difference between a tab that shut and a report.
+$q = @($tail -split "`r?`n" | Where-Object { $_ -like 'Q *' })
+Assert ($q.Count -eq 1) 'the session closes with exactly one Q record' ('found=' + $q.Count)
+$qCode = -1
+if ($q.Count -eq 1) { [void] [int]::TryParse(($q[0] -split ' ')[1], [ref] $qCode) }
+Assert ($qCode -eq 0) 'the Q record carries the code the process exited with' ('record=' + $q[0])
 
 # A fail-fast exit (0xC0000409 and friends) looks like this: the protocol worked, then the
 # process died on its own. Anything but 0 is the engine having crashed, not the test failing.

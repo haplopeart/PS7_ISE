@@ -1,5 +1,5 @@
 ; PS7 ISE installer
-; Build with: makensis PS7ISE-Installer.nsi
+; Build with: .\build.ps1 -SelfContained -OutDir dist-setup -Installer
 ; Target: C:\Program Files\HCW\PS7ISE
 
 ; General settings
@@ -10,9 +10,9 @@ RequestExecutionLevel admin
 
 ; Modern UI
 !include "MUI2.nsh"
-!include "LogicLib.nsh"
 
-; The folder to package. makensis /DPAYLOAD=dist-setup overrides it.
+; The folder to package. `makensis /DPAYLOAD=dist-setup` overrides it; `-Installer` in build.ps1
+; passes the folder it has just built.
 !ifndef PAYLOAD
   !define PAYLOAD "dist"
 !endif
@@ -21,12 +21,13 @@ RequestExecutionLevel admin
 ; or a tool can see which build is installed without opening the exe's Properties sheet.
 ;
 ; The front end's number is the one in Cargo.toml, and `build.ps1` raises its third digit on every
-; rebuild, so the two are kept in step by handing the current one to makensis:
-; `makensis /DVERSION=1.5.1 /DPAYLOAD=dist-setup PS7ISE-Installer.nsi`. The value written here is
-; the fallback for a plain `makensis PS7ISE-Installer.nsi`, and is only ever cosmetic - a stale one
-; changes what Add/Remove Programs says, never what gets installed.
+; rebuild, so the two are kept in step by building the installer through the script
+; (`.\build.ps1 -SelfContained -OutDir dist-setup -Installer`), which hands the current number to
+; makensis. The value written here is the fallback for a plain `makensis PS7ISE-Installer.nsi`, and
+; is only ever cosmetic - a stale one changes what Add/Remove Programs says, never what gets
+; installed. Keep it equal to Cargo.toml at a release, which is also when Cargo.toml is set.
 !ifndef VERSION
-  !define VERSION "1.5.1"
+  !define VERSION "1.6.1"
 !endif
 
 ; The installer's own version resource, so Explorer's Properties sheet on PS7ISE-Setup.exe says
@@ -69,7 +70,7 @@ Section "Install"
     ;
     ; The payload defaults to dist but is overridable so the release can package a
     ; self-contained build without turning the repository's dist into one:
-    ;   makensis /DPAYLOAD=dist-setup PS7ISE-Installer.nsi
+    ;   .\build.ps1 -SelfContained -OutDir dist-setup -Installer
     ;
     ; Nothing is filtered out. hostfxr.dll and hostpolicy.dll stay in: a self-contained
     ; payload needs them, and build.ps1 only strips them from a framework-dependent one.
@@ -122,8 +123,20 @@ SectionEnd
 
 ; Uninstall section
 Section "Uninstall"
-    ; Remove the whole folder and everything in it.
-    RMDir /r "$INSTDIR"
+    ; Take down the program's own files, and leave anything else the folder holds alone.
+    ;
+    ; `RMDir /r "$INSTDIR"` used to do this, and it is the wrong tool: the install folder is whatever
+    ; the user typed on the directory page, so an uninstall running elevated would recursively delete
+    ; a folder that has other things in it. What the installer puts here is the payload's top level
+    ; plus two folders nothing else creates - Modules and runtimes - so the files at the top level go,
+    ; those two trees go, and any other folder the user keeps here is not touched. `RMDir` without
+    ; /r then removes the folder itself only once it is empty, and says so if it was not.
+    Delete "$INSTDIR\*.*"
+    RMDir /r "$INSTDIR\Modules"
+    RMDir /r "$INSTDIR\runtimes"
+    RMDir "$INSTDIR"
+    IfFileExists "$INSTDIR\*.*" 0 +2
+        MessageBox MB_OK "PS7 ISE has been uninstalled.$\r$\n$\r$\nSome files were left in $INSTDIR, so the folder was kept. Delete it if you do not need what is in it."
 
     ; Remove shortcuts
     Delete "$SMPROGRAMS\HCW\PS7 ISE.lnk"

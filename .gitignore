@@ -1,15 +1,19 @@
 # Rust build output. dist\ is the published app and is committed on purpose.
 /target
 
-# The self-contained payload the installer packages. Built by
-# build.ps1 -SelfContained -OutDir dist-setup, then makensis /DPAYLOAD=dist-setup.
-# Kept out of the repository: it is the committed dist plus a .NET runtime.
+# The self-contained payload the installer packages, and the installer itself. Built by
+# build.ps1 -SelfContained -OutDir dist-setup -Installer. Kept out of the repository: the payload
+# is the committed dist plus a .NET runtime, and the setup program is that payload compressed.
+# A release attaches PS7ISE-Setup.exe to its GitHub release rather than carrying a new copy of a
+# 48 MB binary in every clone, in every version of this repository, forever.
 /dist-setup
-/dist-sc
+/PS7ISE-Setup.exe
 
 # Scratch engine-only publish, for running engine-protocol-test.ps1 without touching the
 # committed dist\: build.ps1 -SkipFrontEnd -SkipVersionBump -OutDir .engine-test
 /.engine-test
+# Same idea, from an earlier round of the same thing.
+/.app-test
 
 # .NET intermediates; the publish output that matters lives in dist\.
 **/bin/

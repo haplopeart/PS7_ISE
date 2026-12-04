@@ -5,15 +5,23 @@
 
 use crate::console::{normalize_breaks, ConsoleView};
 use crate::engine::{Engine, EventKind};
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub const CONSOLE_FG: [u8; 3] = [0xCC, 0xCC, 0xCC];
 pub const ERROR_FG: [u8; 3] = [0xE7, 0x48, 0x56];
 pub const DIM_FG: [u8; 3] = [0x9B, 0x9B, 0x9B];
 pub const CONSOLE_BG: [u8; 3] = [0x0C, 0x0C, 0x0C];
-const MAX_CONSOLE_CHARS: i32 = 400_000;
-const KEEP_CONSOLE_CHARS: i32 = 250_000;
+/// How much scroll-back the console pane keeps, in the UTF-16 units the control counts.
+///
+/// The number is a cost, not a preference: `WM_SETTEXT` is the only write this control takes,
+/// so every refresh rewrites and re-styles the *whole* document, and the time that takes is
+/// set by how big the document has become - measured at roughly two microseconds a unit. At
+/// 400 000 the pane was holding enough text to spend about a second per refresh, which showed
+/// as typing going sluggish and any chatty command looking like a hung window.
+const MAX_CONSOLE_CHARS: i32 = 120_000;
+/// What the document is cut back to when it passes the limit above, so the trim is not doing
+/// work on every write afterwards.
+const KEEP_CONSOLE_CHARS: i32 = 80_000;
 const MAX_CONSOLE_RUNS: usize = 4000;
 const CONSOLE_FONT: &str = "Consolas";
 const CONSOLE_HEIGHT: i32 = 220; // twips: 11pt
@@ -176,28 +184,38 @@ pub struct AppState {
     /// here survives between pump ticks without any EM_REPLACESEL calls.
     pub console_buffer: String,
 
-    /// Index just after the prompt: everything before it is scroll-back. Updated whenever
-    /// the buffer changes so callers can split history from live input.
+    /// `console_buffer`'s length in UTF-16 code units, kept current by the three places that
+    /// change the buffer. Every offset this program holds - `prompt_start`, the colour runs,
+    /// what the control is told - is in those units, and before it was cached the length was
+    /// recounted by walking the whole scroll-back twice per output record and once per
+    /// backspace, which on a long session cost more than the redraw did.
+    pub console_units: i32,
+
+    /// UTF-16 offset just after the prompt: everything before it is scroll-back. Updated
+    /// whenever the buffer changes so callers can split history from live input. In the same
+    /// units as `console_units`, because that is what the control counts.
     pub prompt_start: i32,
     /// Coloured stretches of `console_buffer`, as UTF-16 offsets. WM_SETTEXT only carries
     /// plain text, so the colours are re-applied to the control after every refresh.
     pub console_runs: Vec<ConsoleRun>,
     pub input_open: bool,
+    /// True while the open input line is a password: the engine asked with
+    /// <see cref="crate::engine::EventKind::InputMasked"/>. The draft still holds what is typed -
+    /// the shell has to have it - but the control is shown stars instead, the line is echoed back
+    /// as stars, and it never enters the command history.
+    pub masked: bool,
     pub busy: bool,
 
-    /// Modules the background verifier has said will not load in PowerShell 7, with the
-    /// reason it gave. The Commands panel hides every command that belongs to one of
-    /// these, so a user scanning for `Get-Process` does not have to find out the module
-    /// behind it cannot be imported - and the reason is right there in the list.
-    pub broken_modules: HashMap<String, String>,
-
+    /// What has been typed at the prompt, oldest first, for `Up` and `Down`.
     pub history: Vec<String>,
     pub history_pos: usize,
     /// Text being typed at the current prompt. Kept separate from `console_buffer` so we
     /// can sync the combined document to the native control in one shot.
     pub draft: String,
-    /// Current byte-offset of the caret inside `draft`. Set by arrow keys and when a
-    /// completion replaces existing typed text; always clamped to [0, draft.len()].
+    /// Current caret position inside `draft`, in UTF-16 code units - the same units as
+    /// `prompt_start`, because the two are added together to place the caret in the control.
+    /// Set by arrow keys and when a completion replaces existing typed text, and always clamped
+    /// to the draft's length in those units.
     pub draft_caret: usize,
 
     /// Inline completion cycle (PSReadLine "choice" style).
@@ -245,9 +263,12 @@ pub fn console_write(text: &str, fg: [u8; 3]) {
         return;
     }
     write(|s| {
-        let start = s.console_buffer.encode_utf16().count() as i32;
+        let start = s.console_units;
         s.console_buffer.push_str(text);
-        let end = s.console_buffer.encode_utf16().count() as i32;
+        // Counted in the units the control counts, once for the text being added rather than
+        // by walking the scroll-back again to find out how long it had become.
+        s.console_units += text.encode_utf16().count() as i32;
+        let end = s.console_units;
         if fg == CONSOLE_FG {
             return; // the whole document already has this colour
         }
@@ -271,6 +292,7 @@ pub fn console_write(text: &str, fg: [u8; 3]) {
 pub fn console_reset() {
     write(|s| {
         s.console_buffer.clear();
+        s.console_units = 0;
         s.console_runs.clear();
         s.prompt_start = 0;
     });
@@ -293,9 +315,9 @@ pub fn set_status_caret(text: &str) {
     read(|s| s.status.set_text(1, text));
 }
 
-/// Reads the current length of the internal console buffer.
+/// Reads the current length of the internal console buffer, in UTF-16 code units.
 pub fn console_len() -> i32 {
-    read(|s| s.console_buffer.encode_utf16().count() as i32).unwrap_or(-1)
+    read(|s| s.console_units).unwrap_or(-1)
 }
 
 /// Set `PS7ISE_DEBUG=1` to get a trace of engine events in `%TEMP%\ps7ise.log`. A GUI
@@ -499,12 +521,22 @@ fn set_title(text: &str) {
 
 // ------------------------------------------------------------------ engine pump
 
-/// While `PS7ISE_DEBUG=1` is set, whatever is written to `%TEMP%\ps7ise-inject.txt` is replayed
+/// The scripted keyboard lives behind a switch of its own, and deliberately not the one that
+/// turns on the trace. A trace is a read-only thing a support conversation leaves set for an
+/// hour; replaying whatever any process has put in a temporary file, as if it had been typed and
+/// with no window in front of it, is a way to run code in this session - and an elevated session
+/// makes that an elevation. Asking for the second variable is the difference between "explain
+/// what happened" and "drive this window".
+pub fn inject_enabled() -> bool {
+    std::env::var_os("PS7ISE_INJECT").is_some()
+}
+
+/// While `PS7ISE_INJECT=1` is set, whatever is written to `%TEMP%\ps7ise-inject.txt` is replayed
 /// into the console pane as if it had been typed, and the file is taken away. Windows refuses to
-/// deliver keystrokes that another process posts to a window without the keyboard focus, so this is
-/// the only way an automated test can drive the prompt.
+/// deliver keystrokes that another process posts to a window without the keyboard focus, so this
+/// is the only way an automated test can drive the prompt.
 fn drain_input_file() {
-    if !debug_enabled() {
+    if !inject_enabled() {
         return;
     }
     let path = std::env::temp_dir().join("ps7ise-inject.txt");
@@ -548,7 +580,11 @@ fn drain_input_file() {
 pub fn pump_engine() {
     drain_input_file();
     let events = write(|s| match s.engine.as_mut() {
-        Some(engine) => engine.drain_events(96),
+        // A long batch on purpose: the console is redrawn once per tick whatever is drained, so
+        // a small budget turns one chatty command into hundreds of full-document rewrites. The
+        // cap keeps a tick bounded - 512 records is enough to carry a `Get-ChildItem` of a big
+        // tree in a handful of ticks instead of a hundred.
+        Some(engine) => engine.drain_events(512),
         None => Vec::new(),
     })
     .unwrap_or_default();
@@ -612,12 +648,19 @@ pub fn pump_engine() {
 }
 
 /// Reassembles the live input line visible to the user: scroll-back + current draft.
+///
+/// `prompt_start` counts UTF-16 code units, like every other offset in this program, so the
+/// tail of the scroll-back is taken from the byte that *starts* that unit rather than by
+/// indexing the string with it. The two counts part company as soon as the scroll-back holds
+/// anything outside the Basic Multilingual Plane - an accent is one unit and one byte, an
+/// emoji is two units and four bytes - and indexing a `&str` in the middle of a character is
+/// a panic on the UI thread, inside the timer callback.
 pub fn text_from_buffer(prompt_start: i32, buffer: &str, draft: &str) -> String {
     let buf_end = buffer.encode_utf16().count() as i32;
     if prompt_start < buf_end {
         // There is still some scroll-back after the prompt marker — treat it as part of
         // the visible input region for the stray-line safety net.
-        normalize_breaks(&buffer[prompt_start as usize..].to_string()) + draft
+        normalize_breaks(&buffer[utf16_prefix_bytes(buffer, prompt_start.max(0) as usize)..]) + draft
     } else {
         draft.to_string()
     }
@@ -629,11 +672,13 @@ pub fn text_from_buffer(prompt_start: i32, buffer: &str, draft: &str) -> String 
 /// engine reported, then the caret back at the end of the input line.
 pub fn sync_console() {
     // Snapshot what we need before acquiring the write lock.
-    let (buffer, draft, runs) = read(|s| {
+    let (buffer, draft, runs, units, masked) = read(|s| {
         (
             s.console_buffer.clone(),
             s.draft.clone(),
             s.console_runs.clone(),
+            s.console_units,
+            s.masked,
         )
     })
     .unwrap_or_default();
@@ -646,8 +691,20 @@ pub fn sync_console() {
         return;
     }
 
-    let combined = format!("{}{}", buffer, draft);
-    let encoded_len = combined.encode_utf16().count() as i32;
+    let draft_units = draft.encode_utf16().count() as i32;
+    // A password is put on the screen one star per UTF-16 unit rather than as the characters
+    // themselves. Counting units and not characters is what keeps the caret below honest: the star
+    // run has to be exactly as long as the text it is hiding in the units the control counts, or
+    // the caret lands past the stars and the next keystroke paints over the scroll-back.
+    let shown = if masked {
+        "*".repeat(draft_units.max(0) as usize)
+    } else {
+        draft.clone()
+    };
+    let combined = format!("{}{}", buffer, shown);
+    // The caret goes after the draft. Its length is the buffer's cached length plus the draft's
+    // own, which keeps this from walking the whole scroll-back a third time per refresh.
+    let encoded_len = units + draft_units;
     let view = crate::console::ConsoleView::new(hwnd);
     view.set_text(&combined);
     view.apply_style(CONSOLE_FG, CONSOLE_FONT, CONSOLE_HEIGHT);
@@ -663,7 +720,7 @@ pub fn sync_console() {
 
 fn apply_event(event: &crate::engine::PsEvent) {
     match event.kind {
-        EventKind::Output | EventKind::InputEcho => console_write(&event.text, event.fg),
+        EventKind::Output => console_write(&event.text, event.fg),
         // A progress record is written for a console that can move the cursor back and draw
         // the bar over itself. This control has no such thing: a carriage return is a hard
         // line break, so the bar would leave a line per update and the "bar finished" record
@@ -702,11 +759,16 @@ fn apply_event(event: &crate::engine::PsEvent) {
             trim_console();
             set_status("Ready");
         }
-        EventKind::InputRequested => {
+        // Two requests for a line and one difference: the masked one is a password, so the pane
+        // stars over what is typed and keeps the line out of the history. Everything else is the
+        // same line - the shell still gets it whole, and the prompt still opens the same way.
+        EventKind::InputRequested | EventKind::InputMasked => {
+            let mask = matches!(event.kind, EventKind::InputMasked);
             let location = event.text.trim().to_string();
             write(|s| {
                 s.busy = false;
                 s.input_open = true;
+                s.masked = mask;
                 s.history_pos = s.history.len();
                 s.draft.clear();
                 s.candidates.clear();
@@ -715,7 +777,7 @@ fn apply_event(event: &crate::engine::PsEvent) {
                 if !location.is_empty() {
                     s.location = location.clone();
                 }
-                s.prompt_start = s.console_buffer.encode_utf16().count() as i32;
+                s.prompt_start = s.console_units;
             });
             focus_console();
             if !location.is_empty() {
@@ -735,10 +797,11 @@ fn apply_event(event: &crate::engine::PsEvent) {
                 None => (text, ""),
             };
             if !name.is_empty() {
-                write(|s| {
-                    s.broken_modules.insert(name.to_string(), reason.to_string());
-                });
-                if crate::state::debug_enabled() {
+                // Into the store, not into a map of its own here. The Commands column filters its
+                // dropdown and its list through what the store knows, and a verdict kept beside
+                // the store changed nothing: the hiding was written and never wired up.
+                let news = write(|s| s.commands.store.note_broken(name, reason)).unwrap_or(false);
+                if news && crate::state::debug_enabled() {
                     crate::state::log_line(&format!(
                         "verification: the {} module could not be loaded: {}",
                         name, reason
@@ -763,12 +826,16 @@ fn progress_text(raw: &str) -> String {
 
 fn trim_console() {
     write(|s| {
-        let total = s.console_buffer.encode_utf16().count() as i32;
+        let total = s.console_units;
         if total > MAX_CONSOLE_CHARS {
             let keep = KEEP_CONSOLE_CHARS as usize;
-            let byte_limit = char_byte_len(&s.console_buffer, keep);
-            let dropped = (total - keep as i32).max(0);
+            let byte_limit = utf16_prefix_bytes(&s.console_buffer, keep);
             s.console_buffer.truncate(byte_limit);
+            // Recounted rather than assumed to be `keep`: a cut that lands inside a surrogate
+            // pair keeps the whole character, so what is left can be a unit longer.
+            let left = s.console_buffer.encode_utf16().count() as i32;
+            s.console_units = left;
+            let dropped = (total - left).max(0);
             s.prompt_start -= dropped;
             // The coloured runs are offsets into the buffer that just moved.
             for run in s.console_runs.iter_mut() {
@@ -783,18 +850,47 @@ fn trim_console() {
     });
 }
 
-/// Byte length of the first `chars` UTF-16 code units of `text`.
-fn char_byte_len(text: &str, chars: usize) -> usize {
-    let mut count = 0usize;
+/// A string as the shell wants it: UTF-16 with a terminating zero. Every win32 call in this
+/// program that takes text wants that shape, so it lives beside the other UTF-16 helpers instead
+/// of once per module that links against a DLL.
+pub fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Byte offset of the character that starts at UTF-16 code unit `units` of `text`.
+///
+/// Every offset this program keeps is in UTF-16 code units, because that is what the rich edit
+/// control counts, and a `&str` can only be cut at a character boundary. The two only agree
+/// while every character is one unit long; a character outside the Basic Multilingual Plane is
+/// two units and up to four bytes. A request that lands inside a surrogate pair takes the whole
+/// character rather than half of it.
+pub fn utf16_prefix_bytes(text: &str, units: usize) -> usize {
+    let mut seen = 0usize;
     let mut bytes = 0usize;
     for c in text.chars() {
-        bytes += c.len_utf8();
-        count += 1;
-        if count >= chars {
+        if seen >= units {
             break;
         }
+        seen += c.len_utf16();
+        bytes += c.len_utf8();
     }
     bytes
+}
+
+/// How many UTF-16 code units of `text` come before byte `bytes` - the reading of the same
+/// offset that the caret's position needs, since the control reports a position in units while
+/// a `&str` is indexed in bytes.
+pub fn utf16_units_before_bytes(text: &str, bytes: usize) -> usize {
+    let mut seen = 0usize;
+    let mut count = 0usize;
+    for c in text.chars() {
+        if seen >= bytes {
+            break;
+        }
+        seen += c.len_utf8();
+        count += c.len_utf16();
+    }
+    count
 }
 
 // ------------------------------------------------------------------ asking the debugger
@@ -908,4 +1004,48 @@ pub fn current_script_path() -> Option<String> {
 pub fn debug_stopped() -> bool {
     read(|s| s.engine.as_ref().map(|engine| engine.is_stopped()).unwrap_or(false))
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{text_from_buffer, utf16_prefix_bytes, utf16_units_before_bytes};
+
+    // The three widths a console can mix: `a` is one unit and one byte, `é` one unit and two
+    // bytes, an emoji two units and four bytes. Six units, nine bytes.
+    const TEXT: &str = "a\u{E9}b\u{1F600}c";
+
+    #[test]
+    fn offsets_count_units_and_cut_on_char_boundaries() {
+        assert_eq!(utf16_prefix_bytes(TEXT, 0), 0);
+        assert_eq!(utf16_prefix_bytes(TEXT, 1), 1);
+        assert_eq!(utf16_prefix_bytes(TEXT, 2), 3);
+        assert_eq!(utf16_prefix_bytes(TEXT, 3), 4);
+        // A count that lands inside a surrogate pair takes the whole character: unit 4 is the
+        // emoji's low half, and the byte offset it answers with is the one after it.
+        assert_eq!(utf16_prefix_bytes(TEXT, 4), 8);
+        assert_eq!(utf16_prefix_bytes(TEXT, 5), 8);
+        assert_eq!(utf16_prefix_bytes(TEXT, 6), TEXT.len());
+        assert_eq!(utf16_prefix_bytes(TEXT, 99), TEXT.len());
+        for units in 0..12 {
+            assert!(TEXT.is_char_boundary(utf16_prefix_bytes(TEXT, units)));
+        }
+    }
+
+    #[test]
+    fn the_two_directions_agree_on_character_starts() {
+        for units in [0usize, 1, 2, 3, 5, 6] {
+            let bytes = utf16_prefix_bytes(TEXT, units);
+            assert_eq!(utf16_units_before_bytes(TEXT, bytes), units);
+        }
+    }
+
+    #[test]
+    fn a_prompt_inside_non_ascii_scroll_back_yields_its_tail() {
+        // Indexing the buffer with the UTF-16 offset did not get this far: unit 4 of this text
+        // is in the middle of the emoji, so the slice panicked on the UI thread.
+        assert_eq!(text_from_buffer(2, TEXT, "ls"), "b\u{1F600}cls");
+        assert_eq!(text_from_buffer(4, TEXT, "ls"), "cls");
+        assert_eq!(text_from_buffer(6, TEXT, "ls"), "ls");
+        assert_eq!(text_from_buffer(0, "plain\n", "x"), "plain\nx");
+    }
 }

@@ -13,6 +13,7 @@
 //! row starts with, which keeps the numbering right when a long line is wrapped over
 //! several rows: the continuation rows are left blank, the way every editor does it.
 
+use crate::state::wide;
 use crate::console::{
     send_message, EM_EXLINEFROMCHAR, EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT, EM_LINEINDEX,
     EM_POSFROMCHAR,
@@ -197,11 +198,6 @@ extern "system" {
 #[link(name = "kernel32")]
 extern "system" {
     fn GetLastError() -> u32;
-}
-
-/// A control's text as a win32 wide string.
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 // ------------------------------------------------------------------ the window

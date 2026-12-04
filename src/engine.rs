@@ -63,7 +63,10 @@ pub enum EventKind {
     CommandStarted,
     CommandFinished,
     InputRequested,
-    InputEcho,
+    /// A line is wanted and must not be echoed: a password. Same payload as
+    /// <see cref="EventKind::InputRequested"/>, and the console pane answers it by drawing stars
+    /// over what is typed and keeping the line out of the command history.
+    InputMasked,
     /// One module's verdict from the background verifier: whether it imports into a fresh
     /// PowerShell 7 session and, if not, why. The Commands panel uses these to hide commands
     /// whose module will not load, and to say why.
@@ -84,7 +87,7 @@ impl EventKind {
             8 => EventKind::CommandStarted,
             9 => EventKind::CommandFinished,
             10 => EventKind::InputRequested,
-            11 => EventKind::InputEcho,
+            13 => EventKind::InputMasked,
             12 => EventKind::Verification,
             _ => EventKind::Unknown,
         }
@@ -489,8 +492,19 @@ fn read_loop(stdout: std::process::ChildStdout, state: Arc<(Mutex<EngineState>, 
             }
 
             Some("C") => {
-                let _count = fields.next().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
-                let payload = fields.next().unwrap_or("");
+                // Three fields, with the payload last, for the reason the two arms below give:
+                // a completion list is full of spaces of its own, because it is made of paths,
+                // and splitting it with the shared five handed back everything up to the first
+                // one. Measured on the live engine: `cd C:\Pro<Tab>` answered
+                // `'C:\Program Files'\u{1e}'C:\Program Files (x86)'\u{1e}C:\ProgramData` and this
+                // arm kept `'C:\Program`.
+                let mut completion = record.splitn(3, ' ');
+                completion.next();
+                let _count = completion
+                    .next()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let payload = completion.next().unwrap_or("");
                 guard.completions = Some(
                     decode(payload)
                         .split('\u{1e}')

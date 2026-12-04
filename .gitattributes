@@ -1,9 +1,27 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Line endings: the sources are CRLF in the working tree (Visual Studio) and in the repository, so
+# nobody sees a whole-file diff because an editor normalised them.
+*.rs text eol=crlf
+*.cs text eol=crlf
+*.csproj text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+*.md text eol=crlf
+*.toml text eol=crlf
+*.nsi text eol=crlf
+*.manifest text eol=crlf
+*.json text eol=crlf
 
-# Never touch the published binaries in dist\
-*.dll binary
+# Built things, and the files a build produces. Marking them binary keeps CRLF conversion away from
+# them and keeps `git diff` from printing a wall of bytes.
 *.exe binary
+*.dll binary
 *.pdb binary
+*.ico binary
 *.png binary
-*.so binary
+*.lib binary
+*.exp binary
+*.obj binary
+*.sig binary
+dist/ binary
+dist-setup/ binary

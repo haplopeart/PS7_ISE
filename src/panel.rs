@@ -75,8 +75,11 @@ const NO_MODULE: &str = "(no module)";
 #[derive(Default)]
 pub struct Commands {
     pub store: CommandStore,
-    /// Which Module dropdown entry is picked. 0 is `ALL_MODULES`, `n` is module `n - 1`.
-    module: usize,
+    /// Which Module dropdown entry is picked: `None` for `ALL_MODULES`, otherwise the module's
+    /// name. The name is kept rather than the row number, because the dropdown hides the modules
+    /// the verifier said will not load, and a row number stops naming the same module as soon as
+    /// one of them leaves the list.
+    module: Option<String>,
     /// The text in the Find box.
     find: String,
     /// The command rows the filters leave, as indexes into the store's entries. The list box
@@ -120,10 +123,20 @@ impl Commands {
     /// The module the list is filtered to, or `None` for all of them. `Some("")` means the
     /// commands no module owns, which is what `NO_MODULE` stands for.
     fn module_filter(&self) -> Option<&str> {
-        match self.module {
-            0 => None,
-            index => self.store.modules().get(index - 1).map(|name| name.as_str()),
-        }
+        self.module.as_deref()
+    }
+
+    /// The modules the dropdown offers: every one the session named except those the verifier
+    /// has said will not load. The dropdown's row numbers only mean something against this list,
+    /// so anything that turns a row into a module - or a module into a row - goes through here,
+    /// and nothing else. Owned, so the panel can be reading it while it writes the selection.
+    fn shown_modules(&self) -> Vec<String> {
+        self.store
+            .modules()
+            .iter()
+            .filter(|name| !self.store.broken().contains_key(*name))
+            .cloned()
+            .collect()
     }
 
     /// The command the selected row stands for.
@@ -415,8 +428,14 @@ pub fn pump() {
         None => Vec::new(),
     })
     .unwrap_or_default();
-    if !replies.is_empty() {
-        let mut lists = false;
+    // A verdict from the background verifier arrives as an engine event rather than as an answer
+    // to something this column asked for, and its only effect is to hide one module's commands.
+    // This is where that is noticed; without it the list goes on offering commands the session
+    // cannot run, which is the one thing the scan exists to prevent.
+    let verdict = state::write(|s| s.commands.store.take_lists_stale()).unwrap_or(false);
+
+    if !replies.is_empty() || verdict {
+        let mut lists = verdict;
         let mut count = 0usize;
         state::write(|s| {
             for reply in replies {
@@ -434,10 +453,10 @@ pub fn pump() {
                 s.commands.store.apply(reply);
                 if s.commands.store.is_listed() != listed_before {
                     lists = true;
-                    count = s.commands.store.entries().len();
                 }
             }
             if lists {
+                count = s.commands.store.entries().len();
                 reload_modules(s);
                 reload_names(s);
             }
@@ -446,7 +465,7 @@ pub fn pump() {
         // The status bar is reading "Refreshing the command list..." since the menu item was
         // pressed, and nothing else in the program has reason to change it: a command that is
         // not running never reaches "Ready". Say what the read found instead.
-        if lists {
+        if lists && !verdict {
             state::set_status(&format!("{} commands", count));
         }
     }
@@ -510,30 +529,25 @@ pub fn refresh() {
 /// position, so a refresh does not silently change which module is being filtered to - and
 /// falls back to all of them when a module has gone away.
 fn reload_modules(s: &mut state::AppState) {
-    let previous = s.commands.module_filter().map(|name| name.to_string());
+    let previous = s.commands.module.clone();
+    // The same list the box is filled from: a row number is only meaningful against it.
+    let shown = s.commands.shown_modules();
 
     let mut items = vec![ALL_MODULES.to_string()];
-    items.extend(
-        s.commands
-            .store
-            .modules()
-            .iter()
-            .filter(|name| !s.commands.store.broken().contains_key(*name))
-            .map(|name| module_label(name).to_string()),
-    );
+    items.extend(shown.iter().map(|name| module_label(name).to_string()));
     s.commands.module_box.set_collection(items);
 
+    // The new row is found by name, in the filtered list, so a module the verifier has just
+    // condemned leaves the dropdown without moving the selection onto its neighbour.
     let keep = previous
         .as_deref()
-        .and_then(|name| {
-            s.commands
-                .store
-                .modules()
-                .iter()
-                .position(|module| module == name)
-        })
+        .and_then(|name| shown.iter().position(|module| *module == name))
         .map_or(0, |index| index + 1);
-    s.commands.module = keep;
+    s.commands.module = if keep == 0 {
+        None
+    } else {
+        shown.get(keep - 1).map(|name| name.to_string())
+    };
     s.commands.module_box.set_selection(Some(keep));
 }
 
@@ -918,7 +932,14 @@ pub fn on_event(evt: nwg::Event, handle: &nwg::ControlHandle) -> bool {
                 return false;
             }
             state::write(|s| {
-                s.commands.module = index;
+                // Row 0 is "all modules"; any other row is the module the box shows at that
+                // position, which is not the same module as that position in the index once the
+                // verifier has hidden one of them.
+                s.commands.module = if index == 0 {
+                    None
+                } else {
+                    s.commands.shown_modules().get(index - 1).cloned()
+                };
                 reload_names(s);
                 reload_selection(s);
             });

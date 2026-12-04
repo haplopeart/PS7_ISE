@@ -4,35 +4,15 @@
 //! All live text lives inside `AppState.draft`. The control itself only receives a
 //! full WM_SETTEXT refresh once per pump tick via [`state::sync_console`].
 
-use crate::state::{beep, console_write, read, write};
+use crate::state::{
+    beep, console_len, console_write, read, utf16_prefix_bytes, utf16_units_before_bytes, write,
+};
 
 pub const CONSOLE_FG: [u8; 3] = [0xCC, 0xCC, 0xCC];
 pub const DIM_FG: [u8; 3] = [0x9B, 0x9B, 0x9B];
 
 fn is_boundary(c: char) -> bool {
     c.is_whitespace() || matches!(c, ';' | '|' | ',' | '(' | ')' | '{' | '}' | '&' | '=' | '@')
-}
-
-/// Byte offset inside `s` after advancing `n` UTF-16 code points.
-fn utf16_byte_len(s: &str, n: usize) -> usize {
-    let mut bytes = 0usize;
-    for c in s.chars().take(n) {
-        bytes += c.len_utf8();
-    }
-    bytes
-}
-
-/// Byte offset inside `s` after consuming UTF-16 units up to (but not including) `byte_target`.
-fn byte_to_utf16_index(s: &str, byte_target: usize) -> usize {
-    if byte_target == 0 { return 0; }
-    let mut bytes = 0usize;
-    let mut chars = 0usize;
-    for c in s.chars() {
-        if bytes >= byte_target { break; }
-        bytes += c.len_utf8();
-        chars += 1;
-    }
-    chars
 }
 
 /// The line currently being typed plus the caret column inside it.
@@ -64,8 +44,8 @@ pub fn replace_range(start: usize, end: usize, text: &str) {
         let u16_total = d.encode_utf16().count();
         let u16_start = start.min(u16_total);
         let u16_end = end.min(u16_total);
-        let byte_start = utf16_byte_len(d, u16_start);
-        let byte_end = utf16_byte_len(d, u16_end);
+        let byte_start = utf16_prefix_bytes(d, u16_start);
+        let byte_end = utf16_prefix_bytes(d, u16_end);
         let before = &d[..byte_start];
         let after = &d[byte_end..];
         s.draft = format!("{}{}{}", before, text, after);
@@ -76,8 +56,11 @@ pub fn replace_range(start: usize, end: usize, text: &str) {
 
 /// Locks the input line and queues each non-empty line for the shell.
 fn hand_to_shell(lines: &[String]) {
+    // Read before the flag is cleared below: a password is not a command to remember.
+    let remember = read(|s| !s.masked).unwrap_or(true);
     write(|s| {
         s.input_open = false;
+        s.masked = false;
         s.candidates.clear();
         s.candidate_pos = 0;
         s.last_completion = None;
@@ -87,8 +70,19 @@ fn hand_to_shell(lines: &[String]) {
     crate::state::sync_console();
     for line in lines {
         write(|s| {
-            if !line.trim().is_empty() && s.history.last().map(|last| last != line).unwrap_or(true) {
+            if remember
+                && !line.trim().is_empty()
+                && s.history.last().map(|last| last != line).unwrap_or(true)
+            {
                 s.history.push(line.clone());
+                // A day at the prompt is thousands of lines, and a long session holds every one of
+                // them next to the completion candidates built from it. Nobody scrolls back that
+                // far, so the oldest go: the position is set from the length below, so a line
+                // dropped from the front cannot leave the recall cursor past the end.
+                const MAX_HISTORY: usize = 500;
+                if s.history.len() > MAX_HISTORY {
+                    s.history.remove(0);
+                }
             }
             s.history_pos = s.history.len();
         });
@@ -105,15 +99,30 @@ pub fn submit_input() {
         beep();
         return;
     }
-    let raw = read(|s| s.draft.clone()).unwrap_or_default();
+    let (raw, masked) = read(|s| (s.draft.clone(), s.masked)).unwrap_or_default();
 
     let mut lines: Vec<String> = raw.split('\n').filter(|l| !l.is_empty()).map(str::to_string).collect();
     if lines.is_empty() {
         lines.push(String::new());
     }
 
-    // The Enter key belongs to the shell, so the control never receives its line break.
-    console_write("\n", CONSOLE_FG);
+    // The line that was just typed becomes scroll-back here, in this one place. The control shows
+    // the buffer plus the draft and the draft is cleared a line below, so without this the command
+    // vanished from the pane the moment Enter was pressed: an exchange of nothing but prompts,
+    // with no record of what was run. A masked line is echoed as the stars that were on the screen
+    // and never as the words behind them, because this buffer is the scroll-back a copy from the
+    // pane reads and a session's worth of text that outlives the prompt.
+    let echo = if masked {
+        "*".repeat(raw.encode_utf16().count())
+    } else {
+        raw.clone()
+    };
+    // The Enter key belongs to the shell, so the control never receives its line break; this is
+    // the only newline the submitted line gets.
+    console_write(
+        &format!("{}\n", echo.trim_end_matches(['\r', '\n'])),
+        CONSOLE_FG,
+    );
     hand_to_shell(&lines);
 }
 
@@ -201,8 +210,8 @@ fn token_at_caret() -> (i32, i32, String) {
     read(|s| {
         let prompt_start = s.prompt_start;
         let draft = &s.draft;
-        let byte_off = utf16_byte_len(draft, s.draft_caret);
-        let u16_at = byte_to_utf16_index(draft, byte_off);
+        let byte_off = utf16_prefix_bytes(draft, s.draft_caret);
+        let u16_at = utf16_units_before_bytes(draft, byte_off);
         let units: Vec<u16> = draft.encode_utf16().collect();
         let at = u16_at.min(units.len());
 
@@ -226,6 +235,13 @@ pub fn complete() {
         beep();
         return;
     }
+    // Tab asks the shell to expand the line, which sends a second copy of it over the pipe and
+    // into whatever completion history the shell keeps. For a password that is the secret handed
+    // to a second place for no benefit: there is nothing to complete on a line nobody is meant to
+    // read back.
+    if read(|s| s.masked).unwrap_or(false) {
+        return;
+    }
 
     let previous = read(|s| s.last_completion.clone()).unwrap_or_default();
     let candidates = read(|s| s.candidates.clone()).unwrap_or_default();
@@ -235,7 +251,7 @@ pub fn complete() {
     let buffer = read(|s| s.draft.clone()).unwrap_or_default();
     let buffer = buffer.lines().next().unwrap_or("").to_string();
     let (_tok_abs_start, tok_abs_end, token) = token_at_caret();
-    let buf_len = read(|s| s.console_buffer.encode_utf16().count() as i32).unwrap_or(0);
+    let buf_len = console_len();
     let caret_col = (tok_abs_end - buf_len).max(0) as usize;
 
     let items = write(|s| match s.engine.as_mut() {
@@ -272,7 +288,7 @@ fn cycle_candidate() {
 
     let Some(text) = items.get(next) else { return; };
     let (start, end, _) = token_at_caret();
-    let buf_len = read(|s| s.console_buffer.encode_utf16().count() as i32).unwrap_or(0);
+    let buf_len = console_len();
     let u16_start = (start - buf_len).max(0) as usize;
     let u16_end = (end - buf_len).max(0) as usize;
     replace_range(u16_start, u16_end, text);
@@ -391,12 +407,31 @@ pub fn copy_selection() {
     write_clipboard(&text);
 }
 
+/// Opens the clipboard, retrying for about a tenth of a second before giving up.
+///
+/// `OpenClipboard` fails while another process still owns the clipboard, which is the normal
+/// state a moment after something was copied in another window. That is a condition to wait out,
+/// not a reason to do nothing: a right click that silently pastes nothing looks exactly like a
+/// clipboard with nothing on it, and this window lost a paste in its own test that way.
+fn clipboard_open() -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")] extern "system" {
+        fn OpenClipboard(hwnd: *mut c_void) -> i32;
+    }
+    for _ in 0..8 {
+        if unsafe { OpenClipboard(std::ptr::null_mut()) } != 0 {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    false
+}
+
 /// Puts text on the clipboard as Unicode text. Also used by the Commands column's Copy
 /// button, which is the one place a command line leaves this program without being run.
 pub fn write_clipboard(text: &str) {
     use std::ffi::c_void;
     #[link(name = "user32")] extern "system" {
-        fn OpenClipboard(hwnd: *mut c_void) -> i32;
         fn EmptyClipboard() -> i32;
         fn CloseClipboard() -> i32;
         fn SetClipboardData(format: u32, data: *mut c_void) -> *mut c_void;
@@ -410,8 +445,13 @@ pub fn write_clipboard(text: &str) {
     const GMEM_MOVEABLE: u32 = 0x2;
     let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     let bytes = units.len() * 2;
+    if !clipboard_open() {
+        if crate::state::debug_enabled() {
+            crate::state::log_line("clipboard: busy, the selection was not copied");
+        }
+        return;
+    }
     unsafe {
-        if OpenClipboard(std::ptr::null_mut()) == 0 { return; }
         EmptyClipboard();
         let handle = GlobalAlloc(GMEM_MOVEABLE, bytes);
         if !handle.is_null() {
@@ -467,12 +507,12 @@ pub fn on_char(ch: char) -> bool {
         '\u{1b}' => { clear_line(); true }
         '\u{3}' => { control_c(); true }
         '\u{8}' => {
-            let buf_len = read(|s| s.console_buffer.encode_utf16().count() as i32).unwrap_or(0);
+            let buf_len = console_len();
             if caret_pos() > buf_len {
                 write(|s| {
                     if s.draft_caret > 0 {
                         let idx = s.draft_caret - 1;
-                        let byte_idx = utf16_byte_len(&s.draft, idx);
+                        let byte_idx = utf16_prefix_bytes(&s.draft, idx);
                         // String::remove takes a byte index and drops the whole Unicode
                         // scalar value that starts there.
                         s.draft.remove(byte_idx);
@@ -498,12 +538,12 @@ pub fn on_char(ch: char) -> bool {
 }
 
 fn delete_word_back() {
-    let buf_len = read(|s| s.console_buffer.encode_utf16().count() as i32).unwrap_or(0);
+    let buf_len = console_len();
     if caret_pos() <= buf_len { beep(); return; }
     let draft_caret = read(|s| s.draft_caret).unwrap_or(0);
     if draft_caret == 0 { return; }
     let draft = read(|s| s.draft.clone()).unwrap_or_default();
-    let byte_off = utf16_byte_len(&draft, draft_caret);
+    let byte_off = utf16_prefix_bytes(&draft, draft_caret);
     // Walk back past whitespace, then past word chars.
     let mut at = byte_off;
     while at > 0 {
@@ -516,7 +556,7 @@ fn delete_word_back() {
         if is_boundary_char(prev) { break; }
         at -= 1;
     }
-    let new_caret = byte_to_utf16_index(&draft, at);
+    let new_caret = utf16_units_before_bytes(&draft, at);
     write(|s| {
         s.draft.drain(at..byte_off);
         s.draft_caret = new_caret;
@@ -618,13 +658,21 @@ pub fn paste() {
         }
         return;
     }
-    let text = read_clipboard();
-    if text.is_empty() {
-        if crate::state::debug_enabled() {
-            crate::state::log_line("paste: refused, the clipboard holds no text");
+    let text = match read_clipboard() {
+        None => {
+            if crate::state::debug_enabled() {
+                crate::state::log_line("paste: refused, the clipboard is busy");
+            }
+            return;
         }
-        return;
-    }
+        Some(text) if text.is_empty() => {
+            if crate::state::debug_enabled() {
+                crate::state::log_line("paste: refused, the clipboard holds no text");
+            }
+            return;
+        }
+        Some(text) => text,
+    };
     let text = text.replace('\r', "");
     if !text.contains('\n') {
         insert_typed(&text); return;
@@ -639,10 +687,14 @@ pub fn paste() {
     insert_typed(&last);
 }
 
-fn read_clipboard() -> String {
+/// The clipboard's text, or `None` when the clipboard could not be read at all.
+///
+/// The two are not the same answer and must not be reported as one: `None` is another process
+/// still holding the clipboard, which a moment later will not be, while an empty string is the
+/// clipboard genuinely having nothing text-shaped on it.
+fn read_clipboard() -> Option<String> {
     use std::ffi::c_void;
     #[link(name = "user32")] extern "system" {
-        fn OpenClipboard(hwnd: *mut c_void) -> i32;
         fn CloseClipboard() -> i32;
         fn IsClipboardFormatAvailable(format: u32) -> i32;
         fn GetClipboardData(format: u32) -> *mut c_void;
@@ -652,25 +704,29 @@ fn read_clipboard() -> String {
         fn GlobalUnlock(handle: *mut c_void) -> i32;
     }
     const CF_UNICODE_TEXT: u32 = 13;
-    unsafe {
-        if OpenClipboard(std::ptr::null_mut()) == 0 { return String::new(); }
-        let mut result = String::new();
+    if !clipboard_open() {
+        return None;
+    }
+    let result = unsafe {
+        let mut text = String::new();
         if IsClipboardFormatAvailable(CF_UNICODE_TEXT) != 0 {
             let handle = GetClipboardData(CF_UNICODE_TEXT);
             if !handle.is_null() {
                 let ptr = GlobalLock(handle) as *const u16;
                 if !ptr.is_null() {
                     let mut len = 0usize;
-                    while *ptr.add(len) != 0 { len += 1; }
-                    let units = std::slice::from_raw_parts(ptr, len);
-                    result = String::from_utf16_lossy(units);
+                    while *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    text = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
                     GlobalUnlock(handle);
                 }
             }
         }
         CloseClipboard();
-        result
-    }
+        text
+    };
+    Some(result)
 }
 
 pub const VK_C: u32 = 0x43;
@@ -693,7 +749,8 @@ pub const VK_DELETE: u32 = 0x2E;
 /// Windows refuses input that another process posts to a window which does not own the
 /// keyboard focus, so the console pane cannot be driven from a test in any other way.
 /// `state::drain_input_file` calls this with the contents of `%TEMP%\ps7ise-inject.txt`,
-/// and only while `PS7ISE_DEBUG=1` is set.
+/// and only while `PS7ISE_INJECT=1` is set - a switch of its own, because replaying a file as
+/// typed input is a way to run code and should not come along with a request for a log file.
 ///
 /// Plain characters go through [`on_char`]. `{NAME}` tokens stand for the keys that arrive
 /// as WM_KEYDOWN rather than as a character, so `{UP}`, `{TAB}`, `{CTRL_C}` and friends

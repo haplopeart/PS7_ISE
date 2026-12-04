@@ -28,9 +28,8 @@ mod theme;
 
 use console::ConsoleView;
 use nwg::Event as E;
-use state::{cmd, AppState};
+use state::{cmd, wide, AppState};
 use std::ffi::c_void;
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -328,7 +327,6 @@ fn build_ui() -> *mut AppState {
         buttons: buttons.0,
         button_items: buttons.1,
         _font: Some(font),
-        broken_modules: HashMap::new(),
         timer: Some(timer),
         engine_pending: true,
         split: 0.5,
@@ -351,9 +349,11 @@ fn build_ui() -> *mut AppState {
         location: String::new(),
         prompt_start: 0,
         console_buffer: String::new(),
+        console_units: 0,
         console_runs: Vec::new(),
         draft_caret: 0,
         input_open: false,
+        masked: false,
         busy: false,
         history: Vec::new(),
         history_pos: 0,
@@ -1176,11 +1176,6 @@ fn run_as_admin() {
             result as isize
         ));
     }
-}
-
-/// A string as the shell wants it: UTF-16 with a terminating zero.
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 #[link(name = "shell32")]

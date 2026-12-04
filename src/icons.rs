@@ -6,6 +6,7 @@
 //! then the two would drift apart the moment one was updated; instead the window asks this
 //! very module for the icon it already carries and passes that handle to `WM_SETICON`.
 
+use crate::state::wide;
 use crate::console::send_message;
 use std::ffi::c_void;
 
@@ -94,11 +95,6 @@ pub fn apply(hwnd: *mut c_void) -> bool {
         };
     }
     applied
-}
-
-/// A control's text as a win32 wide string.
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// The blue-and-yellow shield the shell puts on anything that asks for Administrator:

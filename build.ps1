@@ -29,7 +29,9 @@ param(
     # Bundle the .NET runtime into dist instead of requiring it on the machine.
     [switch]$SelfContained,
     # Rebuild without raising the patch number: for a repeat build of what is already there.
-    [switch]$SkipVersionBump
+    [switch]$SkipVersionBump,
+    # Also package the payload into PS7ISE-Setup.exe with NSIS. Needs makensis.
+    [switch]$Installer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,6 +159,20 @@ if (-not $SkipEngine) {
         }
     }
 
+    # A payload folder built without the front end - `-SelfContained -OutDir dist-setup` - is a
+    # packaging run, not a front-end run, and it must not keep the PS7_ISE.exe that an older run left
+    # lying in it: that is how an installer came to carry an exe two versions behind its own engine.
+    # The committed dist holds the one that was just built, so it is taken from there. The version
+    # resource of the file is what to check this against, not its name.
+    if ($SkipFrontEnd) {
+        $source = Join-Path $committed 'PS7_ISE.exe'
+        $path = Join-Path $dist 'PS7_ISE.exe'
+        if ($source -ne $path -and (Test-Path $source)) {
+            Copy-Item $source $path -Force
+            Write-Host '   front end: PS7_ISE.exe taken from dist' -ForegroundColor DarkGray
+        }
+    }
+
     # The SDK package keeps the modules under runtimes\<rid>\lib\<framework>\Modules, but a
     # RID-specific publish flattens only assemblies. PowerShell looks for them in
     # $PSHome\Modules - next to System.Management.Automation.dll - so copy them there.
@@ -237,6 +253,34 @@ $exe = Join-Path $dist 'PS7_ISE.exe'
 $engine = Join-Path $dist 'PowerShellEngineHost.exe'
 if (-not (Test-Path $exe)) { throw "Missing $exe" }
 if (-not (Test-Path $engine)) { throw "Missing $engine - the engine was not published" }
+
+# The installer has to be built from this script, not by hand, because the version it reports is
+# this build's version: a `makensis PS7ISE-Installer.nsi` typed in a terminal packages whatever the
+# script's fallback number says, which is a release behind by the next rebuild. Handing the number
+# over here is what keeps Add/Remove Programs and the exe's Properties sheet agreeing with the
+# title bar of the program inside.
+if ($Installer) {
+    $makensis = Get-Command makensis -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    if (-not $makensis) {
+        foreach ($dir in @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")) {
+            $candidate = Join-Path $dir 'makensis.exe'
+            if (Test-Path $candidate) { $makensis = $candidate; break }
+        }
+    }
+    if (-not $makensis) { throw 'makensis was not found - install NSIS, or build PS7ISE-Installer.nsi by hand' }
+
+    Write-Host "-- Packaging $Version (makensis)" -ForegroundColor Yellow
+    # The payload is passed absolute: makensis resolves a relative File path against its own working
+    # directory, not against the script's, so a relative one only works from the repository root.
+    Push-Location $root
+    try {
+        Invoke-Tool $makensis @("/DVERSION=$Version", "/DPAYLOAD=$dist", (Join-Path $root 'PS7ISE-Installer.nsi'))
+        if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+    }
+    finally {
+        Pop-Location
+    }
+}
 
 Write-Host ''
 Write-Host "Built: $exe" -ForegroundColor Green

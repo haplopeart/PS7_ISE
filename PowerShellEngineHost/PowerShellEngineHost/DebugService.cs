@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -122,6 +122,11 @@ public sealed class DebugService
             catch (Exception ex) { _session?.DebugError("Debugger error: " + Describe(ex)); }
         }
         _stopped = false;
+        // Anything still in the queue was accepted a moment ago and now has nobody left to answer
+        // it: the loop above is on its way out, the scope the pane asked about has gone, and the
+        // protocol is explicit that silence is not an answer. Refusing it here is what keeps a
+        // Variables pane from holding on to a frame from the stop before this one.
+        RefuseQueued();
         Program.WriteRaw("D r");
     }
 
@@ -143,12 +148,38 @@ public sealed class DebugService
         Program.WriteRaw($"D s {(onBreakpoint ? "breakpoint" : "step")} {line} {col} {Program.Encode(script)}");
     }
 
-    /// <summary>Queue a command while stopped.</summary>
+    /// <summary>
+    /// Queue a request while stopped. False when execution is not held, which is the caller's cue
+    /// to refuse it rather than to wait.
+    /// </summary>
     public bool TryQueue(string verb, string argument)
     {
         if (!_stopped) return false;
-        try { _requests.Add(new Request { Verb = verb, Argument = argument }); return true; }
+        Request request = new Request { Verb = verb, Argument = argument };
+        try { _requests.Add(request); }
         catch (InvalidOperationException) { return false; }
+        // The stop can end in the moment between the test above and the queueing - clicking a
+        // frame while pressing Continue is enough - and then this request would sit in the queue
+        // until the next stop answered it, against a scope that has nothing to do with it. Take it
+        // back and say no, which costs the pane one honest refusal instead of wrong variables.
+        if (!_stopped)
+        {
+            _requests.TryTake(out _);
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Refuses every request still waiting in the queue. A request that was accepted by a stop
+    /// that has ended has nobody left to answer it, and the protocol says silence is not an answer,
+    /// so each one is refused in the shape of a reply. Called when a stop ends, and the reason
+    /// <see cref="TryQueue"/> gives back false rather than queueing anyway.
+    /// </summary>
+    private void RefuseQueued()
+    {
+        while (_requests.TryTake(out Request waiting))
+            _session?.DebugNotice("The script ran on before that request could be answered.");
     }
 
     /// <summary>Handle one request while stopped.</summary>
@@ -167,7 +198,7 @@ public sealed class DebugService
             // the list of breakpoints on the way in and as the variables on the way out, and
             // the front end cannot guess which of the two a half-received answer is.
             case "v":
-                if (int.TryParse(req.Argument, out int depth) && depth >= 0 && depth <= 20)
+                if (int.TryParse(req.Argument, NumberStyles.Integer, CultureInfo.InvariantCulture, out int depth) && depth >= 0 && depth <= 20)
                 {
                     Program.WriteChunked("D", "v", Inspect(VariablesScript(depth)), NextReply());
                 }
@@ -180,14 +211,6 @@ public sealed class DebugService
             case "p": Program.WriteChunked("D", "p", Evaluate(req.Argument), NextReply()); break;
             default: _session?.DebugError("Unknown debugger command '" + req.Verb + "'."); break;
         }
-    }
-
-    /// <summary>Queue a resume verb.</summary>
-    public void RequestResume(string verb)
-    {
-        if (!ResumeVerb(verb).HasValue) return;
-        try { _requests.Add(new Request { Verb = verb }); }
-        catch (InvalidOperationException) { }
     }
 
     /// <summary>Resume verb lookup.</summary>
@@ -254,9 +277,9 @@ public sealed class DebugService
             switch (verb)
             {
                 case "+": if (rest.Length > 0) SetOne(dbg, rest); break;
-                case "-": if (int.TryParse(rest, out int id)) { lock (_dbgGate) { var bp = dbg.GetBreakpoint(id); if (bp != null) dbg.RemoveBreakpoint(bp); } } break;
-                case "e": if (int.TryParse(rest, out int tid)) { lock (_dbgGate) { var bp = dbg.GetBreakpoint(tid); if (bp != null) dbg.EnableBreakpoint(bp); } } break;
-                case "d": if (int.TryParse(rest, out int tid2)) { lock (_dbgGate) { var bp = dbg.GetBreakpoint(tid2); if (bp != null) dbg.DisableBreakpoint(bp); } } break;
+                case "-": if (int.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)) { lock (_dbgGate) { var bp = dbg.GetBreakpoint(id); if (bp != null) dbg.RemoveBreakpoint(bp); } } break;
+                case "e": if (int.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tid)) { lock (_dbgGate) { var bp = dbg.GetBreakpoint(tid); if (bp != null) dbg.EnableBreakpoint(bp); } } break;
+                case "d": if (int.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tid2)) { lock (_dbgGate) { var bp = dbg.GetBreakpoint(tid2); if (bp != null) dbg.DisableBreakpoint(bp); } } break;
                 case "c": lock (_dbgGate) { foreach (var bp in dbg.GetBreakpoints().ToList()) dbg.RemoveBreakpoint(bp); } break;
                 default: return Rows(RowOf("e", "Unknown breakpoint command '" + verb + "'."));
             }
@@ -272,7 +295,7 @@ public sealed class DebugService
     {
         int space = rest.IndexOf(' ');
         if (space <= 0) throw new ArgumentException("Need line and path.");
-        if (!int.TryParse(rest.Substring(0, space), out int line) || line < 1) throw new ArgumentException("Bad line: " + rest.Substring(0, space));
+        if (!int.TryParse(rest.Substring(0, space), NumberStyles.Integer, CultureInfo.InvariantCulture, out int line) || line < 1) throw new ArgumentException("Bad line: " + rest.Substring(0, space));
         string path = rest.Substring(space + 1).Trim();
         if (path.Length == 0) throw new ArgumentException("Need path.");
         string full = Path.GetFullPath(path);
@@ -297,7 +320,7 @@ public sealed class DebugService
         foreach (Breakpoint bp in points)
         {
             int line = bp is LineBreakpoint lb ? lb.Line : 0;
-            rows.Add(RowOf(bp.Id.ToString(), bp.Script ?? "", line.ToString(), bp.Enabled ? "1" : "0", bp.HitCount.ToString()));
+            rows.Add(RowOf(bp.Id.ToString(CultureInfo.InvariantCulture), bp.Script ?? "", line.ToString(CultureInfo.InvariantCulture), bp.Enabled ? "1" : "0", bp.HitCount.ToString(CultureInfo.InvariantCulture)));
         }
         return Rows(rows.ToArray());
     }
@@ -549,7 +572,7 @@ try {
         for (int i = 0; i < frames.Count; i++)
         {
             var f = frames[i];
-            rows.Add(RowOf(i.ToString(), string.IsNullOrWhiteSpace(f.FunctionName) ? "<script>" : f.FunctionName, Clean(f.ScriptName ?? ""), f.ScriptLineNumber.ToString()));
+            rows.Add(RowOf(i.ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(f.FunctionName) ? "<script>" : f.FunctionName, Clean(f.ScriptName ?? ""), f.ScriptLineNumber.ToString(CultureInfo.InvariantCulture)));
         }
         return rows.Count > 0
             ? Rows(rows.ToArray())

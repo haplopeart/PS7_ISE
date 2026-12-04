@@ -54,12 +54,17 @@ installer from the browser. A code-signing certificate is being acquired so that
 installer can be trusted by running it from a copy made locally rather than from a download,
 and the source is here for anyone who wants to build it themselves.
 
-To build the installer yourself you need [NSIS](https://nsis.sourceforge.io/Main_Page):
+To build the installer yourself you need [NSIS](https://nsis.sourceforge.io/Main_Page). One
+command does the payload and the package:
 
 ```powershell
-.\build.ps1 -SelfContained -OutDir dist-setup      # the payload the installer packages
-makensis /DPAYLOAD=dist-setup PS7ISE-Installer.nsi # -> PS7ISE-Setup.exe
+.\build.ps1 -SelfContained -OutDir dist-setup -Installer   # -> PS7ISE-Setup.exe
 ```
+
+`-Installer` hands the version that build produced to `makensis`, so Add/Remove Programs, the
+setup program's own Properties sheet and the title bar of the program inside it say the same
+number. Running `makensis` directly also works, but then the version is the one written into
+`PS7ISE-Installer.nsi` as a fallback, which is a release behind by the next rebuild.
 
 ## Requirements
 
@@ -140,6 +145,12 @@ back the other way - into the line being typed in the console pane, into the scr
 stands in the script pane. A right click never moves the caret and never empties the clipboard, and
 one with nothing highlighted while a command is running does nothing at all, because there is no
 prompt to paste into. `Shift+F10` and the context key are the same click.
+
+A line the shell wants **without echoing it** - `Read-Host -AsSecureString`, `Get-Credential` - is
+starred while it is typed, echoed into the scroll-back as the stars rather than the words, and left
+out of the command history. Tab does not complete on it either, because completion sends the whole
+line to `TabExpansion2`. The shell still receives it whole: this hides the secret from the screen,
+the scroll-back and `Up`, which is where a password should not be.
 
 ## Commands pane
 
@@ -256,11 +267,16 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 ## Debugging
 
 - `PS7ISE_DEBUG=1` traces engine events, debugger requests, status-bar sentences and caret moves to
-  `%TEMP%\ps7ise.log`, and makes the app replay whatever is written to
-  `%TEMP%\ps7ise-inject.txt` as keystrokes - the way automated tests drive the prompt, since Windows
-  refuses to deliver input posted by another process to a window without the keyboard focus. A
-  window's own text is no more readable from another process than its keystrokes are, so the log is
-  the channel a test asserts on. Tokens the file can hold, besides plain text:
+  `%TEMP%\ps7ise.log`. A window's own text is no more readable from another process than its
+  keystrokes are, so the log is the channel a test asserts on.
+- `PS7ISE_INJECT=1` makes the app replay whatever is written to `%TEMP%\ps7ise-inject.txt` as
+  keystrokes, which is how automated tests drive the prompt: Windows refuses to deliver input posted
+  by another process to a window without the keyboard focus. It is a separate switch from the trace
+  on purpose. A log is something a support conversation leaves on for an hour; replaying a file as
+  typed input runs code in the session, with no window in front of it to say so, and in a window
+  started with the Administrator button that is a way to run code elevated. Anything in that
+  temporary file is written by whatever else is running as you. Tokens the file can hold, besides
+  plain text:
 
   | Token | Effect |
   | --- | --- |
@@ -296,7 +312,7 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 | `src\highlight.rs` | PowerShell syntax colouring for the script pane |
 | `src\engine.rs` | the child process and its record protocol |
 | `PowerShellEngineHost\` | the .NET engine |
-| `build.ps1` | publishes the engine, flattens its modules, builds the front-end |
+| `build.ps1` | publishes the engine, flattens its modules, builds the front-end; `-Installer` packages `PS7ISE-Setup.exe` with this build's version |
 
 ## Known limitations
 
@@ -312,15 +328,18 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 - Panes split at a fixed ratio and there is no draggable splitter bar; View > Show/Hide
   switches between one pane and two.
 - The command list font is fixed at two points larger than 1.0.9 for readability.
-- The user's PowerShell profile (`$PROFILE`) is loaded at startup. A custom `prompt` function
-  will be used, but oh-my-posh and other ANSI themes are stripped of their escapes (the console
-  is rich text, not a terminal).
+- The user's PowerShell profile (`$PROFILE`) is loaded at startup, **except in a session started
+  with the Administrator button**, where an ordinary process could have rewritten the profile on its
+  way to running as Administrator. `PS7ISE_LOAD_PROFILES=1` loads them anyway. A custom `prompt`
+  function will be used, but oh-my-posh and other ANSI themes are stripped of their escapes (the
+  console is rich text, not a terminal).
 - Modules that are known not to load in PowerShell 7 are filtered out of the Commands panel.
   Verdicts are logged to the debug log (`PS7ISE_DEBUG=1`).
 
-- The console scroll-back is trimmed once it passes about 400 000 characters, and every
-  refresh rewrites the document, which a normal session never notices but a command
-  printing hundreds of megabytes will.
+- The console scroll-back is trimmed once it passes 120 000 UTF-16 units, keeping the last 80 000,
+  and every refresh rewrites the document, which a normal session never notices but a command
+  printing hundreds of megabytes will. The cap is low because the cost is per refresh: a flood of
+  thirty thousand lines took half a minute to paint at the old cap.
 - A `Write-Progress` bar cannot redraw itself in a text document, so each update prints a line
   of its own. The record whose only job is to erase the bar prints nothing at all, which is
   also what stops a finished command from repeating the prompt.
@@ -347,6 +366,39 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 MIT.
 
 ## Changelog
+
+### 1.6.1
+A release taken out of a full audit of the code, so it is mostly behaviour that was wrong quietly.
+
+- **The line you typed stays in the console.** It used to vanish as Enter was pressed: the pane is
+  the scroll-back plus the line being typed, and the submitted line was cleared instead of becoming
+  scroll-back. An exchange left nothing behind but prompts.
+- **A password is no longer printed.** `Read-Host -AsSecureString` and `Get-Credential` ask for
+  their line un-echoed, so the window stars over the typing, echoes stars into the scroll-back,
+  keeps the line out of the command history, and will not send it to `TabExpansion2`.
+- **An elevated session does not load the PowerShell profiles**, because they are files an ordinary
+  process could rewrite; `PS7ISE_LOAD_PROFILES=1` says load them anyway.
+- **`PS7ISE_INJECT=1`** is now what turns on the scripted keyboard. Asking for a log file no longer
+  also lets any process running as you type into the window.
+- **Ctrl+C in the moment before a pipeline has a name** - while a cold command is still being parsed
+  - stops the command instead of doing nothing.
+- **A module the background verifier condemns now empties its part of the Commands column**, and the
+  module dropdown selects the module its box names when a filter is on, rather than the row below it.
+- **`cd C:\Pro` and Tab keeps the whole path.** The completion record was split into too many fields
+  and truncated every item at its first space.
+- **Ctrl+V at the prompt waits out a clipboard another process still holds**, and says whether it was
+  busy or empty when it could not have either.
+- Console scroll-back is capped at 120 000 units (from 400 000) and command history at 500 lines: the
+  pane rewrites the whole document, so a long session was paying for text it had scrolled past.
+- **Run Script on an unsaved or edited script says so**, because that is why its breakpoints will not
+  bind. A stopped script's unread requests are refused rather than left for the next stop to answer,
+  and `EnterNestedPrompt` explains what to do instead of throwing.
+- The uninstaller deletes what the installer installed and leaves the rest of the install folder
+  alone, and `.\build.ps1 -Installer` builds the setup program with the version it just built.
+- Tests: `engine-protocol-test.ps1` covers `T` completions including the ones with spaces, a line
+  that must not be echoed, and the `Q` record the session closes with.
+- Repository: `PS7ISE-Setup.exe` and a stale `.app-test\` payload are no longer tracked, and
+  `.gitattributes` keeps line-ending conversion away from the built payload.
 
 ### 1.2.1
 - `PS7ISE-Setup.exe` carries a version resource, so its Properties sheet says which build it is

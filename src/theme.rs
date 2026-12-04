@@ -26,6 +26,7 @@
 //! need the engine's palette inverted to match, so the console stays a terminal and the rest of
 //! the window follows the user's setting.
 
+use crate::state::wide;
 use crate::console::colorref;
 use std::ffi::c_void;
 use std::sync::OnceLock;
@@ -196,10 +197,6 @@ unsafe impl Send for Palette {}
 /// control exists, so that the theme switch reaches the common controls while they are being made.
 pub fn palette() -> &'static Palette {
     PALETTE.get_or_init(Palette::load)
-}
-
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 impl Palette {

@@ -490,7 +490,21 @@ pub fn run_script() {
         // the console pane afterwards the way it does in the original ISE, and so that a script
         // that reads `$PSScriptRoot` still finds it.
         Some(path) => run_text(&format!(". {}", single_quoted(&path.to_string_lossy()))),
-        None => run_text(&editor_text()),
+        // The editor's text is what runs, because it is not what is on disk. That is the right
+        // thing to run - unsaved work should not be discarded - but it is also the one case where
+        // the dots in the margin cannot bind to anything, and a script that ran straight through
+        // past three of them reads as a debugger that does not work rather than as a file that
+        // was never saved. The marks are the shell's list and stay put; this says what is running.
+        None => {
+            if !crate::state::script_breakpoints().is_empty() {
+                console_write(
+                    "Running the editor's unsaved text: no breakpoint can bind to it. \
+                     Save the script (Ctrl+S) to debug it.\n",
+                    DIM_FG,
+                );
+            }
+            run_text(&editor_text())
+        }
     }
 }
 

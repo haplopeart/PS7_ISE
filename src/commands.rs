@@ -44,11 +44,6 @@ pub enum MetadataKind {
     /// because a stream that has not been told otherwise is not holding anything good.
     #[default]
     Error,
-    /// One module's verdict from the background verifier: whether it imports into a fresh
-    /// PowerShell 7 session and, if not, why. The Commands panel hides every command that
-    /// belongs to one of these, so a user scanning for `Get-Process` does not have to find
-    /// out the module behind it cannot be imported - and the reason is right there.
-    Verification,
 }
 
 /// One complete answer, with every chunk put back in order.
@@ -94,7 +89,6 @@ impl MetadataStream {
         let kind = match kind {
             "i" => MetadataKind::Index,
             "d" => MetadataKind::Detail,
-            "v" => MetadataKind::Verification,
             _ => MetadataKind::Error,
         };
         let of = of.max(1);
@@ -335,6 +329,9 @@ pub struct CommandStore {
     /// reason it gave. Every command that belongs to one of these is hidden from the list
     /// until the user refreshes it after the module is fixed or the session changes.
     broken: HashMap<String, String>,
+    /// Set when a verdict has hidden commands the list is showing, so the panel rebuilds the
+    /// dropdown and the Name box once. See [`CommandStore::note_broken`].
+    lists_stale: bool,
 }
 
 impl CommandStore {
@@ -397,19 +394,6 @@ impl CommandStore {
                         self.detail_reads = self.detail_reads.saturating_sub(1);
                     }
                     self.backoff = READ_BACKOFF;
-                }
-                true
-            }
-            MetadataKind::Verification => {
-                // `name|reason` on the wire: the verifier emits one verdict per module, and the
-                // panel hides the module's commands because of it.
-                let text = reply.payload.trim();
-                let (name, reason) = match text.split_once('|') {
-                    Some((n, r)) => (n.trim(), r.trim()),
-                    None => (text, ""),
-                };
-                if !name.is_empty() {
-                    self.broken.insert(name.to_string(), reason.to_string());
                 }
                 true
             }
@@ -522,6 +506,27 @@ impl CommandStore {
     /// them from the Module dropdown and to hide their commands from the list.
     pub fn broken(&self) -> &HashMap<String, String> {
         &self.broken
+    }
+
+    /// Records one verdict from the background verifier, which arrives as an engine event and
+    /// not as an answer to anything the panel asked. Gives back true when it is news, because a
+    /// module being condemned changes what the column shows: its commands leave the list.
+    pub fn note_broken(&mut self, name: &str, reason: &str) -> bool {
+        if self.broken.contains_key(name) {
+            return false;
+        }
+        self.broken
+            .insert(name.to_string(), reason.to_string());
+        self.lists_stale = true;
+        true
+    }
+
+    /// Takes the "a verdict has just hidden commands" flag, so the column is rebuilt once for
+    /// each verdict rather than on every tick after one.
+    pub fn take_lists_stale(&mut self) -> bool {
+        let stale = self.lists_stale;
+        self.lists_stale = false;
+        stale
     }
 
     pub fn is_listed(&self) -> bool {

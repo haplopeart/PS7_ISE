@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management.Automation;
@@ -24,7 +25,6 @@ public sealed class Session
     private readonly ConcurrentQueue<OutputEvent> _events = new();
     private readonly BlockingCollection<string> _input = new(new ConcurrentQueue<string>());
     private readonly ConcurrentQueue<char> _keys = new();
-    private readonly List<string> _history = new();
     private readonly StringBuilder _pending = new();
     private readonly CommandMetadata _metadata = new();
 
@@ -32,6 +32,14 @@ public sealed class Session
     private ISEHost _host;
     private Thread _worker;
     private PowerShell _running;
+
+    /// <summary>
+    /// Set by Ctrl+C and cleared when the next line is taken up. It covers the moment between Enter
+    /// and <see cref="Run"/> having a pipeline in hand to stop: an interrupt that lands there has
+    /// nothing to stop yet, and before it was written there it was simply lost, leaving the user
+    /// pressing the one emergency control in the window while `Start-Sleep 600` ran to its end.
+    /// </summary>
+    private volatile bool _stopRequested;
 
     /// <summary>
     /// Guards the runspace, because only one thread may have a pipeline on it - or read its
@@ -260,6 +268,20 @@ public sealed class Session
     /// </summary>
     private void LoadProfiles()
     {
+        // The toolbar's shield relaunches this program elevated, and a profile is a script in the
+        // user's own Documents folder - a file that any program running as that ordinary user can
+        // rewrite. Dot-sourcing it here would hand that file the right to run as Administrator, so
+        // an elevated session starts without them and says why. `PS7ISE_LOAD_PROFILES=1` is the way
+        // back for the person who owns the profile and wants it in the elevated window as well.
+        if (IsElevated() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PS7ISE_LOAD_PROFILES")))
+        {
+            Emit(EventKinds.Output, ConsoleColor.DarkYellow, ConsoleColor.Black,
+                "Running as Administrator: the PowerShell profiles are not loaded, because they are"
+                + " files an ordinary process could change. Set PS7ISE_LOAD_PROFILES=1 to load them."
+                + Environment.NewLine);
+            return;
+        }
+
         const string script = @"
 $p = Get-Variable -Name PROFILE -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Value
 if ($null -ne $p -and $p.CurrentUserCurrentHost) {
@@ -335,6 +357,25 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
                 Emit(EventKinds.Error, ConsoleColor.Red, ConsoleColor.Black,
                     Path.GetFileName(file) + ": " + ex.Message + Environment.NewLine);
             }
+        }
+    }
+
+    /// <summary>
+    /// True when this process is running with an elevated token. The shield button asks Windows for
+    /// exactly that, and the answer decides whether the files in the user's own folders may be run.
+    /// </summary>
+    private static bool IsElevated()
+    {
+        try
+        {
+            var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            // A host that cannot ask about its own token does not refuse the profile over it.
+            return false;
         }
     }
 
@@ -452,9 +493,6 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
 
                 _inputRequested = false;
 
-                if (!string.IsNullOrWhiteSpace(line) && (_history.Count == 0 || _history[^1] != line))
-                    _history.Add(line);
-
                 // "exit" has to be handled here: it does not tear the runspace down.
                 if (_pending.Length == 0 && IsExitCommand(line, out int code))
                 {
@@ -499,7 +537,7 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
 
         var rest = trimmed.Substring(exitWord.Length).Trim().TrimEnd(';').Trim();
         if (rest.Length == 0) return true;
-        return int.TryParse(rest, out code);
+        return int.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out code);
     }
 
     /// <summary>
@@ -656,14 +694,32 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
         PowerShell ps = null;
         try
         {
+            _stopRequested = false;
             ps = PowerShell.Create();
             ps.Runspace = _runspace;
+
+            // Named as *the* running pipeline before the script is added to it, not after. Building
+            // the pipeline is where the milliseconds go - parsing a pasted block, adding Out-Default
+            // - and Ctrl+C arrives on the protocol thread: it used to find nothing here in that
+            // window, so the interrupt was dropped with nobody to take it, `Start-Sleep 600` ran to
+            // its end, and the one emergency control in the window looked dead.
+            _running = ps;
+
+            ps.AddScript(script);
             // Out-Default gives us exactly what the console would have shown:
             // formatted tables, colours, Write-Host, warnings, verbose and debug lines.
-            ps.AddScript(script);
             ps.AddCommand("Out-Default");
 
-            _running = ps;
+            if (_stopRequested)
+            {
+                // Asked for while this was being put together, and answered now that there is
+                // something to answer it with. Starting it anyway would be the opposite of what
+                // the key meant.
+                Emit(EventKinds.Output, ConsoleColor.DarkYellow, ConsoleColor.Black,
+                    "Stop-Processing: the command was stopped before it started." + Environment.NewLine);
+                return;
+            }
+
             ps.Invoke();
             _running = null;
 
@@ -719,6 +775,10 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
     public void Stop()
     {
         _metadata.Cancel();
+        // Written before the pipeline is reached for, not after: `Run` names the pipeline as it
+        // builds it, so an interrupt that lands in the building is waiting on the flag for the
+        // object it belongs to instead of being dropped on the floor.
+        _stopRequested = true;
         try
         {
             _running?.Stop();
@@ -784,17 +844,6 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
     }
 
     /// <summary>
-    /// Queues a resume command for the debugger while the session is stopped. Used for
-    /// Ctrl+C when a command is running and the user wants to kill it while a stop is pending.
-    /// </summary>
-    public void RequestDebugResume(string verb)
-    {
-        if (!DebugService.ResumeVerb(verb).HasValue) return;
-        try { _debugger.RequestResume(verb); }
-        catch (InvalidOperationException) { }
-    }
-
-    /// <summary>
     /// Answers a breakpoint request. Breakpoints belong to the debugger rather than to a stop,
     /// so this runs on the protocol thread and works whether or not execution is held; see
     /// <see cref="DebugService.TryAnswerBreakpoints"/>.
@@ -856,7 +905,13 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
         bool held = Monitor.TryEnter(_runspaceGate, GateWait);
         try
         {
-            _runspace?.Dispose();
+            // Only with the gate actually in hand. Disposing a runspace from under a pipeline that
+            // is still using it is the one thing the gate exists to prevent, and a pipeline that
+            // has not come round in `GateWait` is one that is not going to: this process exits a
+            // line later and the operating system takes the rest apart. Letting go is the safe
+            // half of a shutdown - it is what lets the worker thread finish and write its own
+            // closing records instead of being pulled out from under them.
+            if (held) _runspace?.Dispose();
         }
         catch
         {
@@ -877,6 +932,19 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
     public string ReadLine()
     {
         RequestInput();
+        string line = _input.Take();
+        _inputRequested = false;
+        return line ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Called by PSHostUserInterface.ReadLineAsSecureString: the same line, asked for in a way the
+    /// front-end can see, so it can hide what is typed. The text still travels over the same pipe
+    /// and is still handed back whole - a password the shell cannot see is not a password.
+    /// </summary>
+    public string ReadLineMasked()
+    {
+        RequestInput(masked: true);
         string line = _input.Take();
         _inputRequested = false;
         return line ?? string.Empty;
@@ -914,10 +982,11 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
         while (_keys.TryDequeue(out _)) { }
     }
 
-    private void RequestInput()
+    private void RequestInput(bool masked = false)
     {
         _inputRequested = true;
-        Emit(EventKinds.InputRequested, ConsoleColor.Gray, ConsoleColor.Black, CurrentLocation());
+        Emit(masked ? EventKinds.InputMasked : EventKinds.InputRequested,
+             ConsoleColor.Gray, ConsoleColor.Black, CurrentLocation());
     }
 
     // ---------------------------------------------------------------- output side
@@ -932,8 +1001,10 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
         {
             int len = Math.Min(MaxChunk, text.Length - i);
             _events.Enqueue(new OutputEvent(kind, fg, bg, text.Substring(i, len)));
-            // Only the first chunk carries non-text metadata.
-            if (kind == EventKinds.InputRequested || kind == EventKinds.Title) kind = EventKinds.Output;
+            // Only the first chunk carries non-text metadata: a request for a line is one request,
+            // however long the location in front of it is, and two of them would open the input
+            // line twice.
+            if (kind == EventKinds.InputRequested || kind == EventKinds.InputMasked || kind == EventKinds.Title) kind = EventKinds.Output;
         }
         if (text.Length == 0) _events.Enqueue(new OutputEvent(kind, fg, bg, text));
     }
@@ -979,6 +1050,4 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
     /// <summary>Pops the next pending event, or null when nothing is waiting.</summary>
     public OutputEvent NextEvent()
         => _events.TryDequeue(out var e) ? e : null;
-
-    public IReadOnlyList<string> History => _history;
 }

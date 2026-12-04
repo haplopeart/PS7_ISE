@@ -32,7 +32,11 @@ namespace PowerShellEngineHost;
 ///   X         shut the session down
 ///
 /// Replies    (engine -> front-end, one per line)
-///   E &lt;kind&gt; &lt;fg&gt; &lt;bg&gt; &lt;text&gt;   one coloured run of console text
+///   E &lt;kind&gt; &lt;fg&gt; &lt;bg&gt; &lt;text&gt;   one coloured run of console text. Of those kinds, 10
+///           opens the prompt's input line and 13 opens the same line without echoing it - that is
+///           a password - so the window stars over the typing, keeps the line out of its command
+///           history, and echoes stars into the scroll-back rather than the words. The text field
+///           of both is the current location, and both close the same way.
 ///   C &lt;count&gt; &lt;text&gt;        completions, separated by U+001E
 ///   M &lt;what&gt; &lt;part&gt; &lt;of&gt; &lt;reply&gt; &lt;text&gt;  one chunk of a metadata reply. &lt;what&gt; is "i" for
 ///           the index, "d" for one command, "e" for a request that could not be answered;
@@ -402,15 +406,6 @@ public static class Program
                     payload = detail;
                 }
             }
-            else if (argument.StartsWith("v", StringComparison.Ordinal))
-            {
-                // The verifier asks the session for nothing of its own: it runs in a separate
-                // runspace and writes its verdicts straight to the output queue, which is why
-                // this branch is here at all - it is not a request, it is a route for verdicts
-                // that arrived while the panel was asking about something else.
-                kind = "v";
-                payload = argument.Substring(1);
-            }
             else
             {
                 kind = "e";
@@ -438,17 +433,6 @@ public static class Program
         // and a part of the answer it has already given up on has to be recognisable as such,
         // or two replies merge into a list that matches neither.
         int reply = Interlocked.Increment(ref _metadataReply);
-
-        // A verification verdict is one module at a time, so it is never chunked: a name and
-        // a reason, separated by a pipe, is what the front end splits on.
-        if (kind == "v")
-        {
-            WriteRaw(string.Concat(
-                "M v 1 1 ",
-                reply.ToString(CultureInfo.InvariantCulture), " ",
-                Encode(payload)));
-            return;
-        }
 
         WriteChunked("M", kind, payload, reply);
     }

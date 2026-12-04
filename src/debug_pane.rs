@@ -311,6 +311,14 @@ pub fn pump() {
     .unwrap_or_default();
 
     if events.is_empty() && replies.is_empty() {
+        // Nothing to apply - but the column may never have said anything at all. "Not debugging" is
+        // the truth from the first tick, and a column whose first words arrive only after the shell
+        // has answered something starts life blank, which is the one state nobody can tell apart
+        // from a pane that is broken. The empty string is the marker that no repaint has happened,
+        // because every repaint writes a sentence.
+        if state::read(|s| s.debugger.status_text.is_empty()).unwrap_or(false) {
+            state::write(|s| repaint(s));
+        }
         return;
     }
 

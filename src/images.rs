@@ -24,6 +24,7 @@
 //! pictures when these functions return, and giving one back while that is true is the bug, not
 //! the cleanup.
 
+use crate::state::wide;
 use crate::console::send_message;
 use std::ffi::c_void;
 use std::sync::Once;
@@ -546,11 +547,6 @@ impl Painter {
         }
         unsafe { GdipDeleteFont(font) };
     }
-}
-
-/// A control's text as a win32 wide string.
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// The green disc with a white cross: "make a new one". Drawn over the corner of whatever it

@@ -16,6 +16,10 @@
   module folder by pattern.
 - After a bump, `.\build.ps1` and re-commit `dist\`. It is tracked on purpose so a clone
   is runnable, so a version change is not done until `dist\` matches the csproj.
+- The installer is **not** tracked: `PS7ISE-Setup.exe` is a 48 MB build product and a release
+  attaches one copy of it. Build it with
+  `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the current version to
+  `makensis` so Add/Remove Programs cannot disagree with the exe inside.
 
 ## Do not resurrect
 
