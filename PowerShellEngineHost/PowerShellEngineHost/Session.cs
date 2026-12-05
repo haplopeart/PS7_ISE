@@ -10,6 +10,7 @@ using System.Management.Automation.Language;
 using System.Management.Automation.Runspaces;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace PowerShellEngineHost;
 
@@ -192,6 +193,7 @@ public sealed class Session
     {
         if (_worker != null) return;
 
+        EnsureCurrentPath();
         EnsureModulePath();
 
         var iss = InitialSessionState.CreateDefault2();
@@ -445,6 +447,51 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
             Environment.SetEnvironmentVariable("PSModulePath",
                 string.Join(Path.PathSeparator.ToString(), parts));
         }
+    }
+
+    /// <summary>
+    /// Rebuilds the process PATH from the registry, so the profile's native tools resolve the way
+    /// they do in a fresh shell.
+    ///
+    /// A host launched by an installer, a shortcut or an IDE carries that launcher's PATH, which
+    /// can predate a PATH update - or simply omit the per-user %LOCALAPPDATA%\Microsoft\WindowsApps
+    /// aliases that is where an app installed the oh-my-posh way keeps its executable. There the
+    /// `oh-my-posh` the user's profile calls on line one lives, and a profile that cannot find it
+    /// fails with "The term 'oh-my-posh' is not recognized" while every ordinary terminal works.
+    /// The registry is where a PATH change actually lands, and it is what a new interactive shell
+    /// is handed: merge the machine value and the user value, each %var%-expanded, into whatever
+    /// the launcher supplied - keep its entries, drop nothing - and the profile finds the same
+    /// tools the user's own terminal does.
+    /// </summary>
+    private static void EnsureCurrentPath()
+    {
+        var entries = new List<string>(
+            (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
+
+        void Add(string value)
+        {
+            foreach (string entry in Environment.ExpandEnvironmentVariables(value)
+                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (entries.Contains(entry, StringComparer.OrdinalIgnoreCase)) continue;
+                entries.Add(entry);
+            }
+        }
+
+        Add(RegistryValue(Registry.LocalMachine,
+            @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "Path"));
+        Add(RegistryValue(Registry.CurrentUser, @"Environment", "Path"));
+
+        Environment.SetEnvironmentVariable("PATH",
+            string.Join(Path.PathSeparator.ToString(), entries));
+    }
+
+    /// <summary>Reads a REG_SZ/REG_EXPAND_SZ string from a registry key, or empty if the key or value is absent.</summary>
+    private static string RegistryValue(RegistryKey root, string subKey, string name)
+    {
+        using RegistryKey key = root.OpenSubKey(subKey);
+        return key?.GetValue(name) as string ?? string.Empty;
     }
 
     private string GetVariable(string expr)

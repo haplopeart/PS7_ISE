@@ -367,6 +367,16 @@ MIT.
 
 ## Changelog
 
+### 1.6.4
+- **The command pane now finds the native tools the user's profile calls.** A host started from a
+  trimmed or stale environment - an installer, a shortcut, an IDE - carried that launcher's PATH,
+  which can omit the per-user `%LOCALAPPDATA%\Microsoft\WindowsApps` aliases where an app installed
+  the oh-my-posh way keeps its executable. The profile then failed on its first line with
+  "The term 'oh-my-posh' is not recognized" while every ordinary terminal worked. The engine now
+  rebuilds its PATH from the registry - the machine value plus the user value, each `%var%`-expanded,
+  merged over what the launcher supplied and keeping every entry - so the profile finds the same
+  tools the user's own terminal does.
+
 ### 1.6.3
 - **Fixed Backspace deleting the startup text.** The prompt and the banner that loads when the
   window opens ("PowerShell 7.6.10 ...", "PS C:\Program Files\HCW") can no longer be erased: the
