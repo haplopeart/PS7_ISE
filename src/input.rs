@@ -643,6 +643,13 @@ pub fn on_keydown(vk: u32) -> bool {
             crate::state::sync_console();
             true
         }
+        VK_BACK => {
+            // Backspace is never swallowed by the RichEdit default here: its WM_CHAR still
+            // reaches `on_char`, which edits `draft` only inside the draft area and beeps at
+            // the prompt boundary. Returning true stops the control's own deletion from running
+            // first and eating the prompt text or banner behind it.
+            true
+        }
         VK_PRIOR | VK_NEXT => false,
         _ => false,
     }
@@ -732,6 +739,7 @@ fn read_clipboard() -> Option<String> {
 pub const VK_C: u32 = 0x43;
 pub const VK_V: u32 = 0x56;
 pub const VK_A: u32 = 0x41;
+pub const VK_BACK: u32 = 0x08;
 pub const VK_UP: u32 = 0x26;
 pub const VK_DOWN: u32 = 0x28;
 pub const VK_LEFT: u32 = 0x25;
