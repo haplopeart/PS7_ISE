@@ -391,20 +391,25 @@ pub fn editor_right_click() {
 /// Copies the console pane's selection, if it has one. An empty selection leaves the clipboard
 /// alone rather than clearing it, because a right click that loses what was copied an hour ago is
 /// a right click the user did not ask for.
+///
+/// The control does the copying. `WM_COPY` takes the highlighted range and puts it on the clipboard,
+/// so the range and the text come from the same place. Slicing a string here instead could not work:
+/// a selection's offsets count a line break as one character, while the text read back out of this
+/// control spells every break `\r\n` - two - so a copy arrived from the lines above what was
+/// highlighted and stopped short of the end of it, one character for every line the selection
+/// crossed. Measured with `harness\test_console_copy.ps1`: selecting the last seventeen characters of
+/// a 256-character document (261 units when read back, five line breaks) handed over the end of the
+/// prompt line instead.
 pub fn copy_selection() {
-    let text = read(|s| {
-        let Some(view) = s.console_view.as_ref() else { return String::new(); };
-        let sel = view.selection();
-        let (lo, hi) = (sel.start.min(sel.end), sel.start.max(sel.end));
-        let all = view.text();
-        let units: Vec<u16> = all.encode_utf16().collect();
-        let a = lo.max(0).min(units.len() as i32) as usize;
-        let b = hi.max(0).min(units.len() as i32) as usize;
-        String::from_utf16_lossy(&units[a..b.max(a)])
-    }).unwrap_or_default();
-
-    if text.is_empty() { return; }
-    write_clipboard(&text);
+    let Some(hwnd) = read(|s| s.console_view.as_ref().map(|v| v.hwnd())).flatten() else {
+        return;
+    };
+    let view = crate::console::ConsoleView::new(hwnd);
+    let sel = view.selection();
+    if sel.start == sel.end {
+        return;
+    }
+    crate::console::send_message(hwnd, crate::console::WM_COPY, 0, 0);
 }
 
 /// Opens the clipboard, retrying for about a tenth of a second before giving up.

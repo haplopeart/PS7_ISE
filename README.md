@@ -301,9 +301,10 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 - The engine's own stderr goes to `%TEMP%\ps7ise-engine.log`.
 - `harness\` holds the scripts that use all of this: `debug-protocol.ps1` talks to the engine
   without a window, `test_debugger_ui.ps1` drives a real window through the debugger and keeps a
-  screenshot of every step, and `test_right_click.ps1` proves copy and paste in both panes. They
-  print `ok` / `FAIL` lines and a tally, and they photograph the window with `PrintWindow`, because
-  a rich edit control's text cannot be read back from outside.
+  screenshot of every step, `test_right_click.ps1` proves copy and paste in both panes, and
+  `test_console_copy.ps1` proves the command pane's copy holds the whole of what was highlighted.
+  They print `ok` / `FAIL` lines and a tally, and they photograph the window with `PrintWindow`,
+  because a rich edit control's text cannot be read back from outside.
 
 ## Repository layout
 
@@ -377,6 +378,15 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 MIT.
 
 ## Changelog
+
+### 1.6.5
+- **Fixed copying from the command pane.** The copy came from the lines above what was highlighted
+  and stopped short of the end of it. It sliced the pane's text with the selection's character
+  offsets, and those two are not counted on the same ruler: a selection counts a line break as one
+  character, while the text read back out of this control spells every break `\r\n` - two. So the
+  text shifted further back, and the copy fell shorter, one character for every line the selection
+  crossed. The control does the copying now, through `WM_COPY`, so the range and the text come from
+  the same place; `harness\test_console_copy.ps1` fails against the old code and passes against this.
 
 ### 1.6.4
 - **The command pane now finds the native tools the user's profile calls.** A host started from a
