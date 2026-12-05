@@ -119,8 +119,17 @@ try {
     if ($console -eq [IntPtr]::Zero) { throw "no console pane" }
 
     Start-Sleep -Milliseconds 500   # let the engine's banner/prompt arrive
-    $text0 = LastBuffer
+    # Wait for the prompt: the profile and banner arrive in several batches, and only the last
+    # one opens the input line (prompt_start > 0). Reading the first batch would measure the
+    # scroll-back before there was anything to type into.
+    $text0 = $null
+    foreach ($attempt in 1..40) {
+        $text0 = LastBuffer
+        if ($text0 -and $text0.Prompt -gt 0) { break }
+        Start-Sleep -Milliseconds 250
+    }
     if (-not $text0) { throw "no pump line in the log; engine never settled" }
+    if ($text0.Prompt -eq 0) { throw "the prompt never opened; nothing to test against" }
     Write-Host "-- the console at rest"
     Write-Host "   buffer $($text0.Length) units, input line starts at $($text0.Prompt)"
 
@@ -138,8 +147,15 @@ try {
     $typed = 'echo probe-1'
     foreach ($c in $typed.ToCharArray()) { [Win]::Key($console, 0, $c); Start-Sleep -Milliseconds 20 }
     [Win]::Key($console, 0x0D, [char]13)  # VK_RETURN
-    Start-Sleep -Milliseconds 600
-    $text2 = LastBuffer
+    # The engine's reply to the command is what grows the buffer; poll for it rather than guessing
+    # a sleep, because a slow reply would otherwise read the pre-submit line and fail by mistake.
+    $text2 = $null
+    foreach ($i in 1..40) {
+        $candidate = LastBuffer
+        if ($candidate.Length -gt $text1.Length) { $text2 = $candidate; break }
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $text2) { $text2 = LastBuffer }
     Check 'Entering a typed line grew the buffer' ($text2.Length -gt $text1.Length) `
         "(buffer $($text1.Length) -> $($text2.Length))"
 

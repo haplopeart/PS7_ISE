@@ -367,6 +367,12 @@ MIT.
 
 ## Changelog
 
+### 1.6.3
+- **Fixed Backspace deleting the startup text.** The prompt and the banner that loads when the
+  window opens ("PowerShell 7.6.10 ...", "PS C:\Program Files\HCW") can no longer be erased: the
+  key is swallowed before the RichEdit control itself deletes anything, so backspacing only ever
+  acts inside the line being typed.
+
 ### 1.6.2
 - **Fixed F9 breakpoint toggling** so it works reliably before the first debugger stop.
 - Added live harness tests for **Read-Host -AsSecureString** masking and **editor-pane caret/selection** behavior.
