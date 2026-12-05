@@ -926,10 +926,15 @@ pub fn toggle_breakpoint(line: i32) {
         return;
     };
 
-    match read(|s| s.debug.breakpoint_at(&path, line).map(|point| point.id)).flatten() {
-        Some(id) => debug_request("b", &format!("-{}", id)),
-        None => debug_request("b", &format!("+{} {}", line, path)),
+    // We want to toggle, but we don't have a local list if we haven't stopped yet.
+    // So we always ask for the list after the toggle, so we'll know what state we're in.
+    if let Some(id) = read(|s| s.debug.breakpoint_at(&path, line).map(|point| point.id)).flatten() {
+        debug_request("b", &format!("-{}", id));
+    } else {
+        debug_request("b", &format!("+{} {}", line, path));
     }
+    // Ask for the list so we know what the shell told us.
+    list_breakpoints();
 }
 
 /// Takes every breakpoint off — in this script and in every other one the shell still carries,
