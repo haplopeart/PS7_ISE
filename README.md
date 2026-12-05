@@ -367,6 +367,11 @@ MIT.
 
 ## Changelog
 
+### 1.6.2
+- **Fixed F9 breakpoint toggling** so it works reliably before the first debugger stop.
+- Added live harness tests for **Read-Host -AsSecureString** masking and **editor-pane caret/selection** behavior.
+- Bumping version to 1.6.2 to capture the full remediation and its live verification.
+
 ### 1.6.1
 A release taken out of a full audit of the code, so it is mostly behaviour that was wrong quietly.
 
