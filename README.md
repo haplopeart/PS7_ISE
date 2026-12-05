@@ -3,13 +3,24 @@
 An open-source clone of the Windows PowerShell ISE (`powershell_ise.exe`) that runs
 **PowerShell 7** instead of Windows PowerShell 5.1. The front-end is Rust on native Win32
 controls; the shell itself runs in a child .NET process that hosts a real `PSHost` and
-runspace. The UI follows the operating system's theme (including Dark mode), and the console
-pane behaves like a console: prompt, inline output, colours, history, `Ctrl+C`, and Tab
-completion from the shell's own `TabExpansion2`.
+runspace. The UI follows the Windows theme - it reads your app mode when it opens and displays in
+either Light or Dark, both shown below - and the console pane behaves like a console: prompt,
+inline output, colours, history, `Ctrl+C`, and Tab completion from the shell's own `TabExpansion2`.
 
 [Support Me on Patreon](https://patreon.com/haplopeart?utm_medium=unknown&utm_source=join_link&utm_campaign=creatorshare_creator&utm_content=copyLink).
 
-![layout](docs/layout.png)
+The same window in each app mode. Everything the program draws - the menu, the toolbar, the tab
+strip, the script pane, the Commands column and the status bar - takes the theme. The console pane
+keeps a console's dark background in both, because the text colours PowerShell reports for its own
+output assume one; a console that went white would need the engine's palette inverted to match.
+
+**Light mode**
+
+![layout in light mode](docs/layout-light.png)
+
+**Dark mode**
+
+![layout in dark mode](docs/layout-dark.png)
 
 The window is the original ISE arrangement: menu bar, toolbar, a tabbed script pane on
 top, the console pane below it, the Commands column down the right-hand side, and a status bar
@@ -376,6 +387,10 @@ MIT.
   rebuilds its PATH from the registry - the machine value plus the user value, each `%var%`-expanded,
   merged over what the launcher supplied and keeping every entry - so the profile finds the same
   tools the user's own terminal does.
+- **The documentation shows both Windows app modes.** Two screenshots, Light and Dark, replace the
+  single older one, with text saying what follows the theme - everything this program draws - and
+  what deliberately does not: the console pane stays a dark terminal so the text colours PowerShell
+  reports for its own output keep working.
 
 ### 1.6.3
 - **Fixed Backspace deleting the startup text.** The prompt and the banner that loads when the
