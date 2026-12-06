@@ -474,7 +474,12 @@ impl App {
                 }
                 debug::DebugEvent::Resumed => {
                     self.debug.clear_stop();
-                    self.status = "Running...".into();
+                    // A Continue that finishes the script queues CommandFinished
+                    // and Resumed for the same tick, and events drain first:
+                    // claiming "Running..." after "Ready" strands the status bar.
+                    if self.running {
+                        self.status = "Running...".into();
+                    }
                 }
             }
         }
