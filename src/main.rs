@@ -86,6 +86,12 @@ enum Message {
 
 // ─── App lifecycle ───────────────────────────────────────────────────────────
 
+/// Where unsaved script buffers are written so the debugger can bind breakpoints
+/// (SetPSBreakpoint requires a real file path, not console-pasted text).
+fn unsaved_path() -> PathBuf {
+    std::env::temp_dir().join("ps7ise-unsaved.ps1")
+}
+
 impl App {
     fn new() -> (Self, Task<Message>) {
         let sample = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, Run Script to execute\n# F9 to toggle breakpoint on current line\n\nfunction Get-Sum {\n    param([int]$A, [int]$B)\n    $result = $A + $B\n    return $result\n}\n\n$x = Get-Sum -A 3 -B 4\nWrite-Host \"The answer is $x\"\n";
@@ -192,9 +198,16 @@ impl App {
                         fg: [0x0c, 0xc0, 0xb0],
                         text: "PS> Running script...".into(),
                     });
+                    // Run unsaved buffers through a temp file so the debugger can
+                    // bind breakpoints to a real path (SetPSBreakpoint needs one).
+                    let path = unsaved_path();
+                    if std::fs::write(&path, &script).is_err() {
+                        self.status = "Could not write temp script".into();
+                        return Task::none();
+                    }
                     if let Ok(mut g) = self.engine.lock() {
                         if let Some(eng) = g.as_mut() {
-                            eng.execute(&script);
+                            eng.execute(&format!(". '{}'", path.display()));
                         }
                     }
                 }
@@ -220,8 +233,10 @@ impl App {
             Message::ToggleBreakpoint => {
                 let (line, _) = self.editor.cursor_position();
                 let line_1based = (line + 1) as i32;
-                // Use a synthetic script name for unsaved buffers.
-                let script = "__ise_script__";
+                // Breakpoints bind to the temp file Run Script executes.
+                let path = unsaved_path();
+                let _ = std::fs::write(&path, self.editor.content());
+                let script = path.display().to_string();
 
                 // Check if there is a breakpoint on this line already.
                 let existing = self.debug.breakpoints.iter()
