@@ -27,7 +27,7 @@ RequestExecutionLevel admin
 ; is only ever cosmetic - a stale one changes what Add/Remove Programs says, never what gets
 ; installed. Keep it equal to Cargo.toml at a release, which is also when Cargo.toml is set.
 !ifndef VERSION
-  !define VERSION "1.6.5"
+  !define VERSION "1.7.0"
 !endif
 
 ; The installer's own version resource, so Explorer's Properties sheet on PS7ISE-Setup.exe says

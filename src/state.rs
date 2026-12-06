@@ -87,6 +87,16 @@ pub mod cmd {
     /// original ISE's Run button.
     pub const RUN_AS_ADMIN: u32 = 42;
 
+    /// The appearance switch in the View menu: draw the window light or dark on purpose rather
+    /// than whatever the operating system's app mode says, or go back to following it.
+    pub const THEME_LIGHT: u32 = 60;
+    pub const THEME_DARK: u32 = 61;
+    pub const THEME_FOLLOW: u32 = 62;
+
+    /// Not a menu item a user sees: a probe a test reaches through `{MENU:n}` to make the
+    /// completion list build against a known word, so a harness can photograph it.
+    pub const COMPLETION_TEST: u32 = 63;
+
     // The debugger. F5 is not in this list: it belongs to Run Script and is routed by whether
     // the shell is held at a stop, which is what the original's single Run/Continue button did.
     pub const TOGGLE_BREAKPOINT: u32 = 50;

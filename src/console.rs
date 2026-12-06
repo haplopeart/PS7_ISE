@@ -224,6 +224,19 @@ impl ConsoleView {
         }
     }
 
+    /// Sets the character format that *new* text is typed in, without touching what is already on
+    /// the page: `EM_SETCHARFORMAT` with `SCF_DEFAULT` only. This is the gap the script pane had -
+    /// it coloured every character that was there but left the control's own default at the
+    /// factory black, so the first keystroke in an empty pane, and anything typed before a repaint
+    /// caught up, showed as black on the dark background.
+    pub fn set_default_char_format(&self, fg: [u8; 3], face: &str, height: i32) {
+        let cf = CharFormat::styled(fg, face, height);
+        let ptr = &cf as *const CharFormat as isize;
+        unsafe {
+            SendMessageW(self.hwnd, EM_SETCHARFORMAT, SCF_DEFAULT, ptr);
+        }
+    }
+
     /// Colours one half-open range of the document, used to replay the colours the engine
     /// reported once the plain text is in place.
     pub fn color_range(&self, start: i32, end: i32, fg: [u8; 3]) {

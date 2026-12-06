@@ -28,6 +28,21 @@ pub fn repaint_editor() {
         let text = s.editor.text();
         highlight::highlight(&s.editor, &text);
         s.editor.set_selection(caret.start..caret.end);
+        // New text the user types next takes the control's *default* character format, not what the
+        // rules just painted. Left at the factory black, the first keystroke in an empty pane - and
+        // anything typed before this repaint catches up - shows black on the dark background. So the
+        // default is pinned to the palette's text colour, whatever mode the window is in.
+        if let Some(hwnd) = s.editor.handle.hwnd() {
+            crate::console::ConsoleView::new(hwnd as *mut std::ffi::c_void)
+                .set_default_char_format(crate::theme::palette().syntax.text, EDITOR_FONT, EDITOR_HEIGHT);
+        }
+        if crate::state::debug_enabled() {
+            let p = crate::theme::palette();
+            crate::state::log_line(&format!(
+                "editor default fg {:02x}{:02x}{:02x} (dark {})",
+                p.syntax.text[0], p.syntax.text[1], p.syntax.text[2], p.dark
+            ));
+        }
         s.switching_tab = false;
     });
 }

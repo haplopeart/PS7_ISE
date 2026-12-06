@@ -4,8 +4,11 @@ An open-source clone of the Windows PowerShell ISE (`powershell_ise.exe`) that r
 **PowerShell 7** instead of Windows PowerShell 5.1. The front-end is Rust on native Win32
 controls; the shell itself runs in a child .NET process that hosts a real `PSHost` and
 runspace. The UI follows the Windows theme - it reads your app mode when it opens and displays in
-either Light or Dark, both shown below - and the console pane behaves like a console: prompt,
-inline output, colours, history, `Ctrl+C`, and Tab completion from the shell's own `TabExpansion2`.
+either Light or Dark, both shown below - and the View menu can override that: draw the window
+light while the system is dark or the reverse, or go back to following it. The script pane offers
+command completion as you type, for PowerShell and for DOS batch, and the console pane behaves
+like a console: prompt, inline output, colours, history, `Ctrl+C`, and Tab completion from the
+shell's own `TabExpansion2`.
 
 [Support Me on Patreon](https://patreon.com/haplopeart?utm_medium=unknown&utm_source=join_link&utm_campaign=creatorshare_creator&utm_content=copyLink).
 
@@ -320,8 +323,9 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 | `src\debug.rs` | the `D` records: breakpoints, stop notifications, frames, variables |
 | `src\debug_pane.rs` | the Debugger column: its controls, following the stop, Evaluate |
 | `src\gutter.rs` | the script pane's margin: line numbers, breakpoint dots, the stop arrow, clicks |
-| `src\theme.rs` | the palette every control is drawn in, light and dark |
+| `src\theme.rs` | the palette every control is drawn in, light and dark, and the switch between them |
 | `src\highlight.rs` | PowerShell syntax colouring for the script pane |
+| `src\complete.rs` | the script pane's command completion list: the vocabulary, filtering, the list box, the keys |
 | `src\engine.rs` | the child process and its record protocol |
 | `PowerShellEngineHost\` | the .NET engine |
 | `build.ps1` | publishes the engine, flattens its modules, builds the front-end; `-Installer` packages `PS7ISE-Setup.exe` with this build's version |
@@ -378,6 +382,23 @@ pipeline. A child process also means a runaway command cannot take the UI down w
 MIT.
 
 ## Changelog
+
+### 1.7.0
+- **The script pane now offers command completion, in both languages.** A short list of what the
+  session can run - the PowerShell commands it lists in its own Commands column, plus the `cmd.exe`
+  batch words a `.bat` script needs - follows the caret as you type and drops the choice under it.
+  Arrows walk the list, `Tab` or `Enter` takes it, `Esc` puts it away. It is a list box the
+  program owns, floating over the native editor rather than replacing it, so the pane stays the
+  control it always was and the list takes its colours from the theme.
+- **The script pane's new text now takes the mode's colour.** The pane coloured what was already on
+  the page but left the control's own default at the factory black, so the first keystroke in an
+  empty pane showed as black on the dark background. The default character format is pinned to the
+  palette's text colour, so new typing is light on dark and dark on light.
+- **The window can be light or dark on purpose.** The View menu now offers *Light Mode*, *Dark Mode*
+  and *Follow the System*: the first two override the operating system's app mode and the switch is
+  applied to the window at once - the frame, the panes, the gutter and the script pane repaint from
+  the new palette, the common controls and the title bar are re-asked the same way a change of the
+  system theme is - while *Follow the System* goes back to mirroring it.
 
 ### 1.6.5
 - **Fixed copying from the command pane.** The copy came from the lines above what was highlighted

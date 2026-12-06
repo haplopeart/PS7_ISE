@@ -29,6 +29,7 @@
 use crate::state::wide;
 use crate::console::colorref;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 #[link(name = "advapi32")]
@@ -100,6 +101,9 @@ const SET_PREFERRED_APP_MODE: u64 = 135;
 /// `SetPreferredAppMode`'s `ForceDark`: comctl32 draws the buttons, the tab strip, the scroll bars
 /// and the rest of the common controls in their dark variants.
 const MODE_FORCE_DARK: i32 = 2;
+/// The same switch's other hand: comctl32 drawn in its light variants. A dark window that the user
+/// asks to lighten has to be told explicitly, because the mode is remembered per process.
+const MODE_FORCE_LIGHT: i32 = 1;
 
 unsafe fn set_preferred_app_mode(mode: i32) {
     let name = wide("uxtheme.dll");
@@ -182,38 +186,41 @@ pub struct Palette {
     control_brush: *mut c_void,
 }
 
-static PALETTE: OnceLock<Palette> = OnceLock::new();
+/// Both palettes, built once each and kept for the process's life. The brushes are created in
+/// `make_brushes` and never destroyed: they live as long as the process, the same bargain the rest
+/// of this program makes with GDI objects it hands to Windows to keep.
+static LIGHT: OnceLock<Palette> = OnceLock::new();
+static DARK: OnceLock<Palette> = OnceLock::new();
+
+/// Which of the two the window is drawn in *right now*. The operating system's app mode is only the
+/// starting answer; the View menu can override it - light while the shell is dark, or the reverse -
+/// and the override takes effect the moment it is chosen rather than at the next launch. So this is
+/// live state, not a value answered once: a single `OnceLock` would freeze the answer, and a window
+/// told to go light afterwards keeps a dark control.
+static DARK_NOW: AtomicBool = AtomicBool::new(false);
 
 // The palette holds two brush handles, which is why it is not `Sync` on its own. It is safe to
-// share: both are made once, in `Palette::load`, before the first window exists, and nothing after
+// share: both are made once, in `make_brushes`, before the first window exists, and nothing after
 // that writes to the palette or deletes them - Windows keeps using them to paint with, and a brush
 // is a immutable handle to a colour as far as this program is concerned. Every read happens on the
-// UI thread in any case, and the claim is here so the `OnceLock` can be a static rather than a
-// thread-local that each caller has to fill in again.
+// UI thread in any case, and the claim is here so the two `OnceLock`s can be statics rather than
+// thread-locals that each caller has to fill in again.
 unsafe impl Sync for Palette {}
 unsafe impl Send for Palette {}
 
-/// The palette, built the first time it is asked for - which is during `build_ui`, before any
-/// control exists, so that the theme switch reaches the common controls while they are being made.
+/// The palette the window is currently drawn in. A live lookup - `DARK_NOW` plus the two cached
+/// palettes - so a change chosen in the View menu recolors everything that asks, without touching
+/// what has already been painted.
 pub fn palette() -> &'static Palette {
-    PALETTE.get_or_init(Palette::load)
+    if DARK_NOW.load(Ordering::SeqCst) {
+        DARK.get_or_init(|| Palette::dark().make_brushes())
+    } else {
+        LIGHT.get_or_init(|| Palette::light().make_brushes())
+    }
 }
 
-impl Palette {
-    fn load() -> Palette {
-        let dark = apps_use_dark_mode();
-        // Set it before a single control is created: comctl32 decides how to draw a control when
-        // the control is created, so a window told to go dark afterwards keeps light buttons.
-        if dark {
-            unsafe { set_preferred_app_mode(MODE_FORCE_DARK) };
-        }
-        let palette = if dark { Palette::dark() } else { Palette::light() };
-        palette.make_brushes()
-    }
-
-    /// The setting behind Start ▸ Personalisation ▸ Colours ▸ "Choose your default app mode".
-    /// Absent means light, which is what Windows itself does with it.
-    fn app_mode_is_dark() -> bool {
+/// The app mode the operating system itself is in, before this program has said otherwise.
+fn os_app_mode_is_dark() -> bool {
         let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         let value = wide("AppsUseLightTheme");
         let mut data: u32 = 1;
@@ -233,8 +240,9 @@ impl Palette {
             return false;
         }
         data == 0
-    }
+}
 
+impl Palette {
     fn light() -> Palette {
         Palette {
             dark: false,
@@ -354,24 +362,61 @@ impl Palette {
     }
 }
 
-/// Whether this program should draw itself dark. Kept as a free function so `build_ui` can ask
-/// without holding a palette.
+/// Whether the window is currently drawn dark. The operating system's mode is only the starting
+/// answer; [`switch`] may have moved it since. Kept as a free function so `build_ui` and the View
+/// menu can ask without holding a palette.
 pub fn apps_use_dark_mode() -> bool {
-    Palette::app_mode_is_dark()
+    DARK_NOW.load(Ordering::SeqCst)
+}
+
+/// The operating system's app mode, whatever this program has since overridden it to.
+pub fn os_dark_mode() -> bool {
+    os_app_mode_is_dark()
+}
+
+/// Seeds the mode from the operating system and tells comctl32 how to draw its common controls,
+/// before any control exists. Must run before `build_ui`: comctl32 decides a control's look when the
+/// control is made, so asking it later leaves a light tab strip in a dark window.
+pub fn init() {
+    let dark = os_app_mode_is_dark();
+    DARK_NOW.store(dark, Ordering::SeqCst);
+    unsafe {
+        set_preferred_app_mode(if dark { MODE_FORCE_DARK } else { MODE_FORCE_LIGHT });
+    }
+}
+
+/// Chooses which palette the window is drawn in, and tells comctl32 to match it. The colour that
+/// reaches the surface is everything this program paints itself, re-asked from `palette()`; what
+/// it *cannot* re-ask is the control styles comctl32 bakes in at creation, which is why the switch
+/// is told here and the caller then redraws what is already on screen.
+pub fn switch(dark: bool) {
+    if DARK_NOW.load(Ordering::SeqCst) == dark {
+        return;
+    }
+    DARK_NOW.store(dark, Ordering::SeqCst);
+    unsafe {
+        set_preferred_app_mode(if dark { MODE_FORCE_DARK } else { MODE_FORCE_LIGHT });
+    }
+}
+
+/// Go back to following the operating system's app mode, whatever it is right now, and retell
+/// comctl32. The two View items that fight the system (light-while-dark, dark-while-light) are
+/// the only reasons this exists; choosing either leaves the choice until this is asked.
+pub fn follow_system() {
+    switch(os_app_mode_is_dark())
 }
 
 fn brush(rgb: Rgb) -> *mut c_void {
     unsafe { CreateSolidBrush(colorref(rgb) as u32) }
 }
 
-/// Tells the desktop window manager to draw the title bar and its buttons dark. Called once the
-/// window exists, because unlike the control styles this is per window and it can be changed at
-/// any time.
+/// Tells the desktop window manager to draw the title bar and its buttons in the current mode. It
+/// can be changed at any time - per window, and settable live - unlike the control styles.
 pub fn apply_titlebar(hwnd: *mut c_void) {
-    if hwnd.is_null() || !palette().dark {
+    if hwnd.is_null() {
         return;
     }
-    let on: i32 = 1;
+    let on: i32 = if palette().dark { 1 } else { 0 };
     for attribute in [20u32, 19] {
         // 20 is DWMWA_USE_IMMERSIVE_DARK_MODE; 19 is the same setting under its number before
         // Windows 10 2004. One of the two exists on any machine this program runs on, and the

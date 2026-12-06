@@ -12,6 +12,7 @@
 extern crate native_windows_gui as nwg;
 
 mod commands;
+mod complete;
 mod console;
 mod debug;
 mod debug_pane;
@@ -68,8 +69,9 @@ fn main() {
     // initialises comctl32, and comctl32 decides once, at that moment, whether its common controls
     // - the buttons, the tab strip, the status bar - draw light or dark. Asked later, the palette
     // still recolours everything this program paints itself and leaves the rest light, which is
-    // exactly the half-dark window the first screenshot showed.
-    let _ = theme::palette();
+    // exactly the half-dark window the first screenshot showed. So the mode is decided here: from
+    // the operating system's app mode, which `switch` may later move at the View menu's choice.
+    theme::init();
 
     if let Err(e) = nwg::init() {
         eprintln!("Could not start the GUI: {}", e);
@@ -306,7 +308,21 @@ fn build_ui() -> *mut AppState {
     // reason in `theme`'s header comment.
     if let Some(hwnd) = editor.handle.hwnd().map(|h| h as *mut c_void) {
         ConsoleView::new(hwnd).set_background(palette.editor_bg);
+        // The script pane's default character format, so the first keystroke in an empty pane is
+        // the mode's text colour rather than the control's factory black. `repaint_editor` keeps it
+        // pinned on every change; this is the value before the first one.
+        ConsoleView::new(hwnd).set_default_char_format(palette.syntax.text, "Consolas", 220);
     }
+
+    // The completion list for the script pane: a list box this program owns, made with the window
+    // so it moves with it and is disposed with it. It stays hidden until a word is typed.
+    complete::create(
+        window
+            .handle
+            .hwnd()
+            .map(|h| h as *mut c_void)
+            .unwrap_or(std::ptr::null_mut()),
+    );
 
     let state = AppState {
         window,
@@ -445,6 +461,13 @@ fn build_menus(
     add(3, "Sho&w Commands Column", cmd::TOGGLE_COMMANDS);
     add(3, "&Show Debugger Column", cmd::TOGGLE_DEBUGGER);
     add(3, "&Refresh Command List", cmd::REFRESH_COMMANDS);
+    // The window follows the operating system's app mode on its own; these three let it disagree.
+    // A switch takes effect the moment it is chosen - the surfaces this program paints re-ask the
+    // palette, and the control styles comctl32 baked in at creation are re-asked the same way a
+    // change of the system theme is, rather than waiting for the next launch.
+    add(3, "&Light Mode", cmd::THEME_LIGHT);
+    add(3, "&Dark Mode", cmd::THEME_DARK);
+    add(3, "Fol&low the System", cmd::THEME_FOLLOW);
 
     add(4, "PowerShell 7 &Help\tF1", cmd::HELP);
     add(4, "&About PowerShell ISE", cmd::ABOUT);
@@ -835,8 +858,15 @@ fn bind_handlers() {
     };
     if let Ok(handler) =
         nwg::bind_raw_event_handler(&editor, EDITOR_SUBCLASS_ID, move |_hwnd, msg, w, _l| {
-            if msg == console::WM_KEYDOWN && shortcut(w as u32, true) {
-                return Some(0);
+            if msg == console::WM_KEYDOWN {
+                // The completion list, while it is up, owns the arrow, choice and dismiss keys;
+                // anything else falls through to the shortcuts the script pane has always had.
+                if complete::on_editor_key(w as u32) {
+                    return Some(0);
+                }
+                if shortcut(w as u32, true) {
+                    return Some(0);
+                }
             }
             // Right click in the script pane: the same copy-or-paste the console has, so the two
             // panes answer the same click with the same two verbs.
@@ -905,6 +935,9 @@ fn dispatch(evt: E, _data: nwg::EventData, handle: nwg::ControlHandle) {
         E::OnTextInput => {
             if state::is(&handle, |s| s.editor.handle) {
                 docs::repaint_editor();
+                // The script pane's text changed, so the word the caret sits on may have gained a
+                // letter: re-run the completion list against it.
+                complete::refresh();
             }
             // The column's Find box and its parameter value box are edit controls too, and
             // both filter or remember as they are typed.
@@ -1042,6 +1075,16 @@ fn run_command(id: u32) {
         STOP_DEBUGGING => debug_resume("q"),
 
         CLEAR_CONSOLE => input::clear_console(),
+        THEME_LIGHT => set_appearance(Some(false)),
+        THEME_DARK => set_appearance(Some(true)),
+        THEME_FOLLOW => set_appearance(None),
+        // A probe, not a menu a user sees: it only answers when the debug switch is on, which is
+        // the only way a test reaches it in the first place.
+        COMPLETION_TEST => {
+            if state::debug_enabled() {
+                complete::debug_demo();
+            }
+        }
         TOGGLE_SCRIPT_PANE => toggle_panes(true),
         TOGGLE_CONSOLE_PANE => toggle_panes(false),
         TOGGLE_COMMANDS => panel::toggle(),
@@ -1076,6 +1119,63 @@ fn edit_command(which: u32) {
         console::send_message(hwnd, which, 0, 0);
     }
 }
+
+/// Picks which mode the window is drawn in: `Some(dark)` is a choice that overrides the system,
+/// `None` goes back to following it. The switch itself is one line; the work is telling what is
+/// already on screen to change, because two things do not re-ask on their own.
+fn set_appearance(dark: Option<bool>) {
+    match dark {
+        Some(d) => theme::switch(d),
+        None => theme::follow_system(),
+    }
+    retint_window();
+}
+
+/// Recolours the surfaces a live switch can reach. What this program paints - the frame, the
+/// script pane and its default text, the gutter, the columns - is re-asked from the palette, and
+/// repainted. The control styles comctl32 decided at the moment the buttons and tab strip were
+/// *created* do not: they are told with the one message Windows sends when the system theme
+/// changes, which is the same signal a real change of the app mode would give.
+fn retint_window() {
+    let (editor, window) = state::read(|s| {
+        (
+            s.editor.handle.hwnd().map(|h| h as *mut c_void),
+            s.window.handle.hwnd().map(|h| h as *mut c_void),
+        )
+    })
+    .unwrap_or((None, None));
+
+    let palette = theme::palette();
+    if let Some(e) = editor {
+        let view = ConsoleView::new(e);
+        view.set_background(palette.editor_bg);
+        view.set_default_char_format(palette.syntax.text, "Consolas", 220);
+    }
+    // Repaints the script pane's rules under the new palette, and re-pins its default character
+    // format, so already-typed text and the next keystroke both take the new colour.
+    docs::repaint_editor();
+
+    if let Some(w) = window {
+        theme::apply_titlebar(w);
+        console::send_message(w, WM_THEMECHANGED, 0, 0);
+    }
+    let dark = theme::apps_use_dark_mode();
+    state::set_status(if dark { "Dark mode" } else { "Light mode" });
+    if state::debug_enabled() {
+        // The choice and its result, on one line, is the whole of what this does: the surfaces
+        // repaint themselves from the palette, so a test cannot read the colours it just got.
+        state::log_line(&format!(
+            "theme: {} (os {})",
+            if dark { "dark" } else { "light" },
+            if theme::os_dark_mode() { "dark" } else { "light" }
+        ));
+    }
+}
+
+/// `WM_THEMECHANGED`: re-asks the common controls to paint themselves from the theme they were told
+/// about, which is how a live switch reaches the buttons, the tab strip and the scroll bars that
+/// `SetPreferredAppMode` would otherwise have decided on at creation.
+const WM_THEMECHANGED: u32 = 0x0318;
 
 /// Shows one pane or the other; the ISE can work with either alone.
 fn toggle_panes(script: bool) {
