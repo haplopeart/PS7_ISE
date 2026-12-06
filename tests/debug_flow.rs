@@ -119,3 +119,70 @@ Write-Host done
     println!("frames: {} deepest={:?}", frames.len(), frames.first());
     println!("variables: {:?}", vars);
 }
+
+/// The same verbs the Step Over and Continue buttons send, verified against the
+/// real engine: a step stop at the next line, then a resume plus the script's
+/// own output.
+#[test]
+#[ignore = "needs the published engine in dist/ and takes ~30 s to start PowerShell"]
+fn step_over_then_continue_walks_the_script_to_completion() {
+    let script_path = std::env::temp_dir().join("ps7ise_step_demo.ps1");
+    let script = "$first = 1\n$second = 2\n$third = 3\nWrite-Host done\n";
+    std::fs::write(&script_path, script).expect("write temp script");
+
+    let mut engine = Engine::load(&engine_dir()).expect("engine loads");
+    engine.start().expect("engine starts");
+
+    engine.debug_request("b", &format!("+3 {}", script_path.display()));
+    engine.execute(&format!(". '{}'", script_path.display()));
+
+    // Waits for a Stopped event on the wanted line, ignoring any Resumed noise.
+    let stopped_at = |engine: &mut Engine, want_line: i32, secs: u64| -> bool {
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        while Instant::now() < deadline {
+            for ev in engine.drain_debug_events(16) {
+                if let DebugEvent::Stopped(info) = ev {
+                    if info.line == want_line {
+                        return true;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    };
+
+    assert!(
+        stopped_at(&mut engine, 3, 30),
+        "first stop must be at line 3 (the breakpoint)"
+    );
+
+    // DebugStepOver: line 3 executes, the debugger must stop at the next
+    // statement, line 4.
+    engine.debug_resume("o");
+    assert!(
+        stopped_at(&mut engine, 4, 20),
+        "Step Over must stop at line 4"
+    );
+
+    // DebugContinue: execution finishes, Resumed arrives, the script prints.
+    engine.debug_resume("c");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (mut saw_resumed, mut saw_done) = (false, false);
+    while Instant::now() < deadline && !(saw_resumed && saw_done) {
+        for ev in engine.drain_debug_events(16) {
+            if matches!(ev, DebugEvent::Resumed) {
+                saw_resumed = true;
+            }
+        }
+        for ev in engine.drain_events(64) {
+            if ev.text.contains("done") {
+                saw_done = true;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(saw_resumed, "Continue must produce a Resumed debug event");
+    assert!(saw_done, "after Continue the script must print 'done'");
+    engine.shutdown();
+}

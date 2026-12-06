@@ -954,4 +954,41 @@ mod tests {
             "The two-face/syntect bundle must include PowerShell syntax"
         );
     }
+
+    #[test]
+    fn replace_flow_swaps_the_match_in_the_buffer() {
+        // Requirement 4: Replace must rewrite the matched text. Drives the same
+        // messages the search-bar widget sends (Ctrl+F opened it in the live app).
+        let sample = "# Welcome to PowerShell 7 ISE v2\nWrite-Host 'x'\n";
+        let mut editor = CodeEditor::new(sample, "ps1");
+        let _ = editor.update(&EditorMessage::OpenSearchReplace);
+        let _ = editor.update(&EditorMessage::SearchQueryChanged("Welcome".into()));
+        let _ = editor.update(&EditorMessage::ReplaceQueryChanged("Hello".into()));
+        let _ = editor.update(&EditorMessage::ReplaceNext);
+        let content = editor.content();
+        assert!(
+            content.contains("# Hello to PowerShell 7 ISE v2"),
+            "ReplaceNext must swap the match, buffer: {content:?}"
+        );
+        assert!(
+            !content.contains("Welcome"),
+            "the replaced text must be gone, buffer: {content:?}"
+        );
+    }
+
+    #[test]
+    fn completion_replaces_the_token_at_the_caret() {
+        // Requirement 6: choosing a completion must replace the whole token typed
+        // at the caret and re-arm the trigger with the inserted text.
+        let (mut app, _) = App::new();
+        // "$x = Get-Sum -A 3 -B 4" is line index 10 of the startup sample.
+        let _ = app.editor.set_cursor(10, 12); // just past "Get-Sum"
+        app.insert_completion("Get-Max");
+        let content = app.editor.content();
+        assert!(
+            content.contains("$x = Get-Max -A 3 -B 4"),
+            "completion must replace the whole token, buffer: {content:?}"
+        );
+        assert_eq!(app.last_completion_token, "Get-Max");
+    }
 }
