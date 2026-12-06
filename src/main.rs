@@ -18,11 +18,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use iced::widget::{
-    button, column, container, row, scrollable, space, text, text_input,
+    button, column, container, row, scrollable, space, stack, text, text_input,
 };
 use iced::{Element, Fill, Length, Task, Theme};
 
-use iced_code_editor::{CodeEditor, Message as EditorMessage};
+use iced_code_editor::{
+    view_lsp_overlay, CodeEditor, LspOverlayMessage, LspOverlayState, LspPosition,
+    LspRange, LspTextChange, Message as EditorMessage,
+};
 
 use debug::{DebugKind, Model as DebugModel, VariableRow};
 use engine::{Engine, EventKind};
@@ -51,6 +54,9 @@ struct App {
     immediate_input: String,
     spell: spell::SpellChecker,
     last_spell_hash: u64,
+    overlay: LspOverlayState,
+    last_completion_token: String,
+    theme: Theme,
 }
 
 /// One colored run of text in the console pane.
@@ -82,6 +88,8 @@ enum Message {
     DebugEvaluate,
     DebugInputChanged(String),
     ToggleDebugPanel,
+    // Editor overlays (completion popup, hover card)
+    Overlay(LspOverlayMessage),
 }
 
 // ─── App lifecycle ───────────────────────────────────────────────────────────
@@ -133,6 +141,9 @@ impl App {
                 immediate_input: String::new(),
                 spell: spell::SpellChecker::new(),
                 last_spell_hash: 0,
+                overlay: LspOverlayState::new(),
+                last_completion_token: String::new(),
+                theme: Theme::CatppuccinMocha,
             },
             task,
         )
@@ -225,6 +236,11 @@ impl App {
 
             Message::ToggleTheme => {
                 self.dark_mode = !self.dark_mode;
+                self.theme = if self.dark_mode {
+                    Theme::CatppuccinMocha
+                } else {
+                    Theme::CatppuccinLatte
+                };
                 Task::none()
             }
 
@@ -329,6 +345,40 @@ impl App {
                 self.show_debug_panel = !self.show_debug_panel;
                 Task::none()
             }
+
+            // ─── Completion overlay ───────────────────────────────────────
+
+            Message::Overlay(msg) => match msg {
+                LspOverlayMessage::CompletionSelected(i) => {
+                    let label = self.overlay.completion_items.get(i).cloned();
+                    if let Some(label) = label {
+                        self.insert_completion(&label);
+                    }
+                    Task::none()
+                }
+                LspOverlayMessage::CompletionConfirm => {
+                    let label = self.overlay.selected_item().map(str::to_owned);
+                    if let Some(label) = label {
+                        self.insert_completion(&label);
+                    }
+                    Task::none()
+                }
+                LspOverlayMessage::CompletionClosed => {
+                    self.overlay.clear_completions();
+                    Task::none()
+                }
+                LspOverlayMessage::CompletionNavigateUp => {
+                    self.overlay.navigate(-1);
+                    Task::none()
+                }
+                LspOverlayMessage::CompletionNavigateDown => {
+                    self.overlay.navigate(1);
+                    Task::none()
+                }
+                // Hover messages: no hover server (completions come from the
+                // engine, not LSP), so nothing to show.
+                _ => Task::none(),
+            },
         }
     }
 
@@ -361,11 +411,7 @@ impl App {
     }
 
     fn theme(&self) -> Theme {
-        if self.dark_mode {
-            Theme::CatppuccinMocha
-        } else {
-            Theme::CatppuccinLatte
-        }
+        self.theme.clone()
     }
 
     // ─── Engine polling ──────────────────────────────────────────────────────
@@ -374,7 +420,9 @@ impl App {
         // Spell check: re-run if text changed (hash comparison avoids per-tick work).
         self.run_spell_check();
 
-        let mut guard = match self.engine.lock() {
+        // Lock through a local Arc clone so the guard does not borrow self.
+        let engine_slot = self.engine.clone();
+        let mut guard = match engine_slot.lock() {
             Ok(g) => g,
             Err(_) => return,
         };
@@ -382,6 +430,8 @@ impl App {
             Some(e) => e,
             None => return,
         };
+
+        self.poll_completions(eng);
 
         // Drain output events.
         let events = eng.drain_events(200);
@@ -462,10 +512,88 @@ impl App {
         }
     }
 
+    // ─── Completions ──────────────────────────────────────────────────────────
+
+    /// The identifier-ish token ending at the caret (letters, digits, `-`, `_`).
+    fn token_at_caret(&self) -> String {
+        let (line, col) = self.editor.cursor_position();
+        let Some(line_text) = self.line_text(line) else {
+            return String::new();
+        };
+        let mut tok = String::new();
+        for c in line_text.chars().take(col).collect::<Vec<char>>().into_iter().rev() {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                tok.insert(0, c);
+            } else {
+                break;
+            }
+        }
+        tok
+    }
+
+    fn line_text(&self, line: usize) -> Option<String> {
+        self.editor
+            .content()
+            .lines()
+            .nth(line)
+            .map(str::to_owned)
+    }
+
+    /// Ask the engine's TabExpansion2 for completions when the token being
+    /// typed looks like a PowerShell verb or parameter (`Get-`, `-Name`).
+    /// shortcut: synchronous engine round-trip on the UI thread, same as v1;
+    /// move to Task::perform if TabExpansion2 ever gets slow.
+    fn poll_completions(&mut self, eng: &mut Engine) {
+        let token = self.token_at_caret();
+        if token == self.last_completion_token {
+            return;
+        }
+        self.last_completion_token = token.clone();
+        if !token.contains('-') {
+            self.overlay.clear_completions();
+            return;
+        }
+        let (line, col) = self.editor.cursor_position();
+        let Some(line_text) = self.line_text(line) else { return };
+        let items = eng.completions(&line_text, col as usize);
+        if items.is_empty() {
+            self.overlay.clear_completions();
+        } else if let Some(point) = self.editor.cursor_screen_position() {
+            self.overlay.set_completions(items, point);
+        }
+    }
+
+    /// Replace the token at the caret with the chosen completion, as one
+    /// undo step, then dismiss the popup.
+    fn insert_completion(&mut self, label: &str) {
+        let (line, col) = self.editor.cursor_position();
+        let Some(line_text) = self.line_text(line) else { return };
+        let chars: Vec<char> = line_text.chars().collect();
+        let mut start = (col as usize).min(chars.len());
+        while start > 0
+            && (chars[start - 1].is_alphanumeric()
+                || chars[start - 1] == '-'
+                || chars[start - 1] == '_')
+        {
+            start -= 1;
+        }
+        let edit = LspTextChange {
+            range: LspRange {
+                start: LspPosition { line: line as u32, character: start as u32 },
+                end: LspPosition { line: line as u32, character: col as u32 },
+            },
+            text: label.to_owned(),
+        };
+        self.editor.apply_lsp_text_edits(&[edit]);
+        self.overlay.clear_completions();
+        // Re-arm the trigger with the inserted token so the popup does not
+        // immediately reopen for the text we just placed.
+        self.last_completion_token = self.token_at_caret();
+    }
+
     // ─── Spell check ──────────────────────────────────────────────────────────
 
-    fn run_spell_check(&mut self) {
-        let text = self.editor.content();
+    fn run_spell_check(&mut self) {        let text = self.editor.content();
         // Only re-check when the content actually changed (hash the bytes cheaply).
         let mut hash: u64 = 0xcbf29ce484222325;
         for b in text.as_bytes() {
@@ -535,7 +663,17 @@ impl App {
 
     fn script_pane(&self) -> Element<'_, Message> {
         let editor = self.editor.view().map(Message::EditorEvent);
-        container(editor).height(Length::FillPortion(40)).into()
+        let overlay = view_lsp_overlay(
+            &self.overlay,
+            &self.editor,
+            &self.theme,
+            14.0,
+            20.0,
+            Message::Overlay,
+        );
+        container(stack![editor, overlay])
+            .height(Length::FillPortion(40))
+            .into()
     }
 
     fn console_pane(&self) -> Element<'_, Message> {
