@@ -11,6 +11,7 @@
 mod commands;
 mod debug;
 mod engine;
+mod spell;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -48,6 +49,8 @@ struct App {
     debug: DebugModel,
     show_debug_panel: bool,
     immediate_input: String,
+    spell: spell::SpellChecker,
+    last_spell_hash: u64,
 }
 
 /// One colored run of text in the console pane.
@@ -122,6 +125,8 @@ impl App {
                 debug: DebugModel::default(),
                 show_debug_panel: false,
                 immediate_input: String::new(),
+                spell: spell::SpellChecker::new(),
+                last_spell_hash: 0,
             },
             task,
         )
@@ -351,6 +356,9 @@ impl App {
     // ─── Engine polling ──────────────────────────────────────────────────────
 
     fn poll_engine(&mut self) {
+        // Spell check: re-run if text changed (hash comparison avoids per-tick work).
+        self.run_spell_check();
+
         let mut guard = match self.engine.lock() {
             Ok(g) => g,
             Err(_) => return,
@@ -437,6 +445,25 @@ impl App {
             let excess = self.console_lines.len() - 8_000;
             self.console_lines.drain(..excess);
         }
+    }
+
+    // ─── Spell check ──────────────────────────────────────────────────────────
+
+    fn run_spell_check(&mut self) {
+        let text = self.editor.content();
+        // Only re-check when the content actually changed (hash the bytes cheaply).
+        let mut hash: u64 = 0xcbf29ce484222325;
+        for b in text.as_bytes() {
+            hash ^= *b as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        if hash == self.last_spell_hash {
+            return;
+        }
+        self.last_spell_hash = hash;
+
+        let diags = self.spell.check_script(&text);
+        self.editor.set_diagnostics(diags);
     }
 
     // ─── UI sections ─────────────────────────────────────────────────────────

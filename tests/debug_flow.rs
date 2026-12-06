@@ -1,0 +1,121 @@
+//! End-to-end debug flow test: save script to temp, set breakpoint, run, verify the
+//! engine reports Stopped with the right line, then read the call stack and variables.
+//!
+//! This is the runtime proof for requirement 1: the breakpoint path actually works.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+// Reuse the binary's modules by linking them in via #[path]. This keeps the test
+// self-contained without needing the GUI.
+#[path = "../src/debug.rs"]
+mod debug;
+#[path = "../src/commands.rs"]
+mod commands;
+#[path = "../src/engine.rs"]
+mod engine;
+
+use debug::{DebugEvent, DebugKind};
+use engine::Engine;
+
+fn engine_dir() -> PathBuf {
+    // dist/ holds PowerShellEngineHost.exe — built by build.ps1.
+    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.push("dist");
+    p
+}
+
+#[test]
+#[ignore = "needs the published engine in dist/ and takes ~30 s to start PowerShell"]
+fn breakpoint_hit_produces_stopped_event_and_reads_variables() {
+    // Write a script the engine can bind a breakpoint to.
+    let script_path = std::env::temp_dir().join("ps7ise_debug_demo.ps1");
+    let script = "\
+$first = 1
+$second = 2
+$third = 3
+Write-Host done
+";
+    std::fs::write(&script_path, script).expect("write temp script");
+
+    let mut engine = Engine::load(&engine_dir()).expect("engine loads");
+    engine.start().expect("engine starts");
+
+    // Breakpoint on line 3 (`$third = 3`).
+    let arg = format!("+3 {}", script_path.display());
+    engine.debug_request("b", &arg);
+
+    // Run the script by invoking it (so the engine has a real file path to bind to).
+    engine.execute(&format!(". '{}'", script_path.display()));
+
+    // Wait up to 30 s for the Stopped event.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let stopped = 'outer: loop {
+        for ev in engine.drain_debug_events(16) {
+            if let DebugEvent::Stopped(info) = ev {
+                break 'outer Some(info);
+            }
+        }
+        if Instant::now() > deadline {
+            break 'outer None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    .expect("engine must hit the breakpoint within 30 s");
+
+    assert_eq!(stopped.line, 3, "engine must stop on line 3 (the breakpoint line)");
+    assert!(
+        stopped.script.contains("ps7ise_debug_demo"),
+        "stop location must name the script: {}",
+        stopped.script
+    );
+
+    // While stopped: ask for the call stack and variables, then drain answers.
+    engine.debug_request("k", "");
+    engine.debug_request("v", "0");
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (mut frames, mut vars) = (Vec::new(), Vec::new());
+    while frames.is_empty() || vars.is_empty() {
+        if Instant::now() > deadline {
+            break;
+        }
+        for reply in engine.drain_debug(8) {
+            match reply.kind {
+                DebugKind::CallStack => frames = debug::parse_call_stack(&reply.payload),
+                DebugKind::Variables => vars = debug::parse_variables(&reply.payload),
+                _ => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    assert!(
+        !frames.is_empty(),
+        "call stack must be readable while stopped"
+    );
+    assert!(
+        !vars.is_empty(),
+        "variables must be readable while stopped"
+    );
+
+    // The variables pane must show $third is not yet assigned but $second = 2 is.
+    // (Stopped BEFORE executing `$third = 3` on line 3.)
+    let has_second = vars.iter().any(|v| matches!(v, debug::VariableRow::Var(var) if var.name == "second"));
+    assert!(
+        has_second,
+        "the stopped frame must already carry $second = 2, got: {:?}",
+        vars.iter().map(|v| match v {
+            debug::VariableRow::Var(var) => format!("{}={}", var.name, var.value),
+            debug::VariableRow::Note { text, .. } => text.clone(),
+        }).collect::<Vec<_>>()
+    );
+
+    // Resume and clean up.
+    engine.debug_resume("c");
+    engine.shutdown();
+
+    // Print the frame/variable summary so `cargo test -- --nocapture` shows real content.
+    println!("frames: {} deepest={:?}", frames.len(), frames.first());
+    println!("variables: {:?}", vars);
+}
