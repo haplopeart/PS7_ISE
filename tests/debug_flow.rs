@@ -186,3 +186,64 @@ fn step_over_then_continue_walks_the_script_to_completion() {
     assert!(saw_done, "after Continue the script must print 'done'");
     engine.shutdown();
 }
+
+/// The Step Into and Step Out verbs ('i' and 'u'), verified against the real
+/// engine: into a called function, then back out to the caller.
+#[test]
+#[ignore = "needs the published engine in dist/ and takes ~30 s to start PowerShell"]
+fn step_into_walks_into_the_function_and_step_out_returns_to_the_caller() {
+    let script_path = std::env::temp_dir().join("ps7ise_stepio_demo.ps1");
+    let script = "function Get-Val {\n    $r = 2 + 3\n    return $r\n}\n$v = Get-Val\nWrite-Host fin\n";
+    std::fs::write(&script_path, script).expect("write temp script");
+
+    let mut engine = Engine::load(&engine_dir()).expect("engine loads");
+    engine.start().expect("engine starts");
+
+    // Breakpoint on the call site, line 5.
+    engine.debug_request("b", &format!("+5 {}", script_path.display()));
+    engine.execute(&format!(". '{}'", script_path.display()));
+
+    let stopped_at = |engine: &mut Engine, want_line: i32, secs: u64| -> bool {
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        while Instant::now() < deadline {
+            for ev in engine.drain_debug_events(16) {
+                if let DebugEvent::Stopped(info) = ev {
+                    if info.line == want_line {
+                        return true;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    };
+
+    assert!(
+        stopped_at(&mut engine, 5, 30),
+        "first stop must be at line 5 (the call site)"
+    );
+
+    // DebugStepInto enters Get-Val. PowerShell's stepper reports the function
+    // header first, then walks the body (observed: 1 -> 2 -> 3 -> 4 -> 6).
+    engine.debug_resume("i");
+    assert!(
+        stopped_at(&mut engine, 1, 20),
+        "Step Into must stop at line 1 (the function header)"
+    );
+    engine.debug_resume("i");
+    assert!(
+        stopped_at(&mut engine, 2, 20),
+        "Step Into must then stop at line 2 (first line of the body)"
+    );
+
+    // DebugStepOut: the function runs to its return and execution stops back
+    // in the caller, at the statement after the call, line 6.
+    engine.debug_resume("u");
+    assert!(
+        stopped_at(&mut engine, 6, 20),
+        "Step Out must stop at line 6 (caller, after the call)"
+    );
+
+    engine.debug_resume("c");
+    engine.shutdown();
+}
