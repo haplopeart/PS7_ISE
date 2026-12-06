@@ -320,9 +320,6 @@ impl Engine {
     /// The argument is escaped like any other text field, which is what lets a script path
     /// with spaces in it survive the engine splitting the record back apart.
     pub fn debug_request(&mut self, verb: &str, argument: &str) {
-        if crate::state::debug_enabled() {
-            crate::state::log_line(&format!("engine <: D {} <{} chars>", verb, argument.chars().count()));
-        }
         if argument.is_empty() {
             self.send(&format!("D {}\n", verb));
         } else {
@@ -415,15 +412,6 @@ impl Engine {
     }
 
     fn send(&self, payload: &str) {
-        if crate::state::debug_enabled() {
-            // Only the verb and the length: a submitted line can hold a password the user
-            // typed at the prompt.
-            crate::state::log_line(&format!(
-                "engine <: {} ({} chars)",
-                payload.split(' ').next().unwrap_or("?"),
-                payload.chars().count()
-            ));
-        }
         let Ok(mut guard) = self.stdin.lock() else { return };
         let Some(stdin) = guard.as_mut() else { return };
         // A broken pipe just means the engine already went away.
@@ -604,9 +592,6 @@ fn read_loop(stdout: std::process::ChildStdout, state: Arc<(Mutex<EngineState>, 
             // because "the command ran but never said anything" is otherwise impossible to
             // tell apart from a command that genuinely had nothing to report.
             _ => {
-                if crate::state::debug_enabled() {
-                    crate::state::log_line(&format!("engine: foreign line dropped: {}", record));
-                }
                 continue;
             }
         }
