@@ -3,9 +3,9 @@
 //! Script pane: `iced-code-editor` with PowerShell syntax highlighting (two-face/syntect)
 //! and LSP-driven intellisense via PowerShell Editor Services.
 //! Console pane: colored output stream from the engine child process.
+//! Debugging: line breakpoints (F9), Step/Continue, Variables and Call Stack panel.
 //! Engine: `PowerShellEngineHost.exe` speaking the same line-based protocol as v1.x.
 
-// commands and debug modules are kept for the full debugger/panel wiring.
 #![allow(dead_code)]
 
 mod commands;
@@ -16,11 +16,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{
+    button, column, container, row, scrollable, space, text, text_input,
+};
 use iced::{Element, Fill, Length, Task, Theme};
 
 use iced_code_editor::{CodeEditor, Message as EditorMessage};
 
+use debug::{DebugKind, Model as DebugModel, VariableRow};
 use engine::{Engine, EventKind};
 
 fn main() -> iced::Result {
@@ -28,7 +31,7 @@ fn main() -> iced::Result {
         .subscription(App::subscription)
         .theme(App::theme)
         .title(|_app: &App| format!("PowerShell 7 ISE v{}", env!("CARGO_PKG_VERSION")))
-        .window_size((1100.0, 750.0))
+        .window_size((1200.0, 800.0))
         .run()
 }
 
@@ -42,6 +45,9 @@ struct App {
     status: String,
     dark_mode: bool,
     running: bool,
+    debug: DebugModel,
+    show_debug_panel: bool,
+    immediate_input: String,
 }
 
 /// One colored run of text in the console pane.
@@ -63,13 +69,23 @@ enum Message {
     StopExecution,
     ToggleTheme,
     EngineReady(bool),
+    // Debugging
+    ToggleBreakpoint,
+    DebugContinue,
+    DebugStepInto,
+    DebugStepOver,
+    DebugStepOut,
+    DebugFrameClicked(usize),
+    DebugEvaluate,
+    DebugInputChanged(String),
+    ToggleDebugPanel,
 }
 
 // ─── App lifecycle ───────────────────────────────────────────────────────────
 
 impl App {
     fn new() -> (Self, Task<Message>) {
-        let sample = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, F5 to run the script\nGet-Process | Where-Object CPU -gt 100 | Sort-Object CPU -Descending\n";
+        let sample = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, Run Script to execute\n# F9 to toggle breakpoint on current line\n\nfunction Get-Sum {\n    param([int]$A, [int]$B)\n    $result = $A + $B\n    return $result\n}\n\n$x = Get-Sum -A 3 -B 4\nWrite-Host \"The answer is $x\"\n";
 
         let editor = CodeEditor::new(sample, "ps1")
             .with_line_numbers_enabled(true)
@@ -103,6 +119,9 @@ impl App {
                 status: "Starting PowerShell engine...".into(),
                 dark_mode: true,
                 running: false,
+                debug: DebugModel::default(),
+                show_debug_panel: false,
+                immediate_input: String::new(),
             },
             task,
         )
@@ -118,6 +137,12 @@ impl App {
                     fg: [0x0c, 0xc0, 0xb0],
                     text: "PowerShell 7 engine started. Type a command or press Run.".into(),
                 });
+                // Ask for existing breakpoints as soon as the shell is up.
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.debug_request("l", "");
+                    }
+                }
                 Task::none()
             }
             Message::EngineReady(false) => {
@@ -130,43 +155,7 @@ impl App {
             }
 
             Message::PollEngine => {
-                let mut guard = match self.engine.lock() {
-                    Ok(g) => g,
-                    Err(_) => return Task::none(),
-                };
-                let eng = match guard.as_mut() {
-                    Some(e) => e,
-                    None => return Task::none(),
-                };
-                let events = eng.drain_events(200);
-                drop(guard);
-
-                if events.is_empty() {
-                    return Task::none();
-                }
-                for ev in events {
-                    match ev.kind {
-                        EventKind::CommandStarted => {
-                            self.running = true;
-                            self.status = "Running...".into();
-                        }
-                        EventKind::CommandFinished => {
-                            self.running = false;
-                            self.status = "Ready".into();
-                        }
-                        EventKind::Title => {}
-                        _ => {
-                            self.console_lines.push(ConsoleLine {
-                                fg: ev.fg,
-                                text: ev.text,
-                            });
-                        }
-                    }
-                }
-                if self.console_lines.len() > 10_000 {
-                    let excess = self.console_lines.len() - 8_000;
-                    self.console_lines.drain(..excess);
-                }
+                self.poll_engine();
                 Task::none()
             }
 
@@ -177,8 +166,8 @@ impl App {
                         fg: [0xcc, 0xcc, 0xcc],
                         text: format!("PS> {line}"),
                     });
-                    if let Ok(mut guard) = self.engine.lock() {
-                        if let Some(eng) = guard.as_mut() {
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
                             eng.execute(&line);
                         }
                     }
@@ -198,8 +187,8 @@ impl App {
                         fg: [0x0c, 0xc0, 0xb0],
                         text: "PS> Running script...".into(),
                     });
-                    if let Ok(mut guard) = self.engine.lock() {
-                        if let Some(eng) = guard.as_mut() {
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
                             eng.execute(&script);
                         }
                     }
@@ -208,8 +197,8 @@ impl App {
             }
 
             Message::StopExecution => {
-                if let Ok(mut guard) = self.engine.lock() {
-                    if let Some(eng) = guard.as_mut() {
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
                         eng.stop();
                     }
                 }
@@ -220,18 +209,131 @@ impl App {
                 self.dark_mode = !self.dark_mode;
                 Task::none()
             }
+
+            // ─── Debugging ────────────────────────────────────────────────
+
+            Message::ToggleBreakpoint => {
+                let (line, _) = self.editor.cursor_position();
+                let line_1based = (line + 1) as i32;
+                // Use a synthetic script name for unsaved buffers.
+                let script = "__ise_script__";
+
+                // Check if there is a breakpoint on this line already.
+                let existing = self.debug.breakpoints.iter()
+                    .find(|bp| bp.line == line_1based)
+                    .map(|bp| bp.id);
+
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        match existing {
+                            Some(id) => eng.debug_request("b", &format!("-{id}")),
+                            None => eng.debug_request("b", &format!("+{line_1based} {script}")),
+                        }
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugContinue => {
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.debug_resume("c");
+                    }
+                }
+                self.debug.clear_stop();
+                self.show_debug_panel = false;
+                self.status = "Running...".into();
+                Task::none()
+            }
+
+            Message::DebugStepInto => {
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.debug_resume("i");
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugStepOver => {
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.debug_resume("o");
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugStepOut => {
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.debug_resume("u");
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugFrameClicked(idx) => {
+                self.debug.frame = idx;
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.debug_request("v", &idx.to_string());
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugEvaluate => {
+                let expr = std::mem::take(&mut self.immediate_input);
+                if !expr.is_empty() {
+                    self.debug.immediate.push(format!("  ? {expr}"));
+                    if self.debug.immediate.len() > debug::MAX_IMMEDIATE {
+                        let excess = self.debug.immediate.len() - debug::MAX_IMMEDIATE;
+                        self.debug.immediate.drain(..excess);
+                    }
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
+                            eng.debug_request("p", &expr);
+                        }
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugInputChanged(val) => {
+                self.immediate_input = val;
+                Task::none()
+            }
+
+            Message::ToggleDebugPanel => {
+                self.show_debug_panel = !self.show_debug_panel;
+                Task::none()
+            }
         }
     }
 
     fn view(&self) -> Element<'_, Message> {
-        column![
-            self.menu_bar(),
-            self.script_pane(),
-            self.console_pane(),
-            self.status_bar(),
-        ]
-        .height(Fill)
-        .into()
+        let toolbar = self.toolbar();
+        let debug_bar = if self.debug.stop.is_some() {
+            self.debug_toolbar()
+        } else {
+            row![].into()
+        };
+
+        let main_area = if self.show_debug_panel || self.debug.stop.is_some() {
+            row![
+                self.editor_and_console(),
+                self.debug_panel(),
+            ]
+            .height(Fill)
+            .into()
+        } else {
+            self.editor_and_console()
+        };
+
+        column![toolbar, debug_bar, main_area, self.status_bar()]
+            .height(Fill)
+            .into()
     }
 
     fn subscription(&self) -> iced::Subscription<Message> {
@@ -246,37 +348,152 @@ impl App {
         }
     }
 
+    // ─── Engine polling ──────────────────────────────────────────────────────
+
+    fn poll_engine(&mut self) {
+        let mut guard = match self.engine.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        let eng = match guard.as_mut() {
+            Some(e) => e,
+            None => return,
+        };
+
+        // Drain output events.
+        let events = eng.drain_events(200);
+        for ev in events {
+            match ev.kind {
+                EventKind::CommandStarted => {
+                    self.running = true;
+                    self.status = "Running...".into();
+                }
+                EventKind::CommandFinished => {
+                    self.running = false;
+                    self.status = "Ready".into();
+                }
+                EventKind::Title => {}
+                _ => {
+                    self.console_lines.push(ConsoleLine {
+                        fg: ev.fg,
+                        text: ev.text,
+                    });
+                }
+            }
+        }
+
+        // Drain debug stop/resume notifications.
+        let dbg_events = eng.drain_debug_events(16);
+        for dev in dbg_events {
+            match dev {
+                debug::DebugEvent::Stopped(info) => {
+                    self.status = format!("Paused at line {}", info.line);
+                    self.show_debug_panel = true;
+                    self.debug.stop = Some(info);
+                    // Request call stack and variables for the innermost frame.
+                    eng.debug_request("k", "");
+                    eng.debug_request("v", "0");
+                }
+                debug::DebugEvent::Resumed => {
+                    self.debug.clear_stop();
+                    self.status = "Running...".into();
+                }
+            }
+        }
+
+        // Drain debugger replies (breakpoints, call stack, variables, evaluate).
+        let replies = eng.drain_debug(8);
+        for reply in replies {
+            match reply.kind {
+                DebugKind::Breakpoints => {
+                    let (points, errors) = debug::parse_breakpoints(&reply.payload);
+                    self.debug.breakpoints = points;
+                    self.debug.listed = true;
+                    for e in errors {
+                        self.debug.note = e;
+                    }
+                }
+                DebugKind::CallStack => {
+                    self.debug.frames = debug::parse_call_stack(&reply.payload);
+                }
+                DebugKind::Variables => {
+                    self.debug.variables = debug::parse_variables(&reply.payload);
+                }
+                DebugKind::Evaluate => {
+                    let rows = debug::parse_evaluate(&reply.payload);
+                    for r in &rows {
+                        self.debug.immediate.push(debug::immediate_line(r));
+                    }
+                }
+                DebugKind::Error => {
+                    self.debug.note = debug::error_text(&reply.payload);
+                }
+            }
+        }
+
+        drop(guard);
+
+        if self.console_lines.len() > 10_000 {
+            let excess = self.console_lines.len() - 8_000;
+            self.console_lines.drain(..excess);
+        }
+    }
+
     // ─── UI sections ─────────────────────────────────────────────────────────
 
-    fn menu_bar(&self) -> Element<'_, Message> {
+    fn toolbar(&self) -> Element<'_, Message> {
         let run_btn = button("Run Script").on_press(Message::RunScript);
         let stop_btn = if self.running {
             button("Stop").on_press(Message::StopExecution)
         } else {
             button("Stop")
         };
+        let bp_btn = button("Toggle Breakpoint (F9)").on_press(Message::ToggleBreakpoint);
+        let panel_btn = button("Debug Panel").on_press(Message::ToggleDebugPanel);
         let theme_btn = button(if self.dark_mode { "Light" } else { "Dark" })
             .on_press(Message::ToggleTheme);
 
         row![
-            text("File"),
-            text("Edit"),
-            text("View"),
-            text("Debug"),
-            space().width(Fill),
             run_btn,
             stop_btn,
+            bp_btn,
+            panel_btn,
+            space().width(Fill),
             theme_btn,
         ]
-        .spacing(16)
+        .spacing(8)
         .padding([4, 12])
         .align_y(iced::Alignment::Center)
         .into()
     }
 
+    fn debug_toolbar(&self) -> Element<'_, Message> {
+        row![
+            text("  Paused — ").size(12),
+            button("Continue").on_press(Message::DebugContinue),
+            button("Step Into").on_press(Message::DebugStepInto),
+            button("Step Over").on_press(Message::DebugStepOver),
+            button("Step Out").on_press(Message::DebugStepOut),
+        ]
+        .spacing(6)
+        .padding([2, 12])
+        .align_y(iced::Alignment::Center)
+        .into()
+    }
+
+    fn editor_and_console(&self) -> Element<'_, Message> {
+        column![
+            self.script_pane(),
+            container("").height(1),
+            self.console_pane(),
+        ]
+        .height(Fill)
+        .into()
+    }
+
     fn script_pane(&self) -> Element<'_, Message> {
         let editor = self.editor.view().map(Message::EditorEvent);
-        container(editor).height(Length::FillPortion(45)).into()
+        container(editor).height(Length::FillPortion(40)).into()
     }
 
     fn console_pane(&self) -> Element<'_, Message> {
@@ -308,8 +525,188 @@ impl App {
         };
 
         container(column![output, input_row].spacing(2))
-            .height(Length::FillPortion(55))
+            .height(Length::FillPortion(60))
             .padding([4, 8])
+            .into()
+    }
+
+    fn debug_panel(&self) -> Element<'_, Message> {
+        let mut panel_parts: Vec<Element<Message>> = Vec::new();
+
+        // Call Stack
+        panel_parts.push(
+            text("Call Stack")
+                .size(13)
+                .style(|_| text::Style {
+                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                })
+                .into(),
+        );
+
+        if self.debug.frames.is_empty() {
+            panel_parts.push(
+                text("  (not stopped)")
+                    .size(11)
+                    .style(|_| text::Style {
+                        color: Some(iced::Color::from_rgb8(0x6c, 0x70, 0x86)),
+                    })
+                    .into(),
+            );
+        } else {
+            for (i, frame) in self.debug.frames.iter().enumerate() {
+                let marker = if i == self.debug.frame { "> " } else { "  " };
+                let label = format!("{}{} at line {}", marker, frame.function, frame.line);
+                let is_current = i == self.debug.frame;
+                panel_parts.push(
+                    button(
+                        text(label).size(11).style(move |_| text::Style {
+                            color: Some(if is_current {
+                                iced::Color::from_rgb8(0xf9, 0xe2, 0xaf)
+                            } else {
+                                iced::Color::from_rgb8(0xba, 0xc2, 0xfe)
+                            }),
+                        }),
+                    )
+                    .style(button::text)
+                    .on_press(Message::DebugFrameClicked(i))
+                    .into(),
+                );
+            }
+        }
+
+        panel_parts.push(text("").size(8).into());
+
+        // Variables
+        panel_parts.push(
+            text("Variables")
+                .size(13)
+                .style(|_| text::Style {
+                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                })
+                .into(),
+        );
+
+        if self.debug.variables.is_empty() {
+            panel_parts.push(
+                text("  (no variables)")
+                    .size(11)
+                    .style(|_| text::Style {
+                        color: Some(iced::Color::from_rgb8(0x6c, 0x70, 0x86)),
+                    })
+                    .into(),
+            );
+        } else {
+            for vrow in &self.debug.variables {
+                match vrow {
+                    VariableRow::Var(var) => {
+                        let label =
+                            format!("  {} : {} = {}", var.name, var.type_name, var.value);
+                        panel_parts.push(
+                            text(label)
+                                .size(11)
+                                .style(|_| text::Style {
+                                    color: Some(iced::Color::from_rgb8(0xa6, 0xe3, 0xa1)),
+                                })
+                                .into(),
+                        );
+                    }
+                    VariableRow::Note { error, text: t } => {
+                        let is_err = *error;
+                        panel_parts.push(
+                            text(format!("  {t}"))
+                                .size(11)
+                                .style(move |_| text::Style {
+                                    color: Some(if is_err {
+                                        iced::Color::from_rgb8(0xf3, 0x8b, 0xa8)
+                                    } else {
+                                        iced::Color::from_rgb8(0x6c, 0x70, 0x86)
+                                    }),
+                                })
+                                .into(),
+                        );
+                    }
+                }
+            }
+        }
+
+        panel_parts.push(text("").size(8).into());
+
+        // Breakpoints
+        panel_parts.push(
+            text("Breakpoints")
+                .size(13)
+                .style(|_| text::Style {
+                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                })
+                .into(),
+        );
+
+        if self.debug.breakpoints.is_empty() {
+            panel_parts.push(
+                text("  (none set)")
+                    .size(11)
+                    .style(|_| text::Style {
+                        color: Some(iced::Color::from_rgb8(0x6c, 0x70, 0x86)),
+                    })
+                    .into(),
+            );
+        } else {
+            for bp in &self.debug.breakpoints {
+                let state = if bp.enabled { "*" } else { "o" };
+                let label = format!("  {state} line {} (hits: {})", bp.line, bp.hits);
+                panel_parts.push(
+                    text(label)
+                        .size(11)
+                        .style(|_| text::Style {
+                            color: Some(iced::Color::from_rgb8(0xf3, 0x8b, 0xa8)),
+                        })
+                        .into(),
+                );
+            }
+        }
+
+        panel_parts.push(text("").size(8).into());
+
+        // Immediate window
+        panel_parts.push(
+            text("Immediate")
+                .size(13)
+                .style(|_| text::Style {
+                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                })
+                .into(),
+        );
+
+        let imm_content: Vec<Element<Message>> = self
+            .debug
+            .immediate
+            .iter()
+            .map(|line| {
+                text(line)
+                    .size(11)
+                    .style(|_| text::Style {
+                        color: Some(iced::Color::from_rgb8(0xcd, 0xd6, 0xf4)),
+                    })
+                    .into()
+            })
+            .collect();
+        panel_parts.push(
+            scrollable(column(imm_content).spacing(0))
+                .height(Length::FillPortion(1))
+                .into(),
+        );
+
+        // Evaluate input
+        let eval_input = text_input("expression...", &self.immediate_input)
+            .on_input(Message::DebugInputChanged)
+            .on_submit(Message::DebugEvaluate)
+            .size(11)
+            .padding(3);
+        panel_parts.push(eval_input.into());
+
+        container(scrollable(column(panel_parts).spacing(2)).height(Fill))
+            .width(Length::Fixed(320.0))
+            .padding(8)
             .into()
     }
 
@@ -317,9 +714,15 @@ impl App {
         let (line, col) = self.editor.cursor_position();
         let pos = format!("Ln {}, Col {}", line + 1, col + 1);
         let syntax = self.editor.syntax_name();
+        let bp_count = self.debug.breakpoints.len();
+        let bp_text = format!("{bp_count} breakpoint{}{}",
+            if bp_count == 1 { "" } else { "s" },
+            if self.debug.stop.is_some() { " [paused]" } else { "" },
+        );
         row![
             text(&self.status).size(12),
             space().width(Fill),
+            text(bp_text).size(12),
             text(syntax).size(12),
             text(pos).size(12),
         ]
@@ -343,4 +746,32 @@ async fn start_engine() -> Result<Engine, String> {
     let mut engine = Engine::load(&exe_dir)?;
     engine.start()?;
     Ok(engine)
+}
+
+// ─── Tests ───────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn powershell_syntax_resolves_to_the_actual_grammar() {
+        // Requirement 2: syntax highlighting must resolve to PowerShell, not plain text.
+        let editor = CodeEditor::new("Get-Process | Where-Object CPU -gt 100", "ps1");
+        let name = editor.syntax_name();
+        assert_eq!(
+            name, "PowerShell",
+            "CodeEditor::new(_, \"ps1\") must resolve to the PowerShell grammar, got: {name}"
+        );
+    }
+
+    #[test]
+    fn syntax_name_is_not_plain_text_fallback() {
+        let editor = CodeEditor::new("Write-Host 'hello'", "ps1");
+        assert_ne!(
+            editor.syntax_name(),
+            "Plain Text",
+            "The two-face/syntect bundle must include PowerShell syntax"
+        );
+    }
 }
