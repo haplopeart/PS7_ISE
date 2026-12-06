@@ -56,6 +56,10 @@ struct App {
     last_spell_hash: u64,
     overlay: LspOverlayState,
     last_completion_token: String,
+    /// Ticks until the next completion re-ask (the engine answers empty while
+    /// the session is busy, so an empty answer gets retried while the token
+    /// stays put). 0 = nothing pending.
+    completion_retry: u8,
     theme: Theme,
 }
 
@@ -143,6 +147,7 @@ impl App {
                 last_spell_hash: 0,
                 overlay: LspOverlayState::new(),
                 last_completion_token: String::new(),
+                completion_retry: 0,
                 theme: Theme::CatppuccinMocha,
             },
             task,
@@ -541,23 +546,34 @@ impl App {
 
     /// Ask the engine's TabExpansion2 for completions when the token being
     /// typed looks like a PowerShell verb or parameter (`Get-`, `-Name`).
+    /// An empty answer (the session was busy) is re-asked every ~500 ms
+    /// while the caret keeps that token.
     /// shortcut: synchronous engine round-trip on the UI thread, same as v1;
     /// move to Task::perform if TabExpansion2 ever gets slow.
     fn poll_completions(&mut self, eng: &mut Engine) {
         let token = self.token_at_caret();
         if token == self.last_completion_token {
-            return;
+            if self.completion_retry == 0 {
+                return;
+            }
+            self.completion_retry -= 1;
+            if self.completion_retry > 0 {
+                return;
+            }
+        } else {
+            self.last_completion_token = token.clone();
+            self.completion_retry = 0;
         }
-        self.last_completion_token = token.clone();
         if !token.contains('-') {
             self.overlay.clear_completions();
             return;
         }
         let (line, col) = self.editor.cursor_position();
         let Some(line_text) = self.line_text(line) else { return };
-        let items = eng.completions(&line_text, col as usize);
+        let items = eng.completions(&line_text, col);
         if items.is_empty() {
             self.overlay.clear_completions();
+            self.completion_retry = 15;
         } else if let Some(point) = self.editor.cursor_screen_position() {
             self.overlay.set_completions(items, point);
         }
@@ -589,6 +605,7 @@ impl App {
         // Re-arm the trigger with the inserted token so the popup does not
         // immediately reopen for the text we just placed.
         self.last_completion_token = self.token_at_caret();
+        self.completion_retry = 0;
     }
 
     // ─── Spell check ──────────────────────────────────────────────────────────
@@ -933,6 +950,7 @@ async fn start_engine() -> Result<Engine, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn powershell_syntax_resolves_to_the_actual_grammar() {
@@ -990,5 +1008,62 @@ mod tests {
             "completion must replace the whole token, buffer: {content:?}"
         );
         assert_eq!(app.last_completion_token, "Get-Max");
+    }
+
+    #[test]
+    fn completion_trigger_fires_on_verb_and_parameter_tokens() {
+        // poll_completions requests only when the token at the caret contains
+        // '-' (a verb prefix like Get- or a parameter like -A).
+        let (mut app, _) = App::new();
+        let _ = app.editor.set_cursor(10, 12); // after "Get-Sum"
+        assert_eq!(app.token_at_caret(), "Get-Sum");
+        let _ = app.editor.set_cursor(10, 15); // just past "-A"
+        assert_eq!(app.token_at_caret(), "-A");
+        let _ = app.editor.set_cursor(0, 1); // just past the comment's '#'
+        assert_eq!(app.token_at_caret(), "");
+    }
+
+    #[test]
+    #[ignore = "needs the published engine in dist/ and takes ~30 s to start PowerShell"]
+    fn engine_tabexpansion_answers_verb_completions() {
+        // Data side of the completion popup: the engine's TabExpansion2 must
+        // extend a verb prefix, exactly what poll_completions feeds to the
+        // overlay.
+        let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        dir.push("dist");
+        let mut eng = Engine::load(&dir).expect("engine loads");
+        eng.start().expect("engine starts");
+
+        // Let the profile finish: GetCompletions answers empty without waiting
+        // while the session is busy (Session.cs TryEnter(0)), which is also why
+        // the UI re-asks on every keystroke. Park on a trivial command first.
+        eng.execute("Write-Host __ise_ready__");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut parked = false;
+        while Instant::now() < deadline && !parked {
+            parked = eng
+                .drain_events(64)
+                .iter()
+                .any(|ev| matches!(ev.kind, EventKind::CommandFinished));
+            if !parked {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        assert!(parked, "engine must park at the prompt before completing");
+
+        let mut items = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while items.is_empty() && Instant::now() < deadline {
+            items = eng.completions("Get-Pro", 7);
+            if items.is_empty() {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        }
+        assert!(
+            items.iter().any(|i| i.starts_with("Get-Pro")),
+            "TabExpansion2 must extend 'Get-Pro', got: {:?}",
+            items.iter().take(10).collect::<Vec<_>>()
+        );
+        eng.shutdown();
     }
 }
