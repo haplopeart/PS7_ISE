@@ -232,6 +232,14 @@ fn build_ui() -> *mut AppState {
     editor.set_limit(TEXT_LIMIT);
     console.set_limit(TEXT_LIMIT);
 
+    // RichEdit controls do not send EN_CHANGE notifications unless their event mask
+    // explicitly includes ENM_CHANGE.
+    if let Some(hwnd) = editor.handle.hwnd() {
+        const EM_SETEVENTMASK: u32 = 0x0445;
+        const ENM_CHANGE: isize = 0x0001;
+        crate::console::send_message(hwnd as *mut std::ffi::c_void, EM_SETEVENTMASK, 0, ENM_CHANGE);
+    }
+
     // Line numbers down the left of the script pane, like the edit window of the original
     // ISE. A rich edit has no gutter of its own, so this is a window of `gutter`'s own class
     // that draws them from the editor's rows, which keeps each number beside its line even
