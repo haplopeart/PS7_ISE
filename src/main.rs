@@ -240,6 +240,12 @@ enum Message {
     FileSaveAs,
     TabSelected(usize),
     TabClose(usize),
+    // The native dialogs run off the update thread (see dialog_* handlers):
+    // these carry their answers back once the user has dealt with them.
+    DialogOpened(Option<PathBuf>),
+    DialogSaveAs(Option<PathBuf>),
+    DialogCloseTab(usize, bool),
+    DialogDismissed,
     // Menu bar (the v1 menus; the table lives in App::menu_table)
     MenuToggle(usize),
     MenuPick(usize, usize),
@@ -610,31 +616,31 @@ impl App {
                 Task::none()
             }
 
-            Message::FileOpen => {
-                // shortcut: the dialog blocks the update loop while it is open.
-                // Modal by nature, and engine output just queues in the pipe.
-                let path = rfd::FileDialog::new()
-                    .add_filter("PowerShell scripts", &["ps1", "psm1", "psd1"])
-                    .pick_file();
-                if let Some(path) = path {
-                    self.open_path(path);
-                }
+            Message::FileOpen => dialog_open(),
+
+            Message::DialogOpened(Some(path)) => {
+                self.open_path(path);
                 Task::none()
             }
 
-            Message::FileSave => {
-                let path = self.tab().path.clone();
-                match path {
-                    Some(path) => self.save_current(&path),
-                    None => self.save_as(),
+            Message::DialogOpened(None) => Task::none(),
+
+            Message::FileSave => match self.tab().path.clone() {
+                Some(path) => {
+                    self.save_current(&path);
+                    Task::none()
                 }
+                None => self.save_as(),
+            },
+
+            Message::FileSaveAs => self.save_as(),
+
+            Message::DialogSaveAs(Some(path)) => {
+                self.save_current(&path);
                 Task::none()
             }
 
-            Message::FileSaveAs => {
-                self.save_as();
-                Task::none()
-            }
+            Message::DialogSaveAs(None) => Task::none(),
 
             Message::TabSelected(i) => {
                 if i < self.tabs.len() {
@@ -649,26 +655,36 @@ impl App {
                     return Task::none();
                 }
                 if self.tabs[i].is_dirty() {
-                    let answer = rfd::MessageDialog::new()
-                        .set_title("Unsaved changes")
-                        .set_description(format!(
-                            "Close {} and discard its changes?",
-                            self.tabs[i].title()
-                        ))
-                        .set_buttons(rfd::MessageButtons::YesNo)
-                        .show();
-                    if answer != rfd::MessageDialogResult::Yes {
-                        return Task::none();
-                    }
+                    // Ask off the update thread; the tab closes in
+                    // DialogCloseTab when the user has answered.
+                    let title = self.tabs[i].title();
+                    return Task::perform(
+                        async move {
+                            rfd::AsyncMessageDialog::new()
+                                .set_title("Unsaved changes")
+                                .set_description(format!(
+                                    "Close {title} and discard its changes?"
+                                ))
+                                .set_buttons(rfd::MessageButtons::YesNo)
+                                .show()
+                                .await
+                                == rfd::MessageDialogResult::Yes
+                        },
+                        move |yes| Message::DialogCloseTab(i, yes),
+                    );
                 }
-                self.tabs.remove(i);
-                if self.tabs.is_empty() {
-                    self.tabs.push(Tab::new("", None));
-                }
-                self.current = self.current.min(self.tabs.len() - 1);
-                self.on_tab_switch();
-                Task::none()
+                self.close_tab(i)
             }
+
+            Message::DialogCloseTab(i, true) => {
+                if i < self.tabs.len() {
+                    self.close_tab(i)
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::DialogCloseTab(_, false) => Task::none(),
 
             Message::RunScript => {
                 let script = self.tab().editor.content();
@@ -824,17 +840,22 @@ impl App {
                 Task::none()
             }
 
-            Message::About => {
-                rfd::MessageDialog::new()
-                    .set_title("About PowerShell ISE")
-                    .set_description(format!(
-                        "PowerShell 7 ISE v{} — iced front end hosting PowerShell 7 in \
-                         PowerShellEngineHost.\n\nhttps://github.com/haplopeart/PS7_ISE",
-                        env!("CARGO_PKG_VERSION")
-                    ))
-                    .show();
-                Task::none()
-            }
+            Message::About => Task::perform(
+                async move {
+                    rfd::AsyncMessageDialog::new()
+                        .set_title("About PowerShell ISE")
+                        .set_description(format!(
+                            "PowerShell 7 ISE v{} - iced front end hosting PowerShell 7 in \
+                             PowerShellEngineHost.\n\nhttps://github.com/haplopeart/PS7_ISE",
+                            env!("CARGO_PKG_VERSION")
+                        ))
+                        .show()
+                        .await;
+                },
+                |_| Message::DialogDismissed,
+            ),
+
+            Message::DialogDismissed => Task::none(),
 
             Message::RunAsAdmin => {
                 self.status = run_as_admin();
@@ -1317,6 +1338,17 @@ impl App {
         }
     }
 
+    /// Removes tab `i`, always leaving at least one tab and a valid current.
+    fn close_tab(&mut self, i: usize) -> Task<Message> {
+        self.tabs.remove(i);
+        if self.tabs.is_empty() {
+            self.tabs.push(Tab::new("", None));
+        }
+        self.current = self.current.min(self.tabs.len() - 1);
+        self.on_tab_switch();
+        Task::none()
+    }
+
     fn on_tab_switch(&mut self) {
         self.overlay.clear_completions();
         self.last_completion_token.clear();
@@ -1358,20 +1390,24 @@ impl App {
         }
     }
 
-    fn save_as(&mut self) {
+    fn save_as(&self) -> Task<Message> {
         let name = self
             .tab()
             .path
             .as_ref()
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_else(|| "untitled.ps1".into());
-        let path = rfd::FileDialog::new()
-            .add_filter("PowerShell scripts", &["ps1", "psm1", "psd1"])
-            .set_file_name(&name)
-            .save_file();
-        if let Some(path) = path {
-            self.save_current(&path);
-        }
+        Task::perform(
+            async move {
+                rfd::AsyncFileDialog::new()
+                    .add_filter("PowerShell scripts", &["ps1", "psm1", "psd1"])
+                    .set_file_name(name)
+                    .save_file()
+                    .await
+                    .map(|handle| handle.path().to_path_buf())
+            },
+            Message::DialogSaveAs,
+        )
     }
 
     // ─── Completions ──────────────────────────────────────────────────────────
@@ -2120,6 +2156,22 @@ fn run_as_admin() -> String {
     "Elevation is a Windows feature; this build runs without it".into()
 }
 
+/// The Open dialog on its own thread: a synchronous rfd call inside update()
+/// blocks the winit event thread, which stops the window painting and makes
+/// Windows report the app as Not Responding for as long as the dialog is up.
+fn dialog_open() -> Task<Message> {
+    Task::perform(
+        async move {
+            rfd::AsyncFileDialog::new()
+                .add_filter("PowerShell scripts", &["ps1", "psm1", "psd1"])
+                .pick_file()
+                .await
+                .map(|handle| handle.path().to_path_buf())
+        },
+        Message::DialogOpened,
+    )
+}
+
 /// Opens a URL in the user's browser (the F1 Help menu).
 fn open_url(url: &str) {
     #[cfg(windows)]
@@ -2264,6 +2316,51 @@ mod tests {
             },
             text: text.into(),
         }
+    }
+
+    #[test]
+    fn about_returns_a_task_without_blocking_the_update_loop() {
+        // The v2.1.0 About handler called rfd's synchronous show() inline,
+        // which runs a modal on the update thread and never returns until a
+        // user dismisses it: in an automated run that is a permanent freeze
+        // ("Not Responding"). The fix schedules the dialog as a Task, so
+        // update returns at once. Against the old code this test hangs.
+        let (mut app, _) = App::new();
+        let started = Instant::now();
+        let _task = app.update(Message::About);
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(200),
+            "update must not block on the dialog, took {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn closing_a_dirty_tab_defers_to_the_dialog_answer() {
+        // Same class of bug: the "discard changes?" prompt used a synchronous
+        // modal. update must return at once and leave the tab open until the
+        // answer arrives as DialogCloseTab.
+        let (mut app, _) = App::new();
+        app.tab_mut()
+            .editor
+            .apply_lsp_text_edits(&[insert_at_start("dirty\n")]);
+        let started = Instant::now();
+        let _task = app.update(Message::TabClose(0));
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(200),
+            "update must not block on the confirm dialog, took {:?}",
+            started.elapsed()
+        );
+        assert!(app.tab().is_dirty(), "the tab is not closed before the answer");
+        // "No" leaves everything untouched...
+        let _ = app.update(Message::DialogCloseTab(0, false));
+        assert!(app.tab().is_dirty(), "declining keeps the unsaved tab");
+        // ...and "Yes" closes it.
+        let _ = app.update(Message::DialogCloseTab(0, true));
+        assert!(
+            !app.tab().is_dirty(),
+            "confirming closes the tab and leaves a clean one"
+        );
     }
 
     #[test]

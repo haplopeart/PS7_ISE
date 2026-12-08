@@ -209,6 +209,14 @@ MIT.
 
 ## Changelog
 
+### 2.1.1
+The interface no longer freezes while a native dialog is open.
+
+- **No more hangs**: About, Open, Save As and the *discard unsaved changes?* prompt
+  ran their native dialogs inside the UI event loop, so the window stopped painting
+  and Windows reported *Not Responding* until the dialog was dismissed. They now run
+  as background tasks; the dialog looks the same and the window keeps repainting.
+
 ### 2.1.0
 The v1 features the 2.0 rebuild left out, plus the light-mode readability fixes.
 
