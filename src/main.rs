@@ -12,6 +12,7 @@
 mod commands;
 mod debug;
 mod engine;
+mod icons;
 mod spell;
 
 use std::path::PathBuf;
@@ -19,12 +20,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use iced::widget::{
-    button, column, container, row, scrollable, space, stack, text, text_input,
+    button, column, container, mouse_area, pick_list, row, scrollable, space, stack, svg, text,
+    text_input, tooltip,
 };
 use iced::{Element, Fill, Length, Task, Theme};
 
 use iced_code_editor::{
-    view_lsp_overlay, CodeEditor, LspOverlayMessage, LspOverlayState, LspPosition,
+    from_iced_theme, view_lsp_overlay, CodeEditor, LspOverlayMessage, LspOverlayState, LspPosition,
     LspRange, LspTextChange, Message as EditorMessage,
 };
 
@@ -47,6 +49,17 @@ struct App {
     current: usize,
     console_lines: Vec<ConsoleLine>,
     console_input: String,
+    /// Commands typed into the console, oldest first, recalled with Up/Down
+    /// like the v1 pane. Password lines never enter it (see `masked`).
+    console_history: Vec<String>,
+    history_pos: usize,
+    /// The half-typed line put aside while recalling, restored on Down past
+    /// the newest entry.
+    history_draft: String,
+    /// The engine is waiting for a line it must not echo (`Read-Host
+    /// -AsSecureString`): the console input draws dots and the answer skips
+    /// both the history and the echo.
+    masked: bool,
     engine: Arc<Mutex<Option<Engine>>>,
     status: String,
     dark_mode: bool,
@@ -62,6 +75,17 @@ struct App {
     /// stays put). 0 = nothing pending.
     completion_retry: u8,
     theme: Theme,
+    // Menus and panes (the v1 menu bar, rebuilt on iced widgets).
+    open_menu: Option<usize>,
+    show_script: bool,
+    show_console: bool,
+    // Commands column: the v1 right-hand pane over the `commands` store.
+    show_commands: bool,
+    cmds: commands::CommandStore,
+    cmd_find: String,
+    /// Index into `cmds.modules()`, None = every module.
+    cmd_module: Option<usize>,
+    cmd_selected: Option<String>,
 }
 
 /// One colored run of text in the console pane.
@@ -124,6 +148,69 @@ fn content_hash(text: &str) -> u64 {
     hash
 }
 
+/// Maps an output colour meant for the dark console onto the light theme.
+/// The engine picks its colours against a dark background - pale greys and
+/// pastels vanish on Catppuccin Latte - so on light a too-bright colour is
+/// pulled to a solid dark tone, keeping its hue. Near-grey goes to plain
+/// black rather than to a muddy tint.
+fn pane_color(rgb: [u8; 3], dark: bool) -> iced::Color {
+    let [r, g, b] = rgb;
+    let color = iced::Color::from_rgb8(r, g, b);
+    if dark {
+        return color;
+    }
+    let (h, s, l) = rgb_to_hsl(color);
+    let l = if l > 0.55 { 0.28 } else { l };
+    let s = if s < 0.15 { 0.0 } else { s.max(0.55) };
+    hsl_to_rgb(h, s, l)
+}
+
+fn rgb_to_hsl(c: iced::Color) -> (f32, f32, f32) {
+    let max = c.r.max(c.g).max(c.b);
+    let min = c.r.min(c.g).min(c.b);
+    let l = (max + min) / 2.0;
+    if (max - min).abs() < f32::EPSILON {
+        return (0.0, 0.0, l);
+    }
+    let d = max - min;
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let h = if max == c.r {
+        ((c.g - c.b) / d + (if c.g < c.b { 6.0 } else { 0.0 })) / 6.0
+    } else if max == c.g {
+        ((c.b - c.r) / d + 2.0) / 6.0
+    } else {
+        ((c.r - c.g) / d + 4.0) / 6.0
+    };
+    (h, s, l)
+}
+
+fn hsl_to_rgb(h: f32, s: f32, l: f32) -> iced::Color {
+    if s.abs() < f32::EPSILON {
+        return iced::Color::from_rgb(l, l, l);
+    }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let channel = |mut t: f32| {
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            return p + (q - p) * 6.0 * t;
+        }
+        if t < 1.0 / 2.0 {
+            return q;
+        }
+        if t < 2.0 / 3.0 {
+            return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+        }
+        p
+    };
+    iced::Color::from_rgb(channel(h + 1.0 / 3.0), channel(h), channel(h - 1.0 / 3.0))
+}
+
 // ─── Messages ────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -132,9 +219,19 @@ enum Message {
     PollEngine,
     ConsoleSubmitted,
     ConsoleInputChanged(String),
+    ConsoleHistoryUp,
+    ConsoleHistoryDown,
+    /// Right-click in the console pane: paste the clipboard into the prompt.
+    ConsoleRightPaste,
+    ConsoleClipboard(Option<String>),
     RunScript,
+    RunSelection,
+    /// F5: Run Script normally, Continue while the debugger holds the shell
+    /// (the v1 binding).
+    GlobalF5,
     StopExecution,
     ToggleTheme,
+    SetTheme(bool),
     EngineReady(bool),
     // Files and tabs
     FileNew,
@@ -143,16 +240,43 @@ enum Message {
     FileSaveAs,
     TabSelected(usize),
     TabClose(usize),
+    // Menu bar (the v1 menus; the table lives in App::menu_table)
+    MenuToggle(usize),
+    MenuPick(usize, usize),
+    MenuClose,
+    Exit,
+    // Edit menu, aimed at the script pane
+    EditorCut,
+    EditorCopy,
+    EditorPasteAsk,
+    EditorPaste(Option<String>),
+    // View menu
+    ToggleScriptPane,
+    ToggleConsolePane,
+    ClearConsole,
+    Help,
+    About,
+    RunAsAdmin,
     // Debugging
     ToggleBreakpoint,
+    ClearBreakpoints,
     DebugContinue,
     DebugStepInto,
     DebugStepOver,
     DebugStepOut,
+    DebugStop,
     DebugFrameClicked(usize),
     DebugEvaluate,
     DebugInputChanged(String),
     ToggleDebugPanel,
+    // Commands column
+    CommandsToggled,
+    CmdFindChanged(String),
+    CmdModulePicked(String),
+    CmdRowClicked(String),
+    CmdInsert,
+    CmdRun,
+    CmdRefresh,
     // Editor overlays (completion popup, hover card)
     Overlay(LspOverlayMessage),
 }
@@ -201,12 +325,25 @@ impl App {
             )
         };
 
+        let theme = Theme::CatppuccinMocha;
+        let mut tabs = tabs;
+        // The canvas editor carries its own colour style; without this the
+        // script pane would keep its default palette whatever the app theme
+        // later becomes.
+        for tab in &mut tabs {
+            tab.editor.set_theme(from_iced_theme(&theme));
+        }
+
         (
             Self {
                 tabs,
                 current: 0,
                 console_lines: Vec::new(),
                 console_input: String::new(),
+                console_history: Vec::new(),
+                history_pos: 0,
+                history_draft: String::new(),
+                masked: false,
                 engine: engine_slot,
                 status: "Starting PowerShell engine...".into(),
                 dark_mode: true,
@@ -218,7 +355,15 @@ impl App {
                 overlay: LspOverlayState::new(),
                 last_completion_token: String::new(),
                 completion_retry: 0,
-                theme: Theme::CatppuccinMocha,
+                theme,
+                open_menu: None,
+                show_script: true,
+                show_console: true,
+                show_commands: false,
+                cmds: commands::CommandStore::default(),
+                cmd_find: String::new(),
+                cmd_module: None,
+                cmd_selected: None,
             },
             task,
         )
@@ -230,6 +375,132 @@ impl App {
 
     fn tab_mut(&mut self) -> &mut Tab {
         &mut self.tabs[self.current]
+    }
+
+    /// Switches light/dark. The canvas editor keeps its own colour style, so
+    /// every tab's editor is restyled here - without this the script pane
+    /// stayed on its original palette no matter what the app theme became.
+    fn apply_theme(&mut self, dark: bool) {
+        self.dark_mode = dark;
+        self.theme = if dark {
+            Theme::CatppuccinMocha
+        } else {
+            Theme::CatppuccinLatte
+        };
+        for tab in &mut self.tabs {
+            tab.editor.set_theme(from_iced_theme(&self.theme));
+        }
+    }
+
+    /// What Run Selection executes: the selection, or the whole buffer when
+    /// nothing is selected (v1 fell back to Run Script, which is the same
+    /// text for a clean tab and keeps an unsaved one running too).
+    fn run_selection_text(&self) -> String {
+        match self.tab().editor.selected_text() {
+            Some(selection) if !selection.is_empty() => selection,
+            _ => self.tab().editor.content(),
+        }
+    }
+
+    /// The command line the Insert button writes: the name plus its
+    /// mandatory parameters as `-Name <type>` placeholders the user fills in,
+    /// like the original ISE's command builder.
+    fn cmd_skeleton(&self, name: &str) -> String {
+        let mut out = name.to_owned();
+        if let Some(detail) = self.cmds.detail(name) {
+            for p in detail.parameters.iter().filter(|p| !p.is_common) {
+                if !p.mandatory {
+                    continue;
+                }
+                if p.is_switch {
+                    out.push_str(&format!(" -{}", p.name));
+                } else {
+                    out.push_str(&format!(" -{} <{}>", p.name, p.type_name));
+                }
+            }
+        }
+        out.push(' ');
+        out
+    }
+
+    /// The menu bar, built fresh for both the view and the click handler so
+    /// the two can never disagree. Rows with `None` are shown greyed - the
+    /// action exists but the current state refuses it, which is what v1's
+    /// enabled/disabled menu items said.
+    fn menu_table(&self) -> Vec<(&'static str, Vec<(&'static str, Option<Message>)>)> {
+        let paused = self.debug.stop.is_some();
+        vec![
+            (
+                "File",
+                vec![
+                    ("New Script\tCtrl+N", Some(Message::FileNew)),
+                    ("Open Script...\tCtrl+O", Some(Message::FileOpen)),
+                    ("Save Script\tCtrl+S", Some(Message::FileSave)),
+                    ("Save Script As...\tCtrl+Shift+S", Some(Message::FileSaveAs)),
+                    ("Close Script\tCtrl+W", Some(Message::TabClose(self.current))),
+                    ("Exit", Some(Message::Exit)),
+                ],
+            ),
+            (
+                "Edit",
+                vec![
+                    ("Cut", Some(Message::EditorCut)),
+                    ("Copy", Some(Message::EditorCopy)),
+                    ("Paste", Some(Message::EditorPasteAsk)),
+                ],
+            ),
+            (
+                "Debug",
+                vec![
+                    ("Run Script\tF5", Some(Message::RunScript)),
+                    ("Run Selection\tF8", Some(Message::RunSelection)),
+                    ("Stop Run\tCtrl+C", Some(Message::StopExecution)),
+                    ("Toggle Breakpoint\tF9", Some(Message::ToggleBreakpoint)),
+                    (
+                        "Clear All Breakpoints",
+                        (!self.debug.breakpoints.is_empty()).then_some(Message::ClearBreakpoints),
+                    ),
+                    ("Continue\tF5", paused.then_some(Message::DebugContinue)),
+                    ("Step Into\tF11", paused.then_some(Message::DebugStepInto)),
+                    ("Step Over\tF10", paused.then_some(Message::DebugStepOver)),
+                    ("Step Out\tShift+F11", paused.then_some(Message::DebugStepOut)),
+                    ("Stop Debugger\tShift+F5", paused.then_some(Message::DebugStop)),
+                ],
+            ),
+            (
+                "View",
+                vec![
+                    (
+                        "Show/Hide Script Pane",
+                        Some(Message::ToggleScriptPane),
+                    ),
+                    (
+                        "Show/Hide Command Pane",
+                        Some(Message::ToggleConsolePane),
+                    ),
+                    ("Clear Command Pane", Some(Message::ClearConsole)),
+                    (
+                        "Show/Hide Commands Column",
+                        Some(Message::CommandsToggled),
+                    ),
+                    (
+                        "Show/Hide Debugger Column",
+                        Some(Message::ToggleDebugPanel),
+                    ),
+                    ("Refresh Command List", Some(Message::CmdRefresh)),
+                    ("Light Mode", Some(Message::SetTheme(false))),
+                    ("Dark Mode", Some(Message::SetTheme(true))),
+                ],
+            ),
+            (
+                "Help",
+                vec![
+                    ("PowerShell 7 Help\tF1", Some(Message::Help)),
+                    ("About PowerShell ISE", Some(Message::About)),
+                    ("Run as Administrator", Some(Message::RunAsAdmin)),
+                ],
+            ),
+        ]
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -273,10 +544,17 @@ impl App {
             Message::ConsoleSubmitted => {
                 let line = std::mem::take(&mut self.console_input);
                 if !line.is_empty() {
+                    let masked = std::mem::take(&mut self.masked);
                     self.console_lines.push(ConsoleLine {
                         fg: [0xcc, 0xcc, 0xcc],
-                        text: format!("PS> {line}"),
+                        // A password keeps its stars in the transcript too.
+                        text: if masked { "PS> ****".into() } else { format!("PS> {line}") },
                     });
+                    if !masked {
+                        self.console_history.push(line.clone());
+                        self.history_pos = self.console_history.len();
+                        self.history_draft.clear();
+                    }
                     if let Ok(mut g) = self.engine.lock() {
                         if let Some(eng) = g.as_mut() {
                             eng.execute(&line);
@@ -290,6 +568,40 @@ impl App {
                 self.console_input = val;
                 Task::none()
             }
+
+            Message::ConsoleHistoryUp => {
+                if !self.console_history.is_empty() {
+                    if self.history_pos == self.console_history.len() {
+                        self.history_draft = std::mem::take(&mut self.console_input);
+                    }
+                    self.history_pos = self.history_pos.saturating_sub(1);
+                    self.console_input = self.console_history[self.history_pos].clone();
+                }
+                Task::none()
+            }
+
+            Message::ConsoleHistoryDown => {
+                if self.history_pos < self.console_history.len() {
+                    self.history_pos += 1;
+                    self.console_input = if self.history_pos == self.console_history.len() {
+                        std::mem::take(&mut self.history_draft)
+                    } else {
+                        self.console_history[self.history_pos].clone()
+                    };
+                }
+                Task::none()
+            }
+
+            Message::ConsoleRightPaste => {
+                iced::clipboard::read().map(Message::ConsoleClipboard)
+            }
+
+            Message::ConsoleClipboard(Some(text)) => {
+                self.console_input.push_str(&text);
+                Task::none()
+            }
+
+            Message::ConsoleClipboard(None) => Task::none(),
 
             Message::FileNew => {
                 self.tabs.push(Tab::new("", None));
@@ -383,6 +695,38 @@ impl App {
                 Task::none()
             }
 
+            Message::GlobalF5 => {
+                if self.debug.stop.is_some() {
+                    self.update(Message::DebugContinue)
+                } else {
+                    self.update(Message::RunScript)
+                }
+            }
+
+            Message::RunSelection => {
+                // v1 semantics: the selection if there is one, the whole
+                // buffer if not. Text goes to the prompt as typed lines, so
+                // unlike Run Script this cannot carry breakpoints - the shell
+                // is running a block of text with no file behind it.
+                let text = self.run_selection_text();
+                if text.trim().is_empty() {
+                    self.status = "Nothing to run".into();
+                    return Task::none();
+                }
+                self.console_lines.push(ConsoleLine {
+                    fg: [0x9c, 0xa3, 0xb8],
+                    text: text.trim_end().to_owned(),
+                });
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        // The engine feeds characters to the console input, so
+                        // the line endings the shell's own Enter key expects.
+                        eng.execute(&text.replace("\r\n", "\n").replace('\n', "\r\n"));
+                    }
+                }
+                Task::none()
+            }
+
             Message::StopExecution => {
                 if let Ok(mut g) = self.engine.lock() {
                     if let Some(eng) = g.as_mut() {
@@ -393,12 +737,110 @@ impl App {
             }
 
             Message::ToggleTheme => {
-                self.dark_mode = !self.dark_mode;
-                self.theme = if self.dark_mode {
-                    Theme::CatppuccinMocha
+                let dark = !self.dark_mode;
+                self.apply_theme(dark);
+                Task::none()
+            }
+
+            Message::SetTheme(dark) => {
+                self.apply_theme(dark);
+                Task::none()
+            }
+
+            // ─── Menu bar ─────────────────────────────────────────────────
+
+            Message::MenuToggle(m) => {
+                self.open_menu = if self.open_menu == Some(m) {
+                    None
                 } else {
-                    Theme::CatppuccinLatte
+                    Some(m)
                 };
+                Task::none()
+            }
+
+            Message::MenuPick(menu, item) => {
+                self.open_menu = None;
+                let message = self
+                    .menu_table()
+                    .get(menu)
+                    .and_then(|(_, items)| items.get(item))
+                    .and_then(|(_, message)| message.clone());
+                match message {
+                    Some(message) => self.update(message),
+                    None => Task::none(),
+                }
+            }
+
+            Message::MenuClose => {
+                self.open_menu = None;
+                Task::none()
+            }
+
+            Message::Exit => iced::exit(),
+
+            // ─── Edit menu (script pane) ──────────────────────────────────
+
+            Message::EditorCut => self
+                .tab_mut()
+                .editor
+                .update(&EditorMessage::Cut)
+                .map(Message::EditorEvent),
+
+            Message::EditorCopy => self
+                .tab_mut()
+                .editor
+                .update(&EditorMessage::Copy)
+                .map(Message::EditorEvent),
+
+            Message::EditorPasteAsk => iced::clipboard::read().map(Message::EditorPaste),
+
+            Message::EditorPaste(Some(text)) => self
+                .tab_mut()
+                .editor
+                .update(&EditorMessage::Paste(text))
+                .map(Message::EditorEvent),
+
+            Message::EditorPaste(None) => Task::none(),
+
+            // ─── View menu ────────────────────────────────────────────────
+
+            Message::ToggleScriptPane => {
+                self.show_script = !self.show_script;
+                Task::none()
+            }
+
+            Message::ToggleConsolePane => {
+                self.show_console = !self.show_console;
+                Task::none()
+            }
+
+            Message::ClearConsole => {
+                self.console_lines.clear();
+                Task::none()
+            }
+
+            Message::Help => {
+                open_url("https://learn.microsoft.com/powershell/");
+                Task::none()
+            }
+
+            Message::About => {
+                rfd::MessageDialog::new()
+                    .set_title("About PowerShell ISE")
+                    .set_description(format!(
+                        "PowerShell 7 ISE v{} — iced front end hosting PowerShell 7 in \
+                         PowerShellEngineHost.\n\nhttps://github.com/haplopeart/PS7_ISE",
+                        env!("CARGO_PKG_VERSION")
+                    ))
+                    .show();
+                Task::none()
+            }
+
+            Message::RunAsAdmin => {
+                self.status = run_as_admin();
+                if self.status == "Started as Administrator" {
+                    return iced::exit();
+                }
                 Task::none()
             }
 
@@ -428,7 +870,13 @@ impl App {
                 Task::none()
             }
 
+            // A resume asked outside a stop is one the engine can only
+            // refuse, so the window refuses it where the user asked - the
+            // menu disables these rows and the shortcuts stop here.
             Message::DebugContinue => {
+                if self.debug.stop.is_none() {
+                    return Task::none();
+                }
                 if let Ok(mut g) = self.engine.lock() {
                     if let Some(eng) = g.as_mut() {
                         eng.debug_resume("c");
@@ -441,27 +889,59 @@ impl App {
             }
 
             Message::DebugStepInto => {
-                if let Ok(mut g) = self.engine.lock() {
-                    if let Some(eng) = g.as_mut() {
-                        eng.debug_resume("i");
+                if self.debug.stop.is_some() {
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
+                            eng.debug_resume("i");
+                        }
                     }
                 }
                 Task::none()
             }
 
             Message::DebugStepOver => {
-                if let Ok(mut g) = self.engine.lock() {
-                    if let Some(eng) = g.as_mut() {
-                        eng.debug_resume("o");
+                if self.debug.stop.is_some() {
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
+                            eng.debug_resume("o");
+                        }
                     }
                 }
                 Task::none()
             }
 
             Message::DebugStepOut => {
+                if self.debug.stop.is_some() {
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
+                            eng.debug_resume("u");
+                        }
+                    }
+                }
+                Task::none()
+            }
+
+            Message::DebugStop => {
+                if self.debug.stop.is_some() {
+                    if let Ok(mut g) = self.engine.lock() {
+                        if let Some(eng) = g.as_mut() {
+                            eng.debug_resume("q");
+                        }
+                    }
+                    self.debug.clear_stop();
+                    self.show_debug_panel = false;
+                    self.status = "Debugger stopped".into();
+                }
+                Task::none()
+            }
+
+            Message::ClearBreakpoints => {
+                let ids: Vec<i64> = self.debug.breakpoints.iter().map(|bp| bp.id).collect();
                 if let Ok(mut g) = self.engine.lock() {
                     if let Some(eng) = g.as_mut() {
-                        eng.debug_resume("u");
+                        for id in ids {
+                            eng.debug_request("b", &format!("-{id}"));
+                        }
                     }
                 }
                 Task::none()
@@ -504,6 +984,72 @@ impl App {
                 Task::none()
             }
 
+            // ─── Commands column ──────────────────────────────────────────
+
+            Message::CommandsToggled => {
+                self.show_commands = !self.show_commands;
+                Task::none()
+            }
+
+            Message::CmdFindChanged(val) => {
+                self.cmd_find = val;
+                Task::none()
+            }
+
+            Message::CmdModulePicked(name) => {
+                self.cmd_module = if name == "All modules" {
+                    None
+                } else {
+                    self.cmds.modules().iter().position(|m| *m == name)
+                };
+                Task::none()
+            }
+
+            Message::CmdRowClicked(name) => {
+                self.cmd_selected = Some(name);
+                Task::none()
+            }
+
+            Message::CmdInsert => {
+                let Some(name) = self.cmd_selected.clone() else {
+                    return Task::none();
+                };
+                let skeleton = self.cmd_skeleton(&name);
+                let (line, col) = self.tab().editor.cursor_position();
+                let edit = LspTextChange {
+                    range: LspRange {
+                        start: LspPosition { line: line as u32, character: col as u32 },
+                        end: LspPosition { line: line as u32, character: col as u32 },
+                    },
+                    text: skeleton,
+                };
+                self.tab_mut().editor.apply_lsp_text_edits(&[edit]);
+                self.status = format!("Inserted {name} at the caret");
+                Task::none()
+            }
+
+            Message::CmdRun => {
+                let Some(name) = self.cmd_selected.clone() else {
+                    return Task::none();
+                };
+                self.console_lines.push(ConsoleLine {
+                    fg: [0xcc, 0xcc, 0xcc],
+                    text: format!("PS> {name}"),
+                });
+                if let Ok(mut g) = self.engine.lock() {
+                    if let Some(eng) = g.as_mut() {
+                        eng.execute(&name);
+                    }
+                }
+                Task::none()
+            }
+
+            Message::CmdRefresh => {
+                self.cmds.ask_refresh();
+                self.status = "Refreshing the command list...".into();
+                Task::none()
+            }
+
             // ─── Completion overlay ───────────────────────────────────────
 
             Message::Overlay(msg) => match msg {
@@ -541,6 +1087,7 @@ impl App {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        let menu_bar = self.menu_bar();
         let toolbar = self.toolbar();
         let debug_bar = if self.debug.stop.is_some() {
             self.debug_toolbar()
@@ -548,24 +1095,59 @@ impl App {
             row![].into()
         };
 
-        let main_area = if self.show_debug_panel || self.debug.stop.is_some() {
-            row![
-                self.editor_and_console(),
-                self.debug_panel(),
-            ]
-            .height(Fill)
-            .into()
+        let mut panes: Vec<Element<Message>> = vec![self.editor_and_console()];
+        if self.show_commands {
+            panes.push(self.commands_column());
+        }
+        if self.show_debug_panel || self.debug.stop.is_some() {
+            panes.push(self.debug_panel());
+        }
+        let main_area: Element<'_, Message> = row(panes).height(Fill).into();
+        // With a menu open the first click anywhere below the bar belongs to
+        // the menu: it closes. That is what v1's native menus did.
+        let main_area = if self.open_menu.is_some() {
+            mouse_area(main_area).on_press(Message::MenuClose).into()
         } else {
-            self.editor_and_console()
+            main_area
         };
 
-        column![toolbar, debug_bar, main_area, self.status_bar()]
+        column![menu_bar, toolbar, debug_bar, main_area, self.status_bar()]
             .height(Fill)
             .into()
     }
 
     fn subscription(&self) -> iced::Subscription<Message> {
-        iced::time::every(Duration::from_millis(32)).map(|_| Message::PollEngine)
+        let poll = iced::time::every(Duration::from_millis(32)).map(|_| Message::PollEngine);
+        // `event::listen` only yields events no widget captured, so these
+        // shortcuts land where v1's accelerators did: the editor keeps its
+        // own keys (arrows, Ctrl+C as copy), the console input keeps Up/Down
+        // for history, and F-keys reach the app.
+        let keys = iced::event::listen().filter_map(|event| {
+            use iced::keyboard::{key::Named, Event as KeyEvent};
+            if let iced::Event::Keyboard(KeyEvent::KeyPressed { key, modifiers, .. }) = event {
+                let shift = modifiers.shift();
+                match key {
+                    iced::keyboard::Key::Named(Named::F1) => Some(Message::Help),
+                    iced::keyboard::Key::Named(Named::F5) => Some(Message::GlobalF5),
+                    iced::keyboard::Key::Named(Named::F8) => Some(Message::RunSelection),
+                    iced::keyboard::Key::Named(Named::F9) => Some(Message::ToggleBreakpoint),
+                    iced::keyboard::Key::Named(Named::F10) => Some(Message::DebugStepOver),
+                    iced::keyboard::Key::Named(Named::F11) if shift => {
+                        Some(Message::DebugStepOut)
+                    }
+                    iced::keyboard::Key::Named(Named::F11) => Some(Message::DebugStepInto),
+                    iced::keyboard::Key::Named(Named::Escape) => Some(Message::MenuClose),
+                    iced::keyboard::Key::Named(Named::ArrowUp) => Some(Message::ConsoleHistoryUp),
+                    iced::keyboard::Key::Named(Named::ArrowDown) => {
+                        Some(Message::ConsoleHistoryDown)
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        });
+        iced::Subscription::batch(vec![poll, keys])
     }
 
     fn theme(&self) -> Theme {
@@ -604,6 +1186,30 @@ impl App {
                     self.status = "Ready".into();
                 }
                 EventKind::Title => {}
+                EventKind::InputRequested | EventKind::InputMasked => {
+                    // The shell wants a line; the masked one is a password,
+                    // so the input widget draws dots and the answer keeps out
+                    // of the history (see ConsoleSubmitted).
+                    self.masked = matches!(ev.kind, EventKind::InputMasked);
+                    if !ev.text.is_empty() {
+                        self.console_lines.push(ConsoleLine {
+                            fg: ev.fg,
+                            text: ev.text,
+                        });
+                    }
+                }
+                EventKind::Verification => {
+                    // `name|reason` for a module that will not load: the
+                    // Commands column hides its commands. Deliberately not
+                    // echoed - a background scan should not paint a wall of
+                    // red over the console.
+                    let verdict = ev.text.trim().to_owned();
+                    let (name, reason) = verdict.split_once('|').unwrap_or((verdict.as_str(), ""));
+                    let (name, reason) = (name.trim(), reason.trim());
+                    if !name.is_empty() {
+                        self.cmds.note_broken(name, reason);
+                    }
+                }
                 _ => {
                     self.console_lines.push(ConsoleLine {
                         fg: ev.fg,
@@ -664,6 +1270,30 @@ impl App {
                 DebugKind::Error => {
                     self.debug.note = debug::error_text(&reply.payload);
                 }
+            }
+        }
+
+        // Commands column. The index is asked for once the column has been
+        // opened - four thousand names cost the session a second, which
+        // nobody should pay for a panel they never look at - and stays warm
+        // after that. The store owns the retries and the back-off; this is
+        // only the pump.
+        self.cmds.tick();
+        for reply in eng.drain_metadata(2) {
+            self.cmds.apply(reply);
+        }
+        if (self.show_commands || self.cmds.is_listed()) && self.cmds.index_wanted() {
+            if self.cmds.hard_refresh() {
+                eng.reread_commands();
+            } else {
+                eng.read_commands();
+            }
+            self.cmds.note_index_requested();
+        }
+        if let Some(name) = &self.cmd_selected {
+            if self.cmds.detail_wanted(name) {
+                eng.read_command(name);
+                self.cmds.note_detail_requested(name);
             }
         }
 
@@ -853,36 +1483,119 @@ impl App {
 
     // ─── UI sections ─────────────────────────────────────────────────────────
 
-    fn toolbar(&self) -> Element<'_, Message> {
-        let new_btn = button("New").on_press(Message::FileNew);
-        let open_btn = button("Open").on_press(Message::FileOpen);
-        let save_btn = button("Save").on_press(Message::FileSave);
-        let run_btn = button("Run Script").on_press(Message::RunScript);
-        let stop_btn = if self.running {
-            button("Stop").on_press(Message::StopExecution)
-        } else {
-            button("Stop")
-        };
-        let bp_btn = button("Toggle Breakpoint (F9)").on_press(Message::ToggleBreakpoint);
-        let panel_btn = button("Debug Panel").on_press(Message::ToggleDebugPanel);
-        let theme_btn = button(if self.dark_mode { "Light" } else { "Dark" })
-            .on_press(Message::ToggleTheme);
+    /// The v1 menu bar. The dropdown opens as a row under the titles: iced
+    /// widgets cannot float above their layout bounds, so the bar grows
+    /// instead of overlaying - same items, same enable rules.
+    fn menu_bar(&self) -> Element<'_, Message> {
+        let table = self.menu_table();
+        let mut bar_items: Vec<Element<'_, Message>> = Vec::new();
+        for (m, (title, _)) in table.iter().enumerate() {
+            bar_items.push(
+                button(text(*title).size(13))
+                    .style(if self.open_menu == Some(m) {
+                        button::primary
+                    } else {
+                        button::text
+                    })
+                    .on_press(Message::MenuToggle(m))
+                    .into(),
+            );
+        }
+        let bar = row(bar_items).spacing(2).padding([0, 6]);
 
-        row![
-            new_btn,
-            open_btn,
-            save_btn,
-            run_btn,
-            stop_btn,
-            bp_btn,
-            panel_btn,
-            space().width(Fill),
-            theme_btn,
+        match self.open_menu.filter(|m| table.get(*m).is_some()) {
+            None => bar.into(),
+            Some(m) => {
+                let mut items: Vec<Element<'_, Message>> = Vec::new();
+                for (label, action) in table[m].1.iter() {
+                    items.push(
+                        button(text(label.replace('\t', "      ")).size(12))
+                            .style(button::text)
+                            .on_press_maybe(action.clone())
+                            .into(),
+                    );
+                }
+                let dropdown = row(items).spacing(2).padding([3, 6]);
+                column(vec![bar.into(), dropdown.into()]).into()
+            }
+        }
+    }
+
+    /// One toolbar icon button with its tooltip. The glyph set tints itself
+    /// for the active theme; the shield keeps Windows' own colours.
+    fn icon_button<'a>(&self, glyph: &str, message: Message, tip: &'a str, enabled: bool) -> Element<'a, Message> {
+        let tint = if self.dark_mode {
+            iced::Color::from_rgb8(0xcd, 0xd6, 0xf4)
+        } else {
+            iced::Color::from_rgb8(0x4c, 0x4f, 0x5b)
+        };
+        let button = button(svg::<Theme>(icons::handle(glyph, Some(tint))).width(18).height(18))
+            .width(32)
+            .padding(5);
+        let button = if enabled {
+            button.on_press(message)
+        } else {
+            button
+        };
+        tooltip(button, text(tip).size(12), tooltip::Position::Bottom).into()
+    }
+
+    fn toolbar(&self) -> Element<'_, Message> {
+        let mut bar = row![
+            self.icon_button(icons::NEW, Message::FileNew, "New Script", true),
+            self.icon_button(icons::OPEN, Message::FileOpen, "Open Script", true),
+            self.icon_button(icons::SAVE, Message::FileSave, "Save Script", true),
+            self.icon_button(icons::RUN, Message::RunScript, "Run Script (F5)", true),
+            self.icon_button(
+                icons::RUN_SELECTION,
+                Message::RunSelection,
+                "Run Selection (F8)",
+                true
+            ),
+            self.icon_button(
+                icons::STOP,
+                Message::StopExecution,
+                "Stop Run",
+                self.running
+            ),
+            self.icon_button(
+                icons::BREAKPOINT,
+                Message::ToggleBreakpoint,
+                "Toggle Breakpoint (F9)",
+                true
+            ),
+            self.icon_button(
+                icons::PANEL,
+                Message::ToggleDebugPanel,
+                "Show/Hide Debugger Column",
+                true
+            ),
+            self.icon_button(
+                icons::COMMANDS,
+                Message::CommandsToggled,
+                "Show/Hide Commands Column",
+                true
+            ),
+            self.icon_button(
+                icons::SHIELD,
+                Message::RunAsAdmin,
+                "Run as Administrator",
+                true
+            ),
         ]
-        .spacing(8)
-        .padding([4, 12])
-        .align_y(iced::Alignment::Center)
-        .into()
+        .spacing(4)
+        .padding([4, 8])
+        .align_y(iced::Alignment::Center);
+
+        bar = bar
+            .push(space().width(Fill))
+            .push(self.icon_button(
+                if self.dark_mode { icons::SUN } else { icons::MOON },
+                Message::ToggleTheme,
+                "Switch light/dark mode",
+                true,
+            ));
+        bar.into()
     }
 
     fn debug_toolbar(&self) -> Element<'_, Message> {
@@ -900,14 +1613,17 @@ impl App {
     }
 
     fn editor_and_console(&self) -> Element<'_, Message> {
-        column![
-            self.tab_bar(),
-            self.script_pane(),
-            container("").height(1),
-            self.console_pane(),
-        ]
-        .height(Fill)
-        .into()
+        let mut parts: Vec<Element<'_, Message>> = vec![self.tab_bar()];
+        if self.show_script {
+            parts.push(self.script_pane());
+            if self.show_console {
+                parts.push(container("").height(1).into());
+            }
+        }
+        if self.show_console {
+            parts.push(self.console_pane());
+        }
+        column(parts).height(Fill).into()
     }
 
     fn tab_bar(&self) -> Element<'_, Message> {
@@ -950,48 +1666,206 @@ impl App {
     }
 
     fn console_pane(&self) -> Element<'_, Message> {
+        let dark = self.dark_mode;
         let lines: Vec<Element<Message>> = self
             .console_lines
             .iter()
             .map(|line| {
-                let [r, g, b] = line.fg;
+                // Engine colours are chosen for the dark pane; on light they
+                // are mapped to solid readable tones.
+                let color = pane_color(line.fg, dark);
                 text(&line.text)
                     .size(13)
-                    .style(move |_| text::Style {
-                        color: Some(iced::Color::from_rgb8(r, g, b)),
-                    })
+                    .style(move |_| text::Style { color: Some(color) })
                     .into()
             })
             .collect();
 
         let output = scrollable(column(lines).spacing(0)).height(Fill);
 
-        let input_row = {
-            let input = text_input("Type a command...", &self.console_input)
-                .on_input(Message::ConsoleInputChanged)
-                .on_submit(Message::ConsoleSubmitted)
-                .size(13)
-                .padding(4);
-            row![text("PS> "), input]
-                .spacing(4)
-                .align_y(iced::Alignment::Center)
+        let mut input = text_input("Type a command...", &self.console_input)
+            .on_input(Message::ConsoleInputChanged)
+            .on_submit(Message::ConsoleSubmitted)
+            .size(13)
+            .padding(4);
+        if self.masked {
+            // A password asked for by the shell (Read-Host -AsSecureString):
+            // dots on screen, stars in the transcript, never in the history.
+            input = input.secure(true);
+        }
+        let input_row = row![text("PS> "), input]
+            .spacing(4)
+            .align_y(iced::Alignment::Center);
+
+        let pane = container(column![output, input_row].spacing(2))
+            .height(Length::FillPortion(60))
+            .padding([4, 8]);
+
+        // v1's right-click: nothing to do about left-clicks (the pane keeps
+        // its own caret handling), a right-click pastes into the prompt.
+        mouse_area(pane).on_right_press(Message::ConsoleRightPaste).into()
+    }
+
+    /// The v1 Commands column: every command the session can see, filtered
+    /// by module and name, with the selected command's syntax, its
+    /// parameters, and Insert/Run against the script pane and console.
+    fn commands_column(&self) -> Element<'_, Message> {
+        let find = text_input("Find command...", &self.cmd_find)
+            .on_input(Message::CmdFindChanged)
+            .size(12)
+            .padding(4);
+
+        let dark = self.dark_mode;
+        let heading = |label: &'static str| {
+            text(label).size(13).style(move |_| text::Style {
+                color: Some(pane_color([0x89, 0xb4, 0xfa], dark)),
+            })
         };
 
-        container(column![output, input_row].spacing(2))
-            .height(Length::FillPortion(60))
-            .padding([4, 8])
-            .into()
+        // Module dropdown: "All modules" plus the store's modules, minus the
+        // ones the verifier said will not load (their commands are hidden).
+        let broken = self.cmds.broken();
+        let mut options: Vec<String> = vec!["All modules".to_string()];
+        options.extend(
+            self.cmds
+                .modules()
+                .iter()
+                .filter(|m| !broken.contains_key(m.as_str()))
+                .cloned(),
+        );
+        let selected: Option<String> = match self.cmd_module {
+            Some(i) => self.cmds.modules().get(i).cloned(),
+            None => None,
+        };
+        let module_filter: Option<&str> = selected.as_deref();
+        let module_pick = pick_list(options, selected.clone(), |name| {
+            Message::CmdModulePicked(name)
+        })
+        .text_size(12)
+        .padding(3);
+
+        let rows = self.cmds.visible(module_filter, &self.cmd_find);
+        let list: Vec<Element<Message>> = rows
+            .iter()
+            .map(|&i| {
+                let entry = &self.cmds.entries()[i];
+                let is_sel = self.cmd_selected.as_deref() == Some(entry.name.as_str());
+                button(text(entry.name.as_str()).size(11))
+                    .style(if is_sel {
+                        button::primary
+                    } else {
+                        button::text
+                    })
+                    .on_press(Message::CmdRowClicked(entry.name.clone()))
+                    .into()
+            })
+            .collect();
+
+        // Detail of the selection.
+        let mut detail_parts: Vec<Element<Message>> = Vec::new();
+        match self.cmd_selected.as_deref() {
+            None => detail_parts.push(
+                text("Select a command to see its syntax.")
+                    .size(11)
+                    .style(move |_| text::Style {
+                        color: Some(pane_color([0x6c, 0x70, 0x86], dark)),
+                    })
+                    .into(),
+            ),
+            Some(name) => {
+                if self.cmds.is_listed() && self.cmds.detail(name).is_none() {
+                    let what = if self.cmds.detail_abandoned(name) {
+                        "No description available."
+                    } else {
+                        "Reading..."
+                    };
+                    detail_parts.push(text(what).size(11).into());
+                }
+                if let Some(d) = self.cmds.detail(name) {
+                    if !d.synopsis.is_empty() {
+                        detail_parts.push(
+                            text(d.synopsis.clone())
+                                .size(11)
+                                .wrapping(iced::widget::text::Wrapping::Word)
+                                .into(),
+                        );
+                    }
+                    detail_parts.push(
+                        text(d.syntax.clone())
+                            .size(11)
+                            .wrapping(iced::widget::text::Wrapping::Word)
+                            .style(move |_| text::Style {
+                                color: Some(pane_color([0xf9, 0xe2, 0xaf], dark)),
+                            })
+                            .into(),
+                    );
+                    for p in d.parameters.iter().filter(|p| !p.is_common) {
+                        let mut row_text = format!("  -{} {}", p.name, p.type_name);
+                        if p.mandatory {
+                            row_text.push_str(" (mandatory)");
+                        }
+                        detail_parts.push(
+                            text(row_text)
+                                .size(11)
+                                .style(move |_| text::Style {
+                                    color: Some(pane_color([0xa6, 0xe3, 0xa1], dark)),
+                                })
+                                .into(),
+                        );
+                    }
+                }
+            }
+        }
+
+        let buttons = row![
+            button(text("Insert at caret").size(11)).on_press_maybe(
+                self.cmd_selected.clone().map(|_| Message::CmdInsert),
+            ),
+            button(text("Run").size(11))
+                .on_press_maybe(self.cmd_selected.clone().map(|_| Message::CmdRun)),
+            button(text("Refresh").size(11)).on_press(Message::CmdRefresh),
+        ]
+        .spacing(4);
+
+        let error_note: Element<Message> = match self.cmds.error() {
+            Some(e) => {
+                let e = e.to_owned();
+                text(e)
+                    .size(11)
+                    .style(move |_| text::Style {
+                        color: Some(pane_color([0xf3, 0x8b, 0xa8], dark)),
+                    })
+                    .into()
+            }
+            None => text("").into(),
+        };
+
+        column![
+            heading("Commands"),
+            find,
+            module_pick,
+            scrollable(column(list).spacing(0)).height(Length::FillPortion(3)),
+            buttons,
+            heading("Syntax"),
+            scrollable(column(detail_parts).spacing(1)).height(Length::FillPortion(2)),
+            error_note,
+        ]
+        .spacing(4)
+        .width(Length::Fixed(280.0))
+        .padding(8)
+        .into()
     }
 
     fn debug_panel(&self) -> Element<'_, Message> {
+        let dark = self.dark_mode;
         let mut panel_parts: Vec<Element<Message>> = Vec::new();
 
         // Call Stack
         panel_parts.push(
             text("Call Stack")
                 .size(13)
-                .style(|_| text::Style {
-                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                .style(move |_| text::Style {
+                    color: Some(pane_color([0x89, 0xb4, 0xfa], dark)),
                 })
                 .into(),
         );
@@ -1000,8 +1874,8 @@ impl App {
             panel_parts.push(
                 text("  (not stopped)")
                     .size(11)
-                    .style(|_| text::Style {
-                        color: Some(iced::Color::from_rgb8(0x6c, 0x70, 0x86)),
+                    .style(move |_| text::Style {
+                        color: Some(pane_color([0x6c, 0x70, 0x86], dark)),
                     })
                     .into(),
             );
@@ -1014,9 +1888,9 @@ impl App {
                     button(
                         text(label).size(11).style(move |_| text::Style {
                             color: Some(if is_current {
-                                iced::Color::from_rgb8(0xf9, 0xe2, 0xaf)
+                                pane_color([0xf9, 0xe2, 0xaf], dark)
                             } else {
-                                iced::Color::from_rgb8(0xba, 0xc2, 0xfe)
+                                pane_color([0xba, 0xc2, 0xfe], dark)
                             }),
                         }),
                     )
@@ -1033,8 +1907,8 @@ impl App {
         panel_parts.push(
             text("Variables")
                 .size(13)
-                .style(|_| text::Style {
-                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                .style(move |_| text::Style {
+                    color: Some(pane_color([0x89, 0xb4, 0xfa], dark)),
                 })
                 .into(),
         );
@@ -1043,8 +1917,8 @@ impl App {
             panel_parts.push(
                 text("  (no variables)")
                     .size(11)
-                    .style(|_| text::Style {
-                        color: Some(iced::Color::from_rgb8(0x6c, 0x70, 0x86)),
+                    .style(move |_| text::Style {
+                        color: Some(pane_color([0x6c, 0x70, 0x86], dark)),
                     })
                     .into(),
             );
@@ -1057,8 +1931,8 @@ impl App {
                         panel_parts.push(
                             text(label)
                                 .size(11)
-                                .style(|_| text::Style {
-                                    color: Some(iced::Color::from_rgb8(0xa6, 0xe3, 0xa1)),
+                                .style(move |_| text::Style {
+                                    color: Some(pane_color([0xa6, 0xe3, 0xa1], dark)),
                                 })
                                 .into(),
                         );
@@ -1070,9 +1944,9 @@ impl App {
                                 .size(11)
                                 .style(move |_| text::Style {
                                     color: Some(if is_err {
-                                        iced::Color::from_rgb8(0xf3, 0x8b, 0xa8)
+                                        pane_color([0xf3, 0x8b, 0xa8], dark)
                                     } else {
-                                        iced::Color::from_rgb8(0x6c, 0x70, 0x86)
+                                        pane_color([0x6c, 0x70, 0x86], dark)
                                     }),
                                 })
                                 .into(),
@@ -1088,8 +1962,8 @@ impl App {
         panel_parts.push(
             text("Breakpoints")
                 .size(13)
-                .style(|_| text::Style {
-                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                .style(move |_| text::Style {
+                    color: Some(pane_color([0x89, 0xb4, 0xfa], dark)),
                 })
                 .into(),
         );
@@ -1098,8 +1972,8 @@ impl App {
             panel_parts.push(
                 text("  (none set)")
                     .size(11)
-                    .style(|_| text::Style {
-                        color: Some(iced::Color::from_rgb8(0x6c, 0x70, 0x86)),
+                    .style(move |_| text::Style {
+                        color: Some(pane_color([0x6c, 0x70, 0x86], dark)),
                     })
                     .into(),
             );
@@ -1110,8 +1984,8 @@ impl App {
                 panel_parts.push(
                     text(label)
                         .size(11)
-                        .style(|_| text::Style {
-                            color: Some(iced::Color::from_rgb8(0xf3, 0x8b, 0xa8)),
+                        .style(move |_| text::Style {
+                            color: Some(pane_color([0xf3, 0x8b, 0xa8], dark)),
                         })
                         .into(),
                 );
@@ -1124,8 +1998,8 @@ impl App {
         panel_parts.push(
             text("Immediate")
                 .size(13)
-                .style(|_| text::Style {
-                    color: Some(iced::Color::from_rgb8(0x89, 0xb4, 0xfa)),
+                .style(move |_| text::Style {
+                    color: Some(pane_color([0x89, 0xb4, 0xfa], dark)),
                 })
                 .into(),
         );
@@ -1137,8 +2011,8 @@ impl App {
             .map(|line| {
                 text(line)
                     .size(11)
-                    .style(|_| text::Style {
-                        color: Some(iced::Color::from_rgb8(0xcd, 0xd6, 0xf4)),
+                    .style(move |_| text::Style {
+                        color: Some(pane_color([0xcd, 0xd6, 0xf4], dark)),
                     })
                     .into()
             })
@@ -1203,11 +2077,107 @@ async fn start_engine() -> Result<Engine, String> {
     Ok(engine)
 }
 
+// ─── Shell services ──────────────────────────────────────────────────────────
+
+/// Relaunches this process elevated, which is what DISM and `MpCmdRun.exe`
+/// need and what the shield on a toolbar button means. The UAC prompt is
+/// Windows' own: `ShellExecuteW` with the `runas` verb is the call Explorer
+/// makes when you click "Run as administrator". A declined prompt is not a
+/// reason to throw away the script someone has open, so the instance only
+/// closes once the new one is on its way. Gives back the status line.
+#[cfg(windows)]
+fn run_as_admin() -> String {
+    /// The shell reports failure as a small positive number; anything above 32 is a handle.
+    const SHELL_SUCCESS: isize = 32;
+    /// `SE_ERR_ACCESSDENIED`, which is what a dismissed prompt returns.
+    const DECLINED: isize = 5;
+
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => return format!("Could not locate this executable: {e}"),
+    };
+
+    // The new instance is asked to open the same scripts this one was started
+    // with. Each argument is quoted as the shell wants it, or a path with a
+    // space in it becomes two.
+    let params: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| format!("\"{}\"", arg.to_string_lossy().replace('"', "\\\"")))
+        .collect();
+
+    let result = shell_exec("runas", &exe.display().to_string(), &params.join(" "));
+    if result > SHELL_SUCCESS {
+        "Started as Administrator".into()
+    } else if result == DECLINED {
+        "Elevation was declined; running without Administrator rights".into()
+    } else {
+        format!("Could not request elevation (shell error {result})")
+    }
+}
+
+#[cfg(not(windows))]
+fn run_as_admin() -> String {
+    "Elevation is a Windows feature; this build runs without it".into()
+}
+
+/// Opens a URL in the user's browser (the F1 Help menu).
+fn open_url(url: &str) {
+    #[cfg(windows)]
+    let ok = shell_exec("open", url, "") > SHELL_SUCCESS_THRESHOLD;
+    #[cfg(windows)]
+    const SHELL_SUCCESS_THRESHOLD: isize = 32;
+    #[cfg(not(windows))]
+    let ok = std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .is_ok();
+    let _ = ok;
+}
+
+/// `ShellExecuteW` without pulling in a windows crate for two calls. Returns
+/// a window handle as a number on success and one of the `SE_ERR_*` codes
+/// below 32 on failure, exactly as the shell defines it.
+#[cfg(windows)]
+fn shell_exec(verb: &str, target: &str, parameters: &str) -> isize {
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut core::ffi::c_void,
+            verb: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show_command: i32,
+        ) -> isize;
+    }
+    let wide = |s: &str| -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    };
+    let verb = wide(verb);
+    let target = wide(target);
+    let parameters_w = wide(parameters);
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            if parameters.is_empty() {
+                std::ptr::null()
+            } else {
+                parameters_w.as_ptr()
+            },
+            std::ptr::null(),
+            1, // SW_SHOWNORMAL
+        )
+    }
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use debug::Breakpoint;
     use std::time::Instant;
 
     #[test]
@@ -1359,6 +2329,19 @@ mod tests {
         assert!(app.tab().path.is_none());
     }
 
+    /// One `d` answer's payload, in the wire format `commands.rs` reads:
+    /// a C row (command) then P rows (parameters), each field-separated.
+    fn detail_payload(name: &str) -> String {
+        let f = "\u{1f}";
+        let p = "\u{1d}";
+        let r = "\u{1e}";
+        let c = format!("C{f}{name}{f}TestModule{f}Does a thing.{f}Get-{name} [-Path] <String>");
+        let path = format!("P{p}Path{p}String{p}1{p}0{p}0{p}0{p}The path");
+        let force = format!("P{p}Force{p}SwitchParameter{p}0{p}-1{p}1{p}0{p}No prompt");
+        let verbose = format!("P{p}Verbose{p}SwitchParameter{p}0{p}-1{p}1{p}1{p}Common");
+        format!("{c}{r}{path}{r}{force}{r}{verbose}")
+    }
+
     #[test]
     #[ignore = "needs the published engine in dist/ and takes ~30 s to start PowerShell"]
     fn engine_tabexpansion_answers_verb_completions() {
@@ -1401,5 +2384,135 @@ mod tests {
             items.iter().take(10).collect::<Vec<_>>()
         );
         eng.shutdown();
+    }
+
+    fn submit(app: &mut App, line: &str) {
+        let _ = app.update(Message::ConsoleInputChanged(line.into()));
+        let _ = app.update(Message::ConsoleSubmitted);
+    }
+
+    #[test]
+    fn console_history_walks_back_and_forth_and_restores_the_draft() {
+        // v1 behaviour: Up recalls older commands, Down returns, and the
+        // half-typed line is put back when the walk passes the newest entry.
+        let (mut app, _) = App::new();
+        submit(&mut app, "first");
+        submit(&mut app, "second");
+        assert_eq!(app.console_history, vec!["first", "second"]);
+
+        let _ = app.update(Message::ConsoleInputChanged("mid-typed".into()));
+        let _ = app.update(Message::ConsoleHistoryUp);
+        assert_eq!(app.console_input, "second");
+        let _ = app.update(Message::ConsoleHistoryUp);
+        assert_eq!(app.console_input, "first");
+        let _ = app.update(Message::ConsoleHistoryUp);
+        assert_eq!(app.console_input, "first", "the walk stops at the oldest");
+
+        let _ = app.update(Message::ConsoleHistoryDown);
+        assert_eq!(app.console_input, "second");
+        let _ = app.update(Message::ConsoleHistoryDown);
+        assert_eq!(app.console_input, "mid-typed", "the draft comes back");
+    }
+
+    #[test]
+    fn masked_input_keeps_stars_and_stays_out_of_history() {
+        // A password the shell asked for (Read-Host -AsSecureString): the
+        // transcript shows stars and the history never sees the text.
+        let (mut app, _) = App::new();
+        app.masked = true;
+        submit(&mut app, "hunter2");
+        assert_eq!(app.console_lines.last().unwrap().text, "PS> ****");
+        assert!(
+            !app.console_lines.iter().any(|l| l.text.contains("hunter2")),
+            "the password must not reach the transcript"
+        );
+        assert!(app.console_history.is_empty());
+        assert!(!app.masked, "one prompt, one masked line");
+    }
+
+    #[test]
+    fn pane_color_keeps_dark_colours_and_darkens_the_light_ones() {
+        use iced::Color;
+        // Dark mode: exactly the engine's colour.
+        assert_eq!(pane_color([0x0c, 0xc0, 0xb0], true), Color::from_rgb8(0x0c, 0xc0, 0xb0));
+
+        // Light mode: the pale grey the engine writes for ordinary output
+        // becomes a solid dark tone, and a bright pastel keeps its hue.
+        let grey = pane_color([0xcc, 0xcc, 0xcc], false);
+        let lum = |c: Color| 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+        assert!(lum(grey) < 0.35, "grey must read as solid text, got {grey:?}");
+
+        let blue = pane_color([0x89, 0xb4, 0xfa], false);
+        assert!(lum(blue) < 0.55, "blue must darken, got {blue:?}");
+        assert!(blue.b > blue.r && blue.b > blue.g, "blue must stay blue");
+    }
+
+    #[test]
+    fn run_selection_text_takes_the_selection_else_the_whole_buffer() {
+        // v1: empty selection falls back to Run Script.
+        let (mut app, _) = App::new();
+        assert_eq!(app.run_selection_text(), app.tab().editor.content());
+
+        // With a selection, only the selection runs. WordRight(true) extends
+        // the caret selection by one word without needing a rendered layout.
+        let _ = app.tab_mut().editor.set_cursor(0, 0);
+        let _ = app
+            .tab_mut()
+            .editor
+            .update(&EditorMessage::WordRight(true));
+        let sel = app.run_selection_text();
+        assert!(!sel.is_empty(), "the word at the caret must be selected");
+        assert!(
+            sel.len() < app.tab().editor.content().len(),
+            "only the selection, got {sel:?}"
+        );
+    }
+
+    #[test]
+    fn menu_table_greys_the_rows_the_current_state_refuses() {
+        let (mut app, _) = App::new();
+        let table = app.menu_table();
+        let labels: Vec<&str> = table.iter().map(|(l, _)| *l).collect();
+        assert_eq!(labels, vec!["File", "Edit", "Debug", "View", "Help"]);
+
+        let find = |menu: usize, label: &str| {
+            table[menu]
+                .1
+                .iter()
+                .find(|(l, _)| l.starts_with(label))
+                .map(|(_, m)| m.clone())
+        };
+        // Not stopped: the resumes are greyed (v1 disabled them).
+        assert!(!table[2].1.is_empty());
+        assert!(find(2, "Continue").unwrap().is_none());
+        assert!(find(2, "Run Selection").unwrap().is_some());
+        // No breakpoints: Clear All greyed.
+        assert!(find(2, "Clear All").unwrap().is_none());
+
+        app.debug.breakpoints.push(Breakpoint {
+            id: 1,
+            script: "x.ps1".into(),
+            line: 3,
+            enabled: true,
+            hits: 0,
+        });
+        assert!(app.menu_table()[2]
+            .1
+            .iter()
+            .any(|(l, m)| l.starts_with("Clear All") && m.is_some()));
+    }
+
+    #[test]
+    fn cmd_skeleton_fills_the_mandatory_parameters() {
+        // The Commands column's Insert button writes the name plus the
+        // parameters the command cannot run without, like the original ISE.
+        let (mut app, _) = App::new();
+        let payload = detail_payload("Get-Foo");
+        let applied = app.cmds.apply(commands::MetadataReply {
+            kind: commands::MetadataKind::Detail,
+            payload,
+        });
+        assert!(applied);
+        assert_eq!(app.cmd_skeleton("Get-Foo"), "Get-Foo -Path <String> ");
     }
 }

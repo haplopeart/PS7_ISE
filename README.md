@@ -12,13 +12,17 @@ as the 1.x front-end.
 [Support me on Patreon](https://patreon.com/haplopeart?utm_medium=unknown&utm_source=join_link&utm_campaign=creatorshare_creator&utm_content=copyLink)
 · [Buy me a coffee](https://buymeacoffee.com/haplopeart)
 
-![The 2.0 window: tabs, script pane, console, status bar](docs/v2-window.png)
+![The 2.1 window in dark mode: menu bar, icon toolbar, tabs, script pane, console, status bar](docs/v2-window.png)
+
+![The same window in light mode](docs/v2-light.png)
 
 ## What the script pane does
 
 | Feature | How |
 | --- | --- |
-| Tabs and files | **New / Open / Save** buttons, `+` and `×` on the tab strip. Each tab keeps its own undo history. Closing a tab with unsaved changes asks first. `PS7_ISE.exe demo.ps1` opens that file at startup |
+| Toolbar and menus | Icon buttons with tooltips, and a File / Edit / Debug / View / Help menu bar with the v1 items; rows the current state refuses (a resume while running, say) are greyed |
+| Run Selection | `F8` or the toolbar: the selection goes to the prompt as typed lines, or the whole script when nothing is selected |
+| Tabs and files | **New / Open / Save** icons, `+` and `x` on the tab strip. Each tab keeps its own undo history. Closing a tab with unsaved changes asks first. `PS7_ISE.exe demo.ps1` opens that file at startup |
 | Syntax highlighting | PowerShell grammar (two-face/syntect), recolored with the theme |
 | Copy / paste / undo | Standard keys (`Ctrl+C/X/V`, `Ctrl+Z/Y`, `Ctrl+A`), plus mouse selection and context-free drag |
 | Find and replace | `Ctrl+F` finds, `Ctrl+H` adds the replace field; `1/1`-style counter, `R→` replaces the current match, `R⇂` replaces all |
@@ -181,10 +185,13 @@ The engine's stderr goes to `%TEMP%\ps7ise-engine.log`.
 
 ## Known limitations
 
-- **The 2.0 front-end is a rebuild and does not carry everything the 1.x Win32 UI had**: the
-  Commands pane, the menu bar, console Tab-completion/history, right-click paste, secure-string
-  masking and the Administrator elevation button are not in it yet. The keyboard map is the
-  editor's own (`Ctrl+F`, `Ctrl+H`, undo/paste); toolbar buttons cover the rest.
+- **The 2.0 front-end is a rebuild and does not carry everything the 1.x Win32 UI had.** The
+  menu bar, Commands column, console history, right-click paste, secure-string masking, the
+  Administrator shield, Run Selection and toolbar icons came back in 2.1.0; what is still
+  missing is console `Tab`-completion at the prompt (the script pane's completion is), the
+  theme's *Follow the System* mode (light and dark are chosen by hand), and the Commands
+  column's parameter-entry form - it lists commands, syntax and parameters, and inserts a
+  skeleton, but does not build the line through a form.
 - Windows binaries are what is published; the portable engine path (`dotnet` fallback) has not
   been run on Linux or macOS yet.
 - The debugger sets line breakpoints and nothing else: no condition, no hit count, no
@@ -201,6 +208,38 @@ The engine's stderr goes to `%TEMP%\ps7ise-engine.log`.
 MIT.
 
 ## Changelog
+
+### 2.1.0
+The v1 features the 2.0 rebuild left out, plus the light-mode readability fixes.
+
+- **Menu bar** (File / Edit / Debug / View / Help) with the v1 items and the same enable rules -
+  the resumes grey out until the shell is actually held.
+- **Commands column**: the v1 right-hand pane. The session's commands filtered by module and
+  name, syntax, synopsis, parameter list, *Insert at caret* (name plus mandatory parameters as
+  placeholders) and *Run*. Modules the background verifier says will not load are hidden.
+- **Console history**: `Up`/`Down` recall the typed commands, and the half-typed line comes back
+  when the walk passes the newest entry. Password lines never enter the history.
+- **Right-click paste** in the console pane, as in v1.
+- **Secure-string masking**: when the shell asks for a password
+  (`Read-Host -AsSecureString`) the prompt draws dots, the transcript shows `PS> ****`, and the
+  text stays out of the history.
+- **Administrator shield** on the toolbar (and Help menu): relaunches elevated through the
+  shell's own `runas` verb, passing the same script arguments, and only closes this instance
+  once the new one is on its way.
+- **Run Selection** (`F8`, toolbar, Debug menu): the selection goes to the prompt as typed
+  lines; nothing selected runs the whole script.
+- **Toolbar icons with tooltips** replace the text buttons; the glyphs are inline SVG so the
+  build still needs no image assets, the set re-tints itself per theme, and the shield keeps
+  Windows' own elevation colours.
+- **Keyboard**: `F5` Run (Continue while stopped), `F8` Run Selection, `F9` breakpoint, `F10`/
+  `F11`/`Shift+F11` step, `F1` Help, `Esc` dismisses the menu — through unhandled events, so the
+  editor keeps its own keys and the console input keeps `Up`/`Down`.
+- **Light mode is readable**: console colours meant for the dark pane are mapped to solid dark
+  tones on light (hue kept, washed-out grey goes black), and the script pane now restyles with
+  the theme - it used to stay on its original palette through the switch.
+- Tests: 44 unit tests (history walk, masked submit, colour mapping, selection fallback, menu
+  enable rules, command skeleton) and 3 icon tests, on top of the ignored end-to-end engine
+  tests. Release build warning-free.
 
 ### 2.0.0
 The large component change: the script pane and the whole front-end move from native Win32
