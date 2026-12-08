@@ -17,6 +17,7 @@ iced-code-editor = { version = "0.7", features = ["two-face", "lsp-process"] }
 syntect = { version = "5", default-features = false, features = ["default-onig"] }
 two-face = { version = "0.5", features = ["syntect-onig"] }
 spellbook = "0.4"
+rfd = "0.18.0"
 
 [profile.release]
 opt-level = 2

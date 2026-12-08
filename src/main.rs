@@ -1,7 +1,8 @@
 //! PS7 ISE v2 — cross-platform PowerShell ISE built on iced.
 //!
-//! Script pane: `iced-code-editor` with PowerShell syntax highlighting (two-face/syntect)
-//! and LSP-driven intellisense via PowerShell Editor Services.
+//! Script pane: `iced-code-editor` with PowerShell syntax highlighting (two-face/syntect),
+//! tabbed buffers with file Open/Save, and command completion answered by the engine's
+//! own TabExpansion2.
 //! Console pane: colored output stream from the engine child process.
 //! Debugging: line breakpoints (F9), Step/Continue, Variables and Call Stack panel.
 //! Engine: `PowerShellEngineHost.exe` speaking the same line-based protocol as v1.x.
@@ -42,7 +43,8 @@ fn main() -> iced::Result {
 // ─── Model ───────────────────────────────────────────────────────────────────
 
 struct App {
-    editor: CodeEditor,
+    tabs: Vec<Tab>,
+    current: usize,
     console_lines: Vec<ConsoleLine>,
     console_input: String,
     engine: Arc<Mutex<Option<Engine>>>,
@@ -53,7 +55,6 @@ struct App {
     show_debug_panel: bool,
     immediate_input: String,
     spell: spell::SpellChecker,
-    last_spell_hash: u64,
     overlay: LspOverlayState,
     last_completion_token: String,
     /// Ticks until the next completion re-ask (the engine answers empty while
@@ -70,6 +71,59 @@ struct ConsoleLine {
     text: String,
 }
 
+/// One script buffer. Each tab owns its editor, so switching tabs keeps every
+/// tab's undo history and selection; `path` is the file it is bound to and
+/// `saved_hash` the content at the last save (dirty = content changed since).
+struct Tab {
+    editor: CodeEditor,
+    path: Option<PathBuf>,
+    saved_hash: u64,
+    spell_hash: u64,
+}
+
+impl Tab {
+    fn new(text: &str, path: Option<PathBuf>) -> Self {
+        let editor = CodeEditor::new(text, "ps1")
+            .with_line_numbers_enabled(true)
+            .with_folding_enabled(true);
+        Self {
+            editor,
+            path,
+            saved_hash: content_hash(text),
+            spell_hash: 0,
+        }
+    }
+
+    fn is_dirty(&self) -> bool {
+        content_hash(&self.editor.content()) != self.saved_hash
+    }
+
+    fn title(&self) -> String {
+        let name = self
+            .path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Untitled".into());
+        if self.is_dirty() {
+            format!("{name} \u{25cf}")
+        } else {
+            name
+        }
+    }
+}
+
+/// FNV-1a: cheap content fingerprint for the dirty flag and the spell-check
+/// re-run trigger.
+fn content_hash(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in text.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
 // ─── Messages ────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -82,6 +136,13 @@ enum Message {
     StopExecution,
     ToggleTheme,
     EngineReady(bool),
+    // Files and tabs
+    FileNew,
+    FileOpen,
+    FileSave,
+    FileSaveAs,
+    TabSelected(usize),
+    TabClose(usize),
     // Debugging
     ToggleBreakpoint,
     DebugContinue,
@@ -98,19 +159,28 @@ enum Message {
 
 // ─── App lifecycle ───────────────────────────────────────────────────────────
 
-/// Where unsaved script buffers are written so the debugger can bind breakpoints
-/// (SetPSBreakpoint requires a real file path, not console-pasted text).
-fn unsaved_path() -> PathBuf {
-    std::env::temp_dir().join("ps7ise-unsaved.ps1")
+/// Where a tab's buffer is written when it has no saved file, so the debugger
+/// can bind breakpoints (SetPSBreakpoint requires a real file path, not
+/// console-pasted text).
+/// shortcut: keyed by tab position, so closing a tab shifts which file a stale
+/// breakpoint points at; save the script and reopen it to re-bind.
+fn temp_script_path(tab_index: usize) -> PathBuf {
+    std::env::temp_dir().join(format!("ps7ise-unsaved-{tab_index}.ps1"))
 }
 
 impl App {
     fn new() -> (Self, Task<Message>) {
-        let sample = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, Run Script to execute\n# F9 to toggle breakpoint on current line\n\nfunction Get-Sum {\n    param([int]$A, [int]$B)\n    $result = $A + $B\n    return $result\n}\n\n$x = Get-Sum -A 3 -B 4\nWrite-Host \"The answer is $x\"\n";
+        let sample = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, Ctrl+H to replace, Run Script to execute\n# Toggle Breakpoint puts a breakpoint on the current line\n\nfunction Get-Sum {\n    param([int]$A, [int]$B)\n    $result = $A + $B\n    return $result\n}\n\n$x = Get-Sum -A 3 -B 4\nWrite-Host \"The answer is $x\"\n";
 
-        let editor = CodeEditor::new(sample, "ps1")
-            .with_line_numbers_enabled(true)
-            .with_folding_enabled(true);
+        // `PS7_ISE.exe demo.ps1` starts with that file in a tab.
+        let startup = std::env::args_os()
+            .nth(1)
+            .map(PathBuf::from)
+            .and_then(|p| std::fs::read_to_string(&p).ok().map(|text| (p, text)));
+        let tabs = vec![match startup {
+            Some((path, text)) => Tab::new(&text, Some(path)),
+            None => Tab::new(sample, None),
+        }];
 
         let engine_slot = Arc::new(Mutex::new(None));
 
@@ -133,7 +203,8 @@ impl App {
 
         (
             Self {
-                editor,
+                tabs,
+                current: 0,
                 console_lines: Vec::new(),
                 console_input: String::new(),
                 engine: engine_slot,
@@ -144,7 +215,6 @@ impl App {
                 show_debug_panel: false,
                 immediate_input: String::new(),
                 spell: spell::SpellChecker::new(),
-                last_spell_hash: 0,
                 overlay: LspOverlayState::new(),
                 last_completion_token: String::new(),
                 completion_retry: 0,
@@ -154,9 +224,21 @@ impl App {
         )
     }
 
+    fn tab(&self) -> &Tab {
+        &self.tabs[self.current]
+    }
+
+    fn tab_mut(&mut self) -> &mut Tab {
+        &mut self.tabs[self.current]
+    }
+
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::EditorEvent(event) => self.editor.update(&event).map(Message::EditorEvent),
+            Message::EditorEvent(event) => self
+                .tab_mut()
+                .editor
+                .update(&event)
+                .map(Message::EditorEvent),
 
             Message::EngineReady(true) => {
                 self.status = "Ready".into();
@@ -176,7 +258,9 @@ impl App {
                 self.status = "Engine failed to start".into();
                 self.console_lines.push(ConsoleLine {
                     fg: [0xff, 0x44, 0x44],
-                    text: "Engine failed to start. Ensure PowerShellEngineHost.exe is next to PS7_ISE.exe.".into(),
+                    text: "Engine failed to start. The PowerShellEngineHost files must sit \
+                           next to PS7_ISE.exe; on Linux/macOS `dotnet` must also be on PATH."
+                        .into(),
                 });
                 Task::none()
             }
@@ -207,16 +291,85 @@ impl App {
                 Task::none()
             }
 
+            Message::FileNew => {
+                self.tabs.push(Tab::new("", None));
+                self.current = self.tabs.len() - 1;
+                self.on_tab_switch();
+                Task::none()
+            }
+
+            Message::FileOpen => {
+                // shortcut: the dialog blocks the update loop while it is open.
+                // Modal by nature, and engine output just queues in the pipe.
+                let path = rfd::FileDialog::new()
+                    .add_filter("PowerShell scripts", &["ps1", "psm1", "psd1"])
+                    .pick_file();
+                if let Some(path) = path {
+                    self.open_path(path);
+                }
+                Task::none()
+            }
+
+            Message::FileSave => {
+                let path = self.tab().path.clone();
+                match path {
+                    Some(path) => self.save_current(&path),
+                    None => self.save_as(),
+                }
+                Task::none()
+            }
+
+            Message::FileSaveAs => {
+                self.save_as();
+                Task::none()
+            }
+
+            Message::TabSelected(i) => {
+                if i < self.tabs.len() {
+                    self.current = i;
+                    self.on_tab_switch();
+                }
+                Task::none()
+            }
+
+            Message::TabClose(i) => {
+                if i >= self.tabs.len() {
+                    return Task::none();
+                }
+                if self.tabs[i].is_dirty() {
+                    let answer = rfd::MessageDialog::new()
+                        .set_title("Unsaved changes")
+                        .set_description(format!(
+                            "Close {} and discard its changes?",
+                            self.tabs[i].title()
+                        ))
+                        .set_buttons(rfd::MessageButtons::YesNo)
+                        .show();
+                    if answer != rfd::MessageDialogResult::Yes {
+                        return Task::none();
+                    }
+                }
+                self.tabs.remove(i);
+                if self.tabs.is_empty() {
+                    self.tabs.push(Tab::new("", None));
+                }
+                self.current = self.current.min(self.tabs.len() - 1);
+                self.on_tab_switch();
+                Task::none()
+            }
+
             Message::RunScript => {
-                let script = self.editor.content();
+                let script = self.tab().editor.content();
                 if !script.trim().is_empty() {
                     self.console_lines.push(ConsoleLine {
                         fg: [0x0c, 0xc0, 0xb0],
                         text: "PS> Running script...".into(),
                     });
-                    // Run unsaved buffers through a temp file so the debugger can
-                    // bind breakpoints to a real path (SetPSBreakpoint needs one).
-                    let path = unsaved_path();
+                    // The debugger binds breakpoints to a real path
+                    // (SetPSBreakpoint needs one): a clean tab runs as its own
+                    // file, an unsaved or edited buffer through a per-tab temp
+                    // copy - the user's file is never overwritten unasked.
+                    let path = self.run_path();
                     if std::fs::write(&path, &script).is_err() {
                         self.status = "Could not write temp script".into();
                         return Task::none();
@@ -252,11 +405,11 @@ impl App {
             // ─── Debugging ────────────────────────────────────────────────
 
             Message::ToggleBreakpoint => {
-                let (line, _) = self.editor.cursor_position();
+                let (line, _) = self.tab().editor.cursor_position();
                 let line_1based = (line + 1) as i32;
-                // Breakpoints bind to the temp file Run Script executes.
-                let path = unsaved_path();
-                let _ = std::fs::write(&path, self.editor.content());
+                // Breakpoints bind to the same path Run Script executes.
+                let path = self.run_path();
+                let _ = std::fs::write(&path, self.tab().editor.content());
                 let script = path.display().to_string();
 
                 // Check if there is a breakpoint on this line already.
@@ -522,11 +675,80 @@ impl App {
         }
     }
 
+    // ─── Files and tabs ───────────────────────────────────────────────────────
+
+    /// The file Run Script dot-sources and F9 binds breakpoints to: the tab's
+    /// own file while its buffer is unchanged since the save, a per-tab temp
+    /// copy otherwise.
+    fn run_path(&self) -> PathBuf {
+        match &self.tabs[self.current].path {
+            Some(p) if !self.tabs[self.current].is_dirty() => p.clone(),
+            _ => temp_script_path(self.current),
+        }
+    }
+
+    fn on_tab_switch(&mut self) {
+        self.overlay.clear_completions();
+        self.last_completion_token.clear();
+        self.completion_retry = 0;
+    }
+
+    /// Show `path` in a tab, focusing the existing tab if it is open already.
+    fn open_path(&mut self, path: PathBuf) {
+        if let Some(i) = self
+            .tabs
+            .iter()
+            .position(|t| t.path.as_deref() == Some(path.as_path()))
+        {
+            self.current = i;
+            self.on_tab_switch();
+            return;
+        }
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                self.tabs.push(Tab::new(&text, Some(path.clone())));
+                self.current = self.tabs.len() - 1;
+                self.on_tab_switch();
+                self.status = format!("Opened {}", path.display());
+            }
+            Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
+        }
+    }
+
+    fn save_current(&mut self, path: &PathBuf) {
+        let text = self.tab().editor.content();
+        match std::fs::write(path, &text) {
+            Ok(()) => {
+                let tab = self.tab_mut();
+                tab.path = Some(path.clone());
+                tab.saved_hash = content_hash(&text);
+                self.status = format!("Saved {}", path.display());
+            }
+            Err(e) => self.status = format!("Could not save {}: {e}", path.display()),
+        }
+    }
+
+    fn save_as(&mut self) {
+        let name = self
+            .tab()
+            .path
+            .as_ref()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "untitled.ps1".into());
+        let path = rfd::FileDialog::new()
+            .add_filter("PowerShell scripts", &["ps1", "psm1", "psd1"])
+            .set_file_name(&name)
+            .save_file();
+        if let Some(path) = path {
+            self.save_current(&path);
+        }
+    }
+
     // ─── Completions ──────────────────────────────────────────────────────────
 
     /// The identifier-ish token ending at the caret (letters, digits, `-`, `_`).
     fn token_at_caret(&self) -> String {
-        let (line, col) = self.editor.cursor_position();
+        let (line, col) = self.tab().editor.cursor_position();
         let Some(line_text) = self.line_text(line) else {
             return String::new();
         };
@@ -542,7 +764,8 @@ impl App {
     }
 
     fn line_text(&self, line: usize) -> Option<String> {
-        self.editor
+        self.tab()
+            .editor
             .content()
             .lines()
             .nth(line)
@@ -573,13 +796,13 @@ impl App {
             self.overlay.clear_completions();
             return;
         }
-        let (line, col) = self.editor.cursor_position();
+        let (line, col) = self.tab().editor.cursor_position();
         let Some(line_text) = self.line_text(line) else { return };
         let items = eng.completions(&line_text, col);
         if items.is_empty() {
             self.overlay.clear_completions();
             self.completion_retry = 15;
-        } else if let Some(point) = self.editor.cursor_screen_position() {
+        } else if let Some(point) = self.tab().editor.cursor_screen_position() {
             self.overlay.set_completions(items, point);
         }
     }
@@ -587,7 +810,7 @@ impl App {
     /// Replace the token at the caret with the chosen completion, as one
     /// undo step, then dismiss the popup.
     fn insert_completion(&mut self, label: &str) {
-        let (line, col) = self.editor.cursor_position();
+        let (line, col) = self.tab().editor.cursor_position();
         let Some(line_text) = self.line_text(line) else { return };
         let chars: Vec<char> = line_text.chars().collect();
         let mut start = (col as usize).min(chars.len());
@@ -605,7 +828,7 @@ impl App {
             },
             text: label.to_owned(),
         };
-        self.editor.apply_lsp_text_edits(&[edit]);
+        self.tab_mut().editor.apply_lsp_text_edits(&[edit]);
         self.overlay.clear_completions();
         // Re-arm the trigger with the inserted token so the popup does not
         // immediately reopen for the text we just placed.
@@ -615,25 +838,25 @@ impl App {
 
     // ─── Spell check ──────────────────────────────────────────────────────────
 
-    fn run_spell_check(&mut self) {        let text = self.editor.content();
-        // Only re-check when the content actually changed (hash the bytes cheaply).
-        let mut hash: u64 = 0xcbf29ce484222325;
-        for b in text.as_bytes() {
-            hash ^= *b as u64;
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-        if hash == self.last_spell_hash {
+    fn run_spell_check(&mut self) {
+        let text = self.tab().editor.content();
+        // Only re-check when the content actually changed (hash comparison).
+        let hash = content_hash(&text);
+        if hash == self.tab().spell_hash {
             return;
         }
-        self.last_spell_hash = hash;
+        self.tab_mut().spell_hash = hash;
 
         let diags = self.spell.check_script(&text);
-        self.editor.set_diagnostics(diags);
+        self.tab_mut().editor.set_diagnostics(diags);
     }
 
     // ─── UI sections ─────────────────────────────────────────────────────────
 
     fn toolbar(&self) -> Element<'_, Message> {
+        let new_btn = button("New").on_press(Message::FileNew);
+        let open_btn = button("Open").on_press(Message::FileOpen);
+        let save_btn = button("Save").on_press(Message::FileSave);
         let run_btn = button("Run Script").on_press(Message::RunScript);
         let stop_btn = if self.running {
             button("Stop").on_press(Message::StopExecution)
@@ -646,6 +869,9 @@ impl App {
             .on_press(Message::ToggleTheme);
 
         row![
+            new_btn,
+            open_btn,
+            save_btn,
             run_btn,
             stop_btn,
             bp_btn,
@@ -675,6 +901,7 @@ impl App {
 
     fn editor_and_console(&self) -> Element<'_, Message> {
         column![
+            self.tab_bar(),
             self.script_pane(),
             container("").height(1),
             self.console_pane(),
@@ -683,11 +910,35 @@ impl App {
         .into()
     }
 
+    fn tab_bar(&self) -> Element<'_, Message> {
+        let mut tabs = row![].spacing(2).align_y(iced::Alignment::Center);
+        for (i, tab) in self.tabs.iter().enumerate() {
+            let style = if i == self.current {
+                button::primary
+            } else {
+                button::text
+            };
+            tabs = tabs.push(
+                row![
+                    button(text(tab.title()).size(12))
+                        .style(style)
+                        .on_press(Message::TabSelected(i)),
+                    button(text("\u{d7}").size(11))
+                        .style(button::text)
+                        .on_press(Message::TabClose(i)),
+                ]
+                .spacing(1),
+            );
+        }
+        tabs.push(button(text("+").size(13)).style(button::text).on_press(Message::FileNew))
+            .into()
+    }
+
     fn script_pane(&self) -> Element<'_, Message> {
-        let editor = self.editor.view().map(Message::EditorEvent);
+        let editor = self.tab().editor.view().map(Message::EditorEvent);
         let overlay = view_lsp_overlay(
             &self.overlay,
-            &self.editor,
+            &self.tab().editor,
             &self.theme,
             14.0,
             20.0,
@@ -913,9 +1164,10 @@ impl App {
     }
 
     fn status_bar(&self) -> Element<'_, Message> {
-        let (line, col) = self.editor.cursor_position();
+        let (line, col) = self.tab().editor.cursor_position();
         let pos = format!("Ln {}, Col {}", line + 1, col + 1);
-        let syntax = self.editor.syntax_name();
+        let syntax = self.tab().editor.syntax_name();
+        let file = self.tab().title();
         let bp_count = self.debug.breakpoints.len();
         let bp_text = format!("{bp_count} breakpoint{}{}",
             if bp_count == 1 { "" } else { "s" },
@@ -923,6 +1175,7 @@ impl App {
         );
         row![
             text(&self.status).size(12),
+            text(file).size(12),
             space().width(Fill),
             text(bp_text).size(12),
             text(syntax).size(12),
@@ -1005,9 +1258,9 @@ mod tests {
         // at the caret and re-arm the trigger with the inserted text.
         let (mut app, _) = App::new();
         // "$x = Get-Sum -A 3 -B 4" is line index 10 of the startup sample.
-        let _ = app.editor.set_cursor(10, 12); // just past "Get-Sum"
+        let _ = app.tab_mut().editor.set_cursor(10, 12); // just past "Get-Sum"
         app.insert_completion("Get-Max");
-        let content = app.editor.content();
+        let content = app.tab().editor.content();
         assert!(
             content.contains("$x = Get-Max -A 3 -B 4"),
             "completion must replace the whole token, buffer: {content:?}"
@@ -1020,12 +1273,90 @@ mod tests {
         // poll_completions requests only when the token at the caret contains
         // '-' (a verb prefix like Get- or a parameter like -A).
         let (mut app, _) = App::new();
-        let _ = app.editor.set_cursor(10, 12); // after "Get-Sum"
+        let _ = app.tab_mut().editor.set_cursor(10, 12); // after "Get-Sum"
         assert_eq!(app.token_at_caret(), "Get-Sum");
-        let _ = app.editor.set_cursor(10, 15); // just past "-A"
+        let _ = app.tab_mut().editor.set_cursor(10, 15); // just past "-A"
         assert_eq!(app.token_at_caret(), "-A");
-        let _ = app.editor.set_cursor(0, 1); // just past the comment's '#'
+        let _ = app.tab_mut().editor.set_cursor(0, 1); // just past the comment's '#'
         assert_eq!(app.token_at_caret(), "");
+    }
+
+    fn test_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("ps7ise-test-{}-{name}", std::process::id()))
+    }
+
+    /// One insertion edit, as completion insertion and the tests use them.
+    fn insert_at_start(text: &str) -> LspTextChange {
+        LspTextChange {
+            range: LspRange {
+                start: LspPosition { line: 0, character: 0 },
+                end: LspPosition { line: 0, character: 0 },
+            },
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn open_path_loads_a_file_and_reopening_focuses_the_same_tab() {
+        let (mut app, _) = App::new();
+        let path = test_path("open.ps1");
+        std::fs::write(&path, "Write-Host open\n").unwrap();
+
+        app.open_path(path.clone());
+        assert_eq!(app.tabs.len(), 2, "the file opens as a new tab");
+        assert_eq!(app.tab().editor.content(), "Write-Host open\n");
+        assert_eq!(app.tab().path.as_deref(), Some(path.as_path()));
+        assert!(!app.tab().is_dirty(), "a freshly read file is clean");
+
+        let _ = app.update(Message::TabSelected(0));
+        app.open_path(path.clone());
+        assert_eq!(app.tabs.len(), 2, "the open file must not duplicate");
+        assert_eq!(app.current, 1, "reopening focuses the existing tab");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn save_writes_the_buffer_and_clears_the_dirty_flag() {
+        let (mut app, _) = App::new();
+        let path = test_path("save.ps1");
+        app.tab_mut().editor.apply_lsp_text_edits(&[insert_at_start("# saved\n")]);
+        assert!(app.tab().is_dirty());
+
+        app.save_current(&path);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            app.tab().editor.content()
+        );
+        assert!(!app.tab().is_dirty());
+        assert_eq!(app.tab().path.as_deref(), Some(path.as_path()));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn run_path_uses_the_saved_file_only_while_the_buffer_is_clean() {
+        let (mut app, _) = App::new();
+        assert_eq!(app.run_path(), temp_script_path(0), "unsaved buffer -> temp copy");
+
+        app.tab_mut().path = Some(PathBuf::from("demo.ps1"));
+        assert_eq!(app.run_path(), PathBuf::from("demo.ps1"), "clean file -> itself");
+
+        app.tab_mut().editor.apply_lsp_text_edits(&[insert_at_start("#x")]);
+        assert_eq!(
+            app.run_path(),
+            temp_script_path(0),
+            "edited buffer must never overwrite the user's file"
+        );
+    }
+
+    #[test]
+    fn closing_the_last_tab_leaves_a_fresh_untitled_one() {
+        // The startup sample tab is clean, so TabClose answers without the
+        // discard dialog (a dirty tab's dialog is a human decision by design).
+        let (mut app, _) = App::new();
+        let _ = app.update(Message::TabClose(0));
+        assert_eq!(app.tabs.len(), 1);
+        assert_eq!(app.tab().editor.content(), "");
+        assert!(app.tab().path.is_none());
     }
 
     #[test]

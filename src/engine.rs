@@ -152,6 +152,32 @@ struct EngineState {
     ready: bool,
 }
 
+/// Resolve the engine launch: the native apphost in front of the DLL on each
+/// platform, falling back to `dotnet` running the DLL when no apphost is
+/// executable (a payload moved off Windows loses the executable bit).
+fn engine_command(engine_dir: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    #[cfg(windows)]
+    let apphosts: &[&str] = &[ENGINE_EXE];
+    #[cfg(not(windows))]
+    let apphosts: &[&str] = &["PowerShellEngineHost", ENGINE_EXE];
+
+    for name in apphosts {
+        let candidate = engine_dir.join(name);
+        if candidate.is_file() {
+            return Ok((candidate, Vec::new()));
+        }
+    }
+    let dll = engine_dir.join("PowerShellEngineHost.dll");
+    if dll.is_file() {
+        return Ok((PathBuf::from("dotnet"), vec![dll]));
+    }
+    Err(format!(
+        "Engine host not found in {} - the published engine files must sit next to \
+         PS7_ISE.exe.",
+        engine_dir.display()
+    ))
+}
+
 /// Handle on the hosted engine. All calls come from the UI thread.
 pub struct Engine {
     child: Mutex<Option<Child>>,
@@ -161,22 +187,19 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Starts `PowerShellEngineHost.exe` from `engine_dir`.
+    /// Starts the engine from `engine_dir`: the native apphost that sits next
+    /// to PS7_ISE.exe, or `dotnet <dll>` where only the published DLL exists
+    /// (a Linux/macOS payload unpacked without executable bits, or a plain
+    /// framework-dependent publish).
     pub fn load(engine_dir: &Path) -> Result<Engine, String> {
-        let exe = engine_dir.join(ENGINE_EXE);
-        if !exe.is_file() {
-            return Err(format!(
-                "Engine host not found: {} - the published engine files must sit next to \
-                 PS7_ISE.exe.",
-                exe.display()
-            ));
-        }
+        let (program, args) = engine_command(engine_dir)?;
 
         let log_path = std::env::temp_dir().join(ENGINE_LOG);
         let stderr = std::fs::File::create(&log_path)
             .map_err(|e| format!("Could not open {}: {}", log_path.display(), e))?;
 
-        let mut command = Command::new(&exe);
+        let mut command = Command::new(&program);
+        command.args(&args);
         command
             .current_dir(engine_dir)
             .stdin(Stdio::piped())
@@ -202,7 +225,7 @@ impl Engine {
 
         let mut child = command
             .spawn()
-            .map_err(|e| format!("Failed to start {}: {}", exe.display(), e))?;
+            .map_err(|e| format!("Failed to start {}: {}", program.display(), e))?;
         let stdin = child
             .stdin
             .take()
