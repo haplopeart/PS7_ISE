@@ -76,6 +76,10 @@ fn resource_compiler() -> Option<(PathBuf, Vec<PathBuf>)> {
 fn main() {
     println!("cargo:rerun-if-changed=assets/ps7ise.ico");
     println!("cargo:rerun-if-changed=build.rs");
+    // The version resource takes its numbers from Cargo.toml, so a version
+    // bump must re-run this script - without the line the exe keeps a stale
+    // stamp that disagrees with the installer around it.
+    println!("cargo:rerun-if-changed=Cargo.toml");
 
     if std::env::var_os("WINRC").is_none() {
         let Some((rc, includes)) = resource_compiler() else {
