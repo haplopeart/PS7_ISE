@@ -209,6 +209,19 @@ MIT.
 
 ## Changelog
 
+### 2.1.2
+Three UI finishes: real dropdowns, legible tooltips, no console window.
+
+- **Menu bar dropdowns**: the items hung open as a horizontal row that pushed the whole window
+  down, ribbon-style. Each title now drops a vertical list over the content, standard placement:
+  below when there is room, above near the bottom edge, clamped inside the window. Greyed rows
+  and the enable rules are unchanged.
+- **Tooltips**: the theme-default bubble drew light text over whatever was behind it. Toolbar
+  tooltips now sit on an opaque silver plate with black text and a border.
+- **No console window**: the exe was built as a console application, so Windows opened a black
+  command window before the ISE and kept it for the whole session. It is a GUI application now;
+  nothing spawns a console.
+
 ### 2.1.1
 The interface no longer freezes while a native dialog is open.
 

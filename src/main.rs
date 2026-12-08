@@ -8,11 +8,15 @@
 //! Engine: `PowerShellEngineHost.exe` speaking the same line-based protocol as v1.x.
 
 #![allow(dead_code)]
+// The app is all GUI: without this Windows allocates a console window before
+// main() even runs, and it sits there behind the ISE for the whole session.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod commands;
 mod debug;
 mod engine;
 mod icons;
+mod menu;
 mod spell;
 
 use std::path::PathBuf;
@@ -1519,42 +1523,28 @@ impl App {
 
     // ─── UI sections ─────────────────────────────────────────────────────────
 
-    /// The v1 menu bar. The dropdown opens as a row under the titles: iced
-    /// widgets cannot float above their layout bounds, so the bar grows
-    /// instead of overlaying - same items, same enable rules.
+    /// The v1 menu bar. Each title is a `menu::MenuTitle`: the items hang off
+    /// it as a floating dropdown, greyed and inert where v1 greyed them.
     fn menu_bar(&self) -> Element<'_, Message> {
         let table = self.menu_table();
         let mut bar_items: Vec<Element<'_, Message>> = Vec::new();
-        for (m, (title, _)) in table.iter().enumerate() {
+        for (m, (title, items)) in table.iter().enumerate() {
             bar_items.push(
-                button(text(*title).size(13))
-                    .style(if self.open_menu == Some(m) {
-                        button::primary
-                    } else {
-                        button::text
-                    })
-                    .on_press(Message::MenuToggle(m))
-                    .into(),
+                Element::new(
+                    menu::menu_title(
+                        title,
+                        items
+                            .iter()
+                            .map(|(label, action)| (menu::label_of(label), action.clone()))
+                            .collect(),
+                        self.open_menu == Some(m),
+                        Message::MenuToggle(m),
+                        move |item| Message::MenuPick(m, item),
+                    ),
+                ),
             );
         }
-        let bar = row(bar_items).spacing(2).padding([0, 6]);
-
-        match self.open_menu.filter(|m| table.get(*m).is_some()) {
-            None => bar.into(),
-            Some(m) => {
-                let mut items: Vec<Element<'_, Message>> = Vec::new();
-                for (label, action) in table[m].1.iter() {
-                    items.push(
-                        button(text(label.replace('\t', "      ")).size(12))
-                            .style(button::text)
-                            .on_press_maybe(action.clone())
-                            .into(),
-                    );
-                }
-                let dropdown = row(items).spacing(2).padding([3, 6]);
-                column(vec![bar.into(), dropdown.into()]).into()
-            }
-        }
+        row(bar_items).spacing(2).padding([0, 6]).into()
     }
 
     /// One toolbar icon button with its tooltip. The glyph set tints itself
@@ -1573,7 +1563,23 @@ impl App {
         } else {
             button
         };
-        tooltip(button, text(tip).size(12), tooltip::Position::Bottom).into()
+        // A solid silver plate with black text: the theme-default tooltip was
+        // light-on-transparent and illegible over the toolbar.
+        tooltip(button, text(tip).size(12), tooltip::Position::Bottom)
+            .gap(4)
+            .padding(6)
+            .style(|_theme| container::Style {
+                text_color: Some(iced::Color::BLACK),
+                background: Some(iced::Color::from_rgb8(0xC0, 0xC0, 0xC0).into()),
+                border: iced::Border {
+                    width: 1.0,
+                    color: iced::Color::from_rgb8(0x60, 0x60, 0x60),
+                    radius: 3.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+                snap: true,
+            })
+            .into()
     }
 
     fn toolbar(&self) -> Element<'_, Message> {
