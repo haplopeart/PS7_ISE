@@ -11,6 +11,10 @@
 # What -Package writes: the tarball per platform and the .deb. Release artifacts, not sources.
 /artifacts
 
+/packaging/flatpak/flatpak-build/
+/packaging/flatpak/.flatpak-builder/
+/packaging/flatpak/*.tar.gz
+
 # Scratch engine-only publish, for running engine-protocol-test.ps1 without touching the
 # committed dist\: build.ps1 -SkipFrontEnd -SkipVersionBump -OutDir .engine-test
 /.engine-test

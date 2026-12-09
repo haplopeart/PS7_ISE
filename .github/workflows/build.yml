@@ -6,9 +6,13 @@
 # cross-built artifact to be had here, and a Linux payload published on a Windows runner would be
 # a Windows payload wearing the wrong name.
 #
-# The glibc floor of the Linux .deb is the runner's - 2.39 on ubuntu-latest today - and it is
-# written into the package's Depends rather than guessed; see the note in build.ps1. To support
-# older distributions, run the Linux job in a container of that release: nothing else widens it.
+# The glibc floor of the Linux artifact is the build image's, and it is a decision rather than a
+# detail: a binary linked against a newer glibc references symbols an older one does not have, and
+# nothing in the package or the manifest can widen it. Measured on this project: a payload built on
+# Ubuntu 26.04 (glibc 2.43) refuses to start inside a flatpak on the 24.08 runtime (glibc 2.40)
+# with "libm.so.6: version `GLIBC_2.43' not found". So the Linux job names an image explicitly
+# instead of following ubuntu-latest, and prints the version it built against. See
+# packaging/flatpak/README.md for the runtime side of the same number.
 # macos-14 is Apple Silicon, so the macOS artifact is osx-arm64; an osx-x64 build needs an Intel
 # runner or a -Target in build.ps1, and both are open.
 name: build
@@ -27,8 +31,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-14]
-    runs-on: ${{ matrix.os }}
+        # Images named, not ubuntu-latest: the Linux artifact's glibc floor is whatever built it,
+        # so an image that moves under the workflow silently narrows the machines the release runs
+        # on. The build step prints the number it actually built against.
+        include:
+          - os: windows
+            runner: windows-latest
+          - os: linux
+            runner: ubuntu-24.04
+          - os: macos
+            runner: macos-14
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +77,9 @@ jobs:
           ./scripts/linux-toolchain-setup.sh rust
           sudo ./scripts/linux-toolchain-setup.sh link
           ./scripts/linux-toolchain-setup.sh verify
+          # The glibc version build.ps1 writes into the .deb's Depends, printed so the release log
+          # says which machines it can run on and a change of image shows up in a diff.
+          ldd --version | head -1
 
       - name: Toolchain (macOS)
         if: runner.os == 'macOS'

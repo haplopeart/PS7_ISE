@@ -3,11 +3,13 @@ Type=Application
 Name=PowerShell 7 ISE
 GenericName=Scripting environment
 Comment=PowerShell 7 console and script editor
-Exec=ps7ise
+# %F because the app really does take a path: the first argument is read at startup and opened in
+# a tab. application/x-powershell is what the distribution's MIME database gives *.ps1, so this
+# entry is offered for a script rather than for every text file.
+Exec=ps7ise %F
+MimeType=application/x-powershell;
 Terminal=false
 Icon=ps7ise
-# No %F and no MimeType: the app opens files through its own File > Open dialog, and a desktop
-# entry that claims to take a path would be offered as a handler for scripts it cannot open.
 # No GTK in Categories either - the UI is iced drawing through wgpu, not a GTK application.
 Categories=Development;TextEditor;
 Keywords=powershell;pwsh;ise;script;shell;

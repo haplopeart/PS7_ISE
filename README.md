@@ -127,6 +127,12 @@ tar -xzf PS7ISE-2.1.3-linux-x64.tar.gz
 `Start-Job` does not work on any platform yet, so nothing is missing here if you have never used
 it; [Known limitations](#known-limitations) says why.
 
+There is a [flatpak manifest](packaging/flatpak/README.md) too. It is a stretch goal rather than a
+release artifact: it is built by hand, it is not on Flathub (the filesystem grant an administration
+tool needs is the one the store refuses), and a sandbox cannot do privileged administration no
+matter how it is configured. That document lists what each permission buys and what stays out of
+reach.
+
 ### macOS
 
 Unpack the tarball and run the binary inside it. See [Signing](#signing) for what Gatekeeper

@@ -15,7 +15,7 @@ verification.
 | --- | --- | --- | --- |
 | Build | `.\build.ps1` | `pwsh ./build.ps1` | `pwsh ./build.ps1` |
 | Default engine publish | framework-dependent | self-contained | self-contained |
-| Artifact | `PS7ISE-Setup.exe` (NSIS), tarball | `ps7ise_<v>_<arch>.deb`, tarball | tarball |
+| Artifact | `PS7ISE-Setup.exe` (NSIS), tarball | `ps7ise_<v>_<arch>.deb`, tarball; flatpak by hand | tarball |
 | Window system | Win32 | **Wayland** (no X11 fallback) | Cocoa |
 | File dialogs | the shell's own | XDG portal, zenity fallback | `NSOpenPanel` |
 | Confirm/warn dialogs | the shell's own | **zenity** — there is no portal API for these | native |

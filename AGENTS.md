@@ -63,7 +63,10 @@ next:
   (`scripts/linux-toolchain-setup.sh display`), never something a package does to a machine.
 - The `.deb`'s glibc floor is the build machine's, read from `ldd --version` into `Depends`. To
   support older distributions, build on an older distro or runner image; nothing in
-  `packaging/debian/control` widens it.
+  `packaging/debian/control` widens it. A flatpak runtime has the same relationship in reverse: its
+  glibc must be **at least** the build's, or the app fails at exec with a `GLIBC_2.xx not found`
+  message that does not mention glibc's role. The Linux CI job therefore names `ubuntu-24.04`
+  rather than following `ubuntu-latest`.
 - macOS artifacts are unsigned and unnotarised, so release notes must carry
   `xattr -dr com.apple.quarantine`. A Developer ID waits until someone has run a macOS build.
 - Under WSL, `/tmp` is a tmpfs and `/mnt/c` and `/mnt/m` are writes across a boundary: build

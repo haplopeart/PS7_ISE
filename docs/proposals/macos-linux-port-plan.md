@@ -15,9 +15,19 @@
 > end in v2.0.0. The Critical blocker below, "`native-windows-gui` frontend", therefore no
 > longer exists: the front end is iced + wgpu and has no toolkit dependency to port.
 >
-> Still true: the engine protocol, the packaging analysis, the signing notes.
+ > Still true: the engine protocol, the packaging analysis, the signing notes.
 > Out of date: anything naming `native-windows-gui`, `cross-platform-ui`, the v1.x file lists,
 > and `net10.0` (PowerShell 7.7 builds for `net11.0`).
+>
+> **Where the port itself stands, same date:** Linux is done - `pwsh ./build.ps1 -Package` on
+> linux-x64 publishes a self-contained engine, builds the front end, and writes a tarball and a
+> `.deb`, and the installed app renders and runs a session (verified under WSL2/WSLg on Ubuntu
+> 26.04, llvmpipe). `engine-protocol-test.ps1` is the gate on every platform: 73 checks on
+> Windows, 68-69 elsewhere. `.github/workflows/build.yml` builds all three platforms and drafts a
+> release with one artifact set each. macOS builds in CI and has still never been run by a human,
+> so §5's macOS checklist is the live work; `PLATFORMS.md` at the repository root is now the
+> current reference for what each platform gets and what is Windows-only, and supersedes this
+> document for anything operational.
 
 ## 1. Objective
 
