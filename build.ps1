@@ -293,6 +293,14 @@ $engine = Join-Path $dist $EngineName
 if (-not (Test-Path $exe)) { throw "Missing $exe" }
 if (-not (Test-Path $engine)) { throw "Missing $engine - the engine was not published" }
 
+# enable-jobs is how a user gets background jobs: it copies pwsh out of the PowerShell they installed
+# from Microsoft into this folder (see JobHost.cs for why nothing here ships a pwsh of its own). It
+# belongs to the payload rather than to the repository because the person who needs it has the
+# payload - and both variants go in, so a tarball that lands on the wrong OS is still readable.
+foreach ($helper in @('enable-jobs.ps1', 'enable-jobs.sh')) {
+    Copy-Item (Join-Path $root ('scripts\' + $helper)) $dist -Force
+}
+
 # Packaging: a .tar.gz on every platform, plus a .deb on Linux. Both carry the payload this build
 # produced and both are named for the platform they were built for, because neither is portable.
 # The .deb is the same files with a manifest - no maintainer scripts, deliberately: nothing here

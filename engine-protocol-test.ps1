@@ -457,6 +457,28 @@ if (-not $post) {
     Assert ($post.total -gt 0 -and $post.text.Length -gt 0) 'index served again once the command finished' ('parts=' + $post.total + ' chars=' + $post.text.Length)
 }
 
+# ---------------------------------------------------------------- background work
+# Start-Job cannot work in a hosted runspace unless a pwsh sits in the engine's own folder (see
+# JobHost.cs), and shipping one is not on the table, so the documented way to run something in the
+# background here is ForEach-Object -Parallel: it takes a runspace pool from the same process and
+# needs no second PowerShell. That claim is only worth making if it is true, and -Parallel spawning
+# runspaces is exactly the kind of thing a host with no console could break.
+Write-Host '-- background work (ForEach-Object -Parallel)' -ForegroundColor Cyan
+Send 'L 1..4 | ForEach-Object -Parallel { "par{0}={1}" -f $_, ($_ * 11) } -ThrottleLimit 2'
+$par = @{}
+$swp = [Diagnostics.Stopwatch]::StartNew()
+while ($swp.ElapsedMilliseconds -lt 60000 -and $par.Count -lt 4) {
+    $l = Read-Line 1000
+    if ($l -and $l -match 'par(\d)=(\d+)') { $par[[int] $Matches[1]] = [int] $Matches[2] }
+}
+Assert ($par.Count -eq 4) 'ForEach-Object -Parallel runs in the hosted runspace' ('saw=' + ($par.Keys -join ','))
+if ($par.Count -eq 4) {
+    $want = @(11, 22, 33, 44)
+    $got = 1..4 | ForEach-Object { $par[$_] }
+    Assert (($got | Sort-Object) -join ',' -eq ($want -join ',')) 'each -Parallel branch returns its own result' ('got=' + ($got -join ','))
+}
+Assert (Wait-Idle 30000) 'the runspace is free again once -Parallel finished' 'still busy'
+
 # ---------------------------------------------------------------- soak
 # The one situation where the panel and the prompt share a runspace: a metadata request that
 # lands while a command is executing. The engine is meant to say "busy" rather than ask the
