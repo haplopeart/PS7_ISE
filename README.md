@@ -16,6 +16,27 @@ as the 1.x front-end.
 
 ![The same window in light mode](docs/v2-light.png)
 
+## Test build: PowerShell 7.7.0 engine
+
+The release line stays on the LTS engine. A **test build on the [`Test`
+branch](https://github.com/haplopeart/PS7_ISE/tree/Test)** runs the same app on the newer
+PowerShell 7.7.0, for anyone who wants 7.7 behaviour before it becomes the default.
+
+| | Release (`main`) | Test (`Test` branch) |
+| --- | --- | --- |
+| PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.0** (on .NET 11) |
+| Source | [`main`](https://github.com/haplopeart/PS7_ISE/tree/main) | [`Test`](https://github.com/haplopeart/PS7_ISE/tree/Test) |
+| Installer | [`PS7ISE-Setup.exe` (v2.1.3)](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.1.3) | [`PS7ISE-Test-Setup.exe` (v2.1.3, pre-release)](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.1.3-ps7.7.0-test) |
+| Installs to | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
+| Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.0 engine) |
+
+Both are front-end version 2.1.3, so the windows look and behave the same and can be installed
+side by side; only the engine behind the console pane differs. The test installer is
+self-contained and carries the .NET 11 runtime, so nothing has to be installed first, and it uses
+its own folder, uninstall entry and shortcuts, so it never replaces a normal install. 7.7.0 is
+used there deliberately as a trial: it is not LTS and has had no patches, so `Test` is not merged
+into `main`.
+
 ## What the script pane does
 
 | Feature | How |
