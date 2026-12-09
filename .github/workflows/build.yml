@@ -85,8 +85,11 @@ jobs:
 
       - name: Toolchain (macOS)
         if: runner.os == 'macOS'
-        # Rust and pwsh are on the runner image; this pins the toolchain to current stable rather
-        # than whatever the image was built with.
+        # The image is Apple Silicon and already carries what the build needs - probed on
+        # macos-15-arm64: rustc and cargo 1.100.1, pwsh 7.6.10. Nothing to install, so this step
+        # only pins the record of what the build actually used. If this job ever comes back
+        # `cancelled` with no log at all, it never got a runner: that is queue capacity, not
+        # configuration, and re-running the job is the whole fix.
         run: rustup show
 
       - name: Toolchain (Windows)
