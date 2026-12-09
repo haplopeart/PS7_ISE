@@ -42,3 +42,28 @@ in-process log with `PS7ISE_DEBUG=1`.
 
 `cargo` is not on `PATH` in this shell; prefix with `C:\Users\haplo\.cargo\bin`. The
 release build must stay warning-free.
+
+## Running the Linux build under WSL
+
+`scripts\linux-toolchain-setup.sh` sets the box up; its `verify` stage reports the two things
+that stop a window appearing, neither of which is the app:
+
+- **The compositor socket.** WSLg keeps `wayland-0` in `/mnt/wslg/runtime-dir`, while
+  `XDG_RUNTIME_DIR` is `/run/user/<uid>`. A client looks in the latter and iced dies with
+  `Create event loop: WaylandError(NoCompositor)`, which reads like a broken WSLg.
+  `sudo ./scripts/linux-toolchain-setup.sh display` links it.
+- **The render node.** `/dev/dri/renderD128` is `root:render 0660` and WSL applies no logind
+  `uaccess` ACL, so the same stage adds `render,video`. Group membership needs
+  `wsl --terminate <distro>` - a new `bash -c` will not pick it up. Never do this from a
+  package: a `.deb` postinst must not touch groups.
+
+This distro packages no `ms-vulkan-drivers`, so the Vulkan device is **llvmpipe** (software) -
+`vkcube` picks it too. Real desktops get their own driver; nothing here is app-specific.
+
+Evidence method: capture the **Windows** desktop with `Graphics.CopyFromScreen`. `grim` fails
+on WSLg (no `wlr-screencopy-unstable-v1`), `magick import` is broken on 26.04, and X11-only
+capture is black. The window title is `PowerShell 7 ISE v<x>` and `WM_CLASS` is `PS7_ISE`, so
+matching top-levels on the process name misses it.
+
+WSL writes to `/mnt/c` and `/mnt/m`, and `/tmp` is a tmpfs: never let a `cp`/`rm` source be
+empty. Build payloads under `$HOME`, not `/tmp`.
