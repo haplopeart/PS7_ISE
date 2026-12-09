@@ -13,8 +13,8 @@
 # with "libm.so.6: version `GLIBC_2.43' not found". So the Linux job names an image explicitly
 # instead of following ubuntu-latest, and prints the version it built against. See
 # packaging/flatpak/README.md for the runtime side of the same number.
-# macos-14 is Apple Silicon, so the macOS artifact is osx-arm64; an osx-x64 build needs an Intel
-# runner or a -Target in build.ps1, and both are open.
+# The macOS runner is Apple Silicon, so the macOS artifact is osx-arm64; an osx-x64 build needs an
+# Intel runner or a -Target in build.ps1, and both are open.
 name: build
 
 on:
@@ -40,7 +40,9 @@ jobs:
           - os: linux
             runner: ubuntu-24.04
           - os: macos
-            runner: macos-14
+            # macos-14 came back "The configuration 'macos-14-arm64-us-default' is not supported"
+            # from the first run of this workflow - the image is gone, not mis-typed.
+            runner: macos-15
     runs-on: ${{ matrix.runner }}
 
     steps:
@@ -95,12 +97,15 @@ jobs:
       - name: Build and package
         shell: pwsh
         run: |
-          $buildArgs = @('-SkipVersionBump', '-SelfContained', '-Package')
+          # A hashtable, splatted: an array of strings binds positionally, and build.ps1 has no
+          # positional parameters, so `-SelfContained` in an array arrives as an argument nobody
+          # asked for. Discovered in CI, not locally, because only CI splats.
+          $buildArgs = @{ SkipVersionBump = $true; SelfContained = $true; Package = $true }
           # -SkipVersionBump: Cargo.toml holds the version and a build must not invent a new one.
           # -SelfContained everywhere, so each artifact runs on a machine with no .NET installed.
           # -Installer is NSIS: it packages the payload in dist, and it is Windows-only, so asking
           #   for it elsewhere would throw.
-          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs += '-Installer' }
+          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs.Installer = $true }
           ./build.ps1 @buildArgs
 
       - name: Move the Windows installer in with the other artifacts
