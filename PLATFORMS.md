@@ -55,12 +55,25 @@ the bug is somewhere else.
   than asserting a Windows-shaped constant.
 - There is no PSReadLine in a hosted runspace on any platform. Tab completion goes through
   `CommandCompletion.CompleteInput`, which is why it works everywhere.
-- **Background jobs (`Start-Job`) do not work on any platform.** A job is a second PowerShell,
-  started at `$PSHome/pwsh`; the published engine carries the SDK's libraries and no `pwsh` under
-  any name, and `$PSHome` cannot be reassigned. So a distro `pwsh`, or one on `PATH`, does not
-  help. `JobHost.cs` says this at every launch. The fix would be to ship a real `pwsh` — its
-  apphost plus `pwsh.dll`, `.deps.json` and `.runtimeconfig.json` — beside the engine, and that
-  is a deliberate decision waiting to be made, not an oversight to quietly patch.
+- **Background jobs (`Start-Job`) work only after `enable-jobs` has been run once.** A job is a second
+  PowerShell, started at `$PSHome/pwsh`; the published engine carries the SDK's libraries and no `pwsh`
+  under any name, and `$PSHome` cannot be reassigned, so a distro `pwsh` or one on `PATH` does not
+  help. `JobHost.cs` says this at every launch until the folder has a job host. The decision was taken
+  not to redistribute Microsoft's PowerShell application, and `enable-jobs` copies it from the user's
+  own install instead (README: *Background jobs*). Three findings from making that work, since they are
+  not obvious from the outside:
+  - Four files are not enough. `pwsh` + `pwsh.dll` + `.deps.json` + `.runtimeconfig.json` resolves the
+    runtime and then fails inside `System.Management.Automation`'s initialisation, because the job
+    host's dependency closure is not the SDK's. The script fills in every file it is missing — 414 on
+    Linux, 421 on Windows — and proves the result with a real `Start-Job`, because a host that cannot
+    initialise still answers `$PSVersionTable` with a usage banner.
+  - A **self-contained** source install must be refused: its `coreclr`/`hostfxr` in the payload folder
+    break the engine, which is framework-dependent on Windows (`build.ps1` strips those same files for
+    the same reason).
+  - A framework-dependent `pwsh` needs the shared .NET runtime, and a payload's own bundled runtime
+    does **not** serve it. `~/.dotnet` from `dotnet-install.sh` is not on the apphost's default search
+    path, so the engine exports `DOTNET_ROOT` at the runtime it found; without that, jobs work from a
+    terminal and fail from a desktop launcher.
 
 ## How to tell whether it worked
 

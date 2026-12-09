@@ -156,6 +156,9 @@ account, in a mount namespace, and nothing in `finish-args` lifts that.
 - **No system D-Bus, no systemd unit control, no `loginctl`.** A sandboxed app may talk to the
   *session* bus portals, not to `org.freedesktop.login1` or `systemd1` on the system bus.
 - **No removable-device or mount management.** `udisks2` is a system-bus service.
+- **No background jobs.** `Start-Job` needs a `pwsh` in the engine's own folder, and `enable-jobs`
+  writes into that folder — inside the container it is `/app/lib/ps7ise`, which is read-only. The
+  console will say it cannot find `pwsh`. `ForEach-Object -Parallel` needs nothing and works.
 
 For that work, install the `.deb` or unpack the tarball and run it the way you would run `pwsh` —
 `sudo`, a privileged shell, whatever the task needs. A flatpak of this application will never be a

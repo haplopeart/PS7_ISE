@@ -127,8 +127,8 @@ tar -xzf PS7ISE-<version>-linux-x64.tar.gz
 ./PS7ISE-<version>-linux-x64/PS7_ISE
 ```
 
-`Start-Job` does not work on any platform yet, so nothing is missing here if you have never used
-it; [Known limitations](#known-limitations) says why.
+`Start-Job` needs one extra step here, because a background job is a second PowerShell: see
+[Background jobs](#background-jobs).
 
 There is a [flatpak manifest](packaging/flatpak/README.md) too. It is a stretch goal rather than a
 release artifact: it is built by hand, it is not on Flathub (the filesystem grant an administration
@@ -306,8 +306,58 @@ The engine's stderr goes to `ps7ise-engine.log` in the temporary directory: `%TE
 | `packaging/` | the `.deb`'s control file, the `/usr/bin/ps7ise` launcher, the `.desktop` entry, the icon |
 | `engine-protocol-test.ps1` | the engine's protocol gate, per platform |
 | `scripts/linux-toolchain-setup.sh` | sets up a Linux box to build and run this, and `verify` reports what a window needs |
+| `scripts/enable-jobs.ps1`, `.sh` | copied into the payload: fills in a background-job host from the user's own PowerShell install, proves it with a job, and undoes itself |
 | `.github/workflows/build.yml` | builds the three platforms and drafts a release with one artifact set each |
 | `PLATFORMS.md` | what is Windows-only in this codebase, and how to tell on each platform whether a change worked |
+| `docs/testing/cross-platform.md` | the black-box procedure for testing a Linux or macOS artifact, and the prompt to hand an OpenCode instance on that machine |
+| `docs/backlog.md` | work worth doing that nobody has started, with what makes each item bigger than it looks |
+
+## Background jobs
+
+`Start-Job` starts a **second PowerShell**, and PowerShell looks for it at `$PSHome\pwsh` — where
+`$PSHome` is this application's own folder and cannot be redirected. The application ships the
+PowerShell SDK libraries it hosts and does not redistribute Microsoft's PowerShell application, so a
+fresh folder has no `pwsh` and the console says so every launch. A `pwsh` elsewhere on the machine,
+including one on `PATH`, cannot serve it.
+
+The payload therefore carries `enable-jobs`, which closes the gap from **your** installation of
+PowerShell — the copy is yours to run, under Microsoft's licence, and nothing in a release here
+depends on redistributing it:
+
+```powershell
+.\enable-jobs.ps1 -Check    # Windows
+./enable-jobs.sh --check    # Linux, macOS
+```
+
+The check prints the plan: it fills in the job host's own files that this folder does not already
+have — about 420 files, 29 MB — and never overwrites anything, so the engine keeps the assemblies this
+build was published against. Run it without the flag and it finishes by **starting a real background
+job**; if that fails, everything it copied is deleted again, so a folder where jobs do not work is
+never left looking as though they do. Undo is `-Disable` / `--disable`.
+
+```powershell
+$j = Start-Job { 6 * 7 }; Receive-Job $j -Wait -AutoRemoveJob     # 42
+```
+
+Three things it refuses, all of them correct:
+
+- **A self-contained PowerShell** — one carrying `coreclr`. Those files in the application's folder
+  redirect every .NET program in it away from the machine-wide runtime, which would stop the engine
+  itself from starting. Microsoft's `.deb`, `.rpm` and macOS `.pkg` are framework-dependent, and so is
+  `dotnet tool install --global PowerShell --version <version>`.
+- **A different PowerShell version** from the one the engine was built against, unless you say to try
+  anyway (`-AllowVersionMismatch`), in which case the test job decides.
+- **A folder it cannot write to.** `/opt/ps7ise` is root-owned, so re-run that one with `sudo`.
+
+A framework-dependent job host needs the shared .NET runtime it was built for. Where that runtime sits
+somewhere the system does not search by default — `~/.dotnet` from `dotnet-install.sh`, say — the
+engine points `DOTNET_ROOT` at the runtime it found, so jobs work whether the app came from a terminal
+or from a desktop launcher.
+
+If you would rather not install anything: **`ForEach-Object -Parallel` works as shipped.** It takes
+runspaces from this process instead of starting another PowerShell, and the engine's protocol test
+gates on it. A job is also the one feature the [flatpak](packaging/flatpak/README.md) cannot have:
+its payload is read-only at `/app/lib/ps7ise`.
 
 ## Known limitations
 
@@ -325,11 +375,9 @@ The engine's stderr goes to `ps7ise-engine.log` in the temporary directory: `%TE
 - An unsaved buffer runs from a temp file per tab position, so closing a tab shifts which file
   a stale breakpoint points at; save the script and reopen it to re-bind.
 - Panes split at a fixed ratio; there is no draggable splitter bar.
-- **`Start-Job` does not work on any platform.** A background job is a second PowerShell, which
-  PowerShell starts at `$PSHome\pwsh`, and the published engine carries the SDK's libraries rather
-  than a `pwsh` — the SDK ships no job host. `$PSHome` cannot be reassigned, so a PowerShell
-  installed elsewhere on the machine, or on `PATH`, cannot serve it. The engine says so at every
-  launch. Shipping a real `pwsh` beside the engine is the fix and has not been done.
+- **`Start-Job` needs `enable-jobs` run once** — see
+  [Background jobs](#background-jobs). Nothing is missing if you have never used it, and
+  `ForEach-Object -Parallel` works without any of that.
 - Off Windows the SDK's portable modules mean a few hundred commands rather than the several
   thousand a Windows install has, and no `Get-Service`, Cim or scheduled-job cmdlets. See
   [Platform support](#platform-support).
