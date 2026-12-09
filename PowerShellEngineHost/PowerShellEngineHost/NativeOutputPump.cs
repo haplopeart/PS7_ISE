@@ -118,6 +118,12 @@ internal sealed class NativeOutputPump
     /// </summary>
     private static Encoding Oem()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // There is no OEM code page outside Windows; native programs write UTF-8.
+            return Encoding.UTF8;
+        }
+
         try
         {
             return Encoding.GetEncoding((int)GetOEMCP());

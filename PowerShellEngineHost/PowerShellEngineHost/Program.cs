@@ -115,8 +115,31 @@ public static class Program
         // Standard output carries the protocol. Anything PowerShell or a native program
         // writes straight to the console is diverted to standard error so that a stray
         // write cannot split a record in half.
-        var protocol = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-        var diagnostic = new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true };
+        //
+        // The protocol's three channels are taken from NativeConsole rather than from Console,
+        // and the call has to come first: once the standard handles have moved, asking .NET for
+        // standard output on POSIX returns the empty pipe meant for native commands, and the
+        // protocol's own records would never arrive.
+        Stream protocolInput, protocolOutput, protocolError;
+        try
+        {
+            (protocolInput, protocolOutput, protocolError) = NativeConsole.Start(
+                line => WriteEvent(new OutputEvent(EventKinds.Output, ConsoleColor.Gray,
+                    ConsoleColor.Black, line + Environment.NewLine)),
+                line => WriteEvent(new OutputEvent(EventKinds.Error, ConsoleColor.Red,
+                    ConsoleColor.Black, line + Environment.NewLine)));
+        }
+        catch (Exception ex)
+        {
+            // Without the pipes the shell still works; only native text would be lost.
+            protocolInput = Console.OpenStandardInput();
+            protocolOutput = Console.OpenStandardOutput();
+            protocolError = Console.OpenStandardError();
+            Console.Error.WriteLine("native output capture unavailable: " + ex.Message);
+        }
+
+        var protocol = new StreamWriter(protocolOutput, new UTF8Encoding(false)) { AutoFlush = true };
+        var diagnostic = new StreamWriter(protocolError, new UTF8Encoding(false)) { AutoFlush = true };
         _protocol = protocol;
         try
         {
@@ -129,29 +152,6 @@ public static class Program
         }
 
         var session = new Session();
-
-        // Opened before the handles move below: once NativeConsole has replaced standard input,
-        // asking .NET for it would return the empty pipe meant for native commands and the
-        // protocol's own records would never arrive.
-        var protocolInput = Console.OpenStandardInput();
-
-        // Native programs are given their standard handles when they are created, so the
-        // handles have to be moved before PowerShell exists; a command already running would
-        // keep the protocol pipe it was born with. Their text comes back as ordinary console
-        // lines - grey for stdout, red for stderr - which is how a real console shows them.
-        try
-        {
-            NativeConsole.Start(
-                line => WriteEvent(new OutputEvent(EventKinds.Output, ConsoleColor.Gray,
-                    ConsoleColor.Black, line + Environment.NewLine)),
-                line => WriteEvent(new OutputEvent(EventKinds.Error, ConsoleColor.Red,
-                    ConsoleColor.Black, line + Environment.NewLine)));
-        }
-        catch (Exception ex)
-        {
-            // Without the pipes the shell still works; only native text would be lost.
-            Console.Error.WriteLine("native output capture unavailable: " + ex.Message);
-        }
 
         var closing = new CancellationTokenSource();
         var pump = new Thread(() => PumpEvents(session, closing.Token))

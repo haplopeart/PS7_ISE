@@ -18,6 +18,8 @@
 #
 # Exits 0 when every check passes, 1 with a list of the ones that did not. Written for Windows
 # PowerShell 5.1: no `u{...}` escapes, no goto, the record separators built from their codes.
+# It runs under pwsh on Linux and macOS too, where the checks that name a Windows-only cmdlet -
+# Get-Service is the one - fail because there is no such command there.
 #
 #   powershell -NoProfile -File .\engine-protocol-test.ps1
 #   powershell -NoProfile -File .\engine-protocol-test.ps1 -dist .\.engine-test -Wire
@@ -54,12 +56,15 @@ function Assert([bool] $ok, [string] $what, [string] $detail) {
 }
 function Note([string] $text) { Write-Host "        $text" -ForegroundColor DarkGray }
 
-if (-not (Test-Path (Join-Path $dist 'PowerShellEngineHost.exe'))) {
+# The apphost has no extension outside Windows, where this same test runs on Linux and macOS.
+$script:HOST_EXE = if ($env:OS -eq 'Windows_NT') { 'PowerShellEngineHost.exe' } else { 'PowerShellEngineHost' }
+
+if (-not (Test-Path (Join-Path $dist $HOST_EXE))) {
     throw "no engine in $dist"
 }
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = Join-Path $dist 'PowerShellEngineHost.exe'
+$psi.FileName = Join-Path $dist $HOST_EXE
 $psi.WorkingDirectory = $dist
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
