@@ -11,9 +11,10 @@
 - The single source of truth is `<PowerShellVersion>` in
   `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it
   means also setting `<TargetFramework>` to the framework that release is built for
-  (`net8.0` for 7.4, `net9.0` for 7.5, `net10.0` for 7.6/7.7) - a mismatch is a restore
-  error, not a warning. Nothing else in the app names a version: `build.ps1` finds the
-  module folder by pattern.
+  (`net8.0` for 7.4, `net9.0` for 7.5, `net10.0` for 7.6, `net11.0` for 7.7 - the 7.7.0
+  SDK package targets `net11.0` only, it will not restore against `net10.0`) - a mismatch
+  is a restore error, not a warning. Nothing else in the app names a version: `build.ps1`
+  finds the module folder by pattern.
 - After a bump, `.\build.ps1` and re-commit `dist\`. It is tracked on purpose so a clone
   is runnable, so a version change is not done until `dist\` matches the csproj.
 - The installer is **not** tracked: `PS7ISE-Setup.exe` is a 48 MB build product and a release
