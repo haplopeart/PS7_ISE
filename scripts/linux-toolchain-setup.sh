@@ -9,6 +9,7 @@
 #        ./linux-toolchain-setup.sh dotnet   # .NET 11 SDK (the engine's target framework)
 #        ./linux-toolchain-setup.sh pwsh     # PowerShell 7, to run build.ps1 itself
 #   sudo ./linux-toolchain-setup.sh link     # symlinks the tools onto the default PATH
+#   sudo ./linux-toolchain-setup.sh display  # GPU render node + WSLg compositor socket
 #        ./linux-toolchain-setup.sh verify   # what is on PATH and what is missing
 #        ./linux-toolchain-setup.sh all      # rust + dotnet + pwsh + verify (not apt, not link)
 #
@@ -36,10 +37,16 @@ do_apt() {
     libvulkan1 mesa-vulkan-drivers libegl1 libgl1 \
     libx11-6 libx11-xcb1 libxcursor1 libxkbcommon0 libxi6 libxrandr2 \
     libwayland-client0 \
+    x11-utils vulkan-tools \
     fonts-dejavu-core fonts-liberation \
     xdg-desktop-portal xdg-desktop-portal-gtk
   # xdg-desktop-portal-gtk is the file-chooser backend rfd drives through D-Bus. Without a
   # portal service, File > Open has nothing to ask and the dialog silently fails.
+  #
+  # x11-utils and vulkan-tools are the diagnostics verify and the Linux notes tell you to run:
+  # xwininfo says whether a window exists, vulkaninfo --summary says which Vulkan device wgpu got.
+  # Under WSL that device is llvmpipe - the software driver - because no D3D12-backed Vulkan
+  # ICD is packaged for the distro, which is slow but correct.
 }
 
 add_path() {
@@ -115,12 +122,39 @@ do_verify() {
     fi
   done
   echo
-  printf '  cargo      %s\n' "$(cargo --version 2>/dev/null || echo '-')"
-  printf '  dotnet     %s\n' "$(dotnet --version 2>/dev/null || echo '-')"
-  printf '  pwsh       %s\n' "$(pwsh -NoProfile -c '$PSVersionTable.PSVersion.ToString()' 2>/dev/null || echo '-')"
-  printf '  ICU libs   %s\n' "$(ldconfig -p | grep -c libicu)"
-  printf '  DISPLAY    %s (WSLg gives a window; headless WSL shows nothing)\n' "${DISPLAY:-unset}"
-  printf '  vulkan     %s\n' "$(ldconfig -p | grep -c libvulkan)"
+  # verify exists to be run on a PATH that is broken, so it cannot assume ldconfig is on it.
+  probe() {
+    if command -v ldconfig >/dev/null 2>&1; then ldconfig -p
+    elif [ -x /sbin/ldconfig ]; then /sbin/ldconfig -p
+    fi
+  }
+  # Labels stay within ten characters so this block lines up with the tool table above.
+  info() { printf '  %-10s %s\n' "$1" "$2"; }
+
+  info cargo "$(cargo --version 2>/dev/null || echo '-')"
+  info dotnet "$(dotnet --version 2>/dev/null || echo '-')"
+  info pwsh "$(pwsh -NoProfile -c '$PSVersionTable.PSVersion.ToString()' 2>/dev/null || echo '-')"
+  info 'ICU libs' "$(probe | grep -c libicu)"
+  info DISPLAY "${DISPLAY:-unset} (the app is Wayland-only: an X11 session is not a supported target)"
+  info vulkan "$(probe | grep -c libvulkan)"
+
+  # Running the front end needs the next two; building it needs neither.
+  info render "$(
+    if [ ! -e /dev/dri/renderD128 ]; then echo 'absent (software Vulkan only)'
+    elif [ -r /dev/dri/renderD128 ]; then echo readable
+    else echo 'not readable - sudo ./linux-toolchain-setup.sh display'
+    fi
+  )"
+  if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    info wayland "$(
+      if [ -S "${XDG_RUNTIME_DIR:-}/$WAYLAND_DISPLAY" ]; then
+        echo "$WAYLAND_DISPLAY in ${XDG_RUNTIME_DIR}"
+      else
+        echo 'set but no socket in XDG_RUNTIME_DIR - sudo ./linux-toolchain-setup.sh display'
+      fi
+    )"
+  fi
+
   if [ "$ok" -ne 0 ]; then
     echo
     echo "Open a new shell (or: source ~/.bashrc) so the PATH lines take effect, then re-run verify."
@@ -144,12 +178,67 @@ do_link() {
   done
 }
 
+do_display() {
+  # Run this stage as yourself with sudo. A developer-box step, deliberately not part of any
+  # package: a .deb postinst must never change group membership, because it would not take effect
+  # until the user started a new session, and because `video` is security-relevant enough that a
+  # third-party package adding people to it reads as privilege creep. On a desktop the render node
+  # reaches the user through logind's uaccess ACL for the active seat; WSL applies no such ACL to
+  # the passed-through GPU, so the group is what makes /dev/dri readable here and only here.
+  log "display: GPU render node and the WSLg compositor socket"
+
+  local target="${PS7ISE_GROUP_USER:-${SUDO_USER:-$(id -un)}}"
+  if [ "$target" = root ]; then
+    # Changing root's groups would fix nothing: the app runs as the developer.
+    echo "Name the account that will run the app:" >&2
+    echo "  sudo ./linux-toolchain-setup.sh display          (run it with sudo as that user)" >&2
+    echo "  PS7ISE_GROUP_USER=<user> sudo -E $0 display" >&2
+    return 1
+  fi
+
+  local groups=""
+  # Not a && chain: with `set -e` a missing group would end the script instead of being skipped.
+  if getent group render >/dev/null 2>&1; then groups=render; fi
+  if getent group video >/dev/null 2>&1; then groups="${groups:+$groups,}video"; fi
+  if [ -n "$groups" ]; then
+    ${SUDO:-sudo} usermod -aG "$groups" "$target"
+    echo "  $target added to $groups"
+  fi
+
+  # WSLg keeps its sockets in /mnt/wslg/runtime-dir while systemd sets XDG_RUNTIME_DIR to
+  # /run/user/<uid>. A client looks in the latter and reports NoCompositor when the socket is
+  # not there, which looks exactly like "WSLg is broken".
+  local rt
+  rt="/run/user/$(id -u "$target")"
+  if [ -e /mnt/wslg/runtime-dir/wayland-0 ]; then
+    if [ ! -d "$rt" ]; then
+      # Nothing had created the runtime dir - there is no login session to thank. systemd makes
+      # it 0700 and owned by the user; a client will not use it otherwise.
+      ${SUDO:-sudo} mkdir -m 700 -p "$rt"
+      ${SUDO:-sudo} chown "$target" "$rt"
+    fi
+    local s
+    for s in wayland-0 wayland-0.lock; do
+      if [ ! -e "$rt/$s" ]; then
+        ${SUDO:-sudo} ln -s "/mnt/wslg/runtime-dir/$s" "$rt/$s"
+        ${SUDO:-sudo} chown -h "$target" "$rt/$s" 2>/dev/null || true
+        echo "  $rt/$s -> /mnt/wslg/runtime-dir/$s"
+      fi
+    done
+  fi
+
+  echo
+  echo "Group membership needs a new session: sign out and back in, or under WSL"
+  echo "  wsl --terminate <distro>   (a plain new bash -c will not pick it up)"
+}
+
 case "$STAGE" in
   apt) do_apt ;;
   rust) do_rust ;;
   dotnet) do_dotnet ;;
   pwsh) do_pwsh ;;
   link) do_link ;;
+  display) do_display ;;
   verify) do_verify ;;
   all)
     do_rust
@@ -158,7 +247,7 @@ case "$STAGE" in
     do_verify
     ;;
   *)
-    echo "usage: $0 [apt|rust|dotnet|pwsh|link|verify|all]" >&2
+    echo "usage: $0 [apt|rust|dotnet|pwsh|link|display|verify|all]" >&2
     exit 2
     ;;
 esac
