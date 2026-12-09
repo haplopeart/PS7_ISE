@@ -2,6 +2,9 @@
 
 ## PowerShell version policy
 
+- **This is the `Test` branch**: it carries `7.7.0` on `net11.0` and installs to
+  `C:\Program Files\HCW\PS7ISE-Test` beside a normal install. Do not merge it into `main`
+  and do not "correct" the version back - `main` is the release line on `7.6.11`.
 - Ship the **newest stable PowerShell 7 on its newest supported .NET**, currently
   `7.6.11` on `net10.0` (.NET 10). Do not drop to an older framework to make a build
   easier.
@@ -11,7 +14,8 @@
 - The single source of truth is `<PowerShellVersion>` in
   `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it
   means also setting `<TargetFramework>` to the framework that release is built for
-  (`net8.0` for 7.4, `net9.0` for 7.5, `net10.0` for 7.6/7.7) - a mismatch is a restore
+  (`net8.0` for 7.4, `net9.0` for 7.5, `net10.0` for 7.6, `net11.0` for 7.7 - the
+  7.7.0 SDK package targets net11.0 only) - a mismatch is a restore
   error, not a warning. Nothing else in the app names a version: `build.ps1` finds the
   module folder by pattern.
 - After a bump, `.\build.ps1` and re-commit `dist\`. It is tracked on purpose so a clone

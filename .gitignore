@@ -8,6 +8,7 @@
 # 48 MB binary in every clone, in every version of this repository, forever.
 /dist-setup
 /PS7ISE-Setup.exe
+/PS7ISE-Test-Setup.exe
 
 # Scratch engine-only publish, for running engine-protocol-test.ps1 without touching the
 # committed dist\: build.ps1 -SkipFrontEnd -SkipVersionBump -OutDir .engine-test

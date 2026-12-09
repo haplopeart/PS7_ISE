@@ -1,15 +1,15 @@
 {
   "runtimeTarget": {
-    "name": ".NETCoreApp,Version=v10.0/win-x64",
+    "name": ".NETCoreApp,Version=v11.0/win-x64",
     "signature": ""
   },
   "compilationOptions": {},
   "targets": {
-    ".NETCoreApp,Version=v10.0": {},
-    ".NETCoreApp,Version=v10.0/win-x64": {
+    ".NETCoreApp,Version=v11.0": {},
+    ".NETCoreApp,Version=v11.0/win-x64": {
       "PowerShellEngineHost/2.1.3": {
         "dependencies": {
-          "Microsoft.PowerShell.SDK": "7.6.11"
+          "Microsoft.PowerShell.SDK": "7.7.0"
         },
         "runtime": {
           "PowerShellEngineHost.dll": {}
@@ -58,11 +58,11 @@
           }
         }
       },
-      "Markdig.Signed/0.44.0": {
+      "Markdig.Signed/1.3.2": {
         "runtime": {
-          "lib/net9.0/Markdig.Signed.dll": {
-            "assemblyVersion": "0.44.0.0",
-            "fileVersion": "0.44.0.0",
+          "lib/net10.0/Markdig.Signed.dll": {
+            "assemblyVersion": "1.3.0.0",
+            "fileVersion": "1.3.2.0",
             "localPath": "Markdig.Signed.dll"
           }
         }
@@ -76,41 +76,41 @@
           }
         }
       },
-      "Microsoft.Bcl.AsyncInterfaces/10.0.16": {
+      "Microsoft.Bcl.AsyncInterfaces/11.0.0": {
         "runtime": {
           "lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "Microsoft.Bcl.AsyncInterfaces.dll"
           }
         }
       },
-      "Microsoft.CodeAnalysis.Common/5.0.0": {
+      "Microsoft.CodeAnalysis.Common/5.9.0": {
         "runtime": {
-          "lib/net9.0/Microsoft.CodeAnalysis.dll": {
-            "assemblyVersion": "5.0.0.0",
-            "fileVersion": "5.0.25.56712",
+          "lib/net10.0/Microsoft.CodeAnalysis.dll": {
+            "assemblyVersion": "5.9.0.0",
+            "fileVersion": "5.900.26.35703",
             "localPath": "Microsoft.CodeAnalysis.dll"
           }
         }
       },
-      "Microsoft.CodeAnalysis.CSharp/5.0.0": {
+      "Microsoft.CodeAnalysis.CSharp/5.9.0": {
         "dependencies": {
-          "Microsoft.CodeAnalysis.Common": "5.0.0"
+          "Microsoft.CodeAnalysis.Common": "5.9.0"
         },
         "runtime": {
-          "lib/net9.0/Microsoft.CodeAnalysis.CSharp.dll": {
-            "assemblyVersion": "5.0.0.0",
-            "fileVersion": "5.0.25.56712",
+          "lib/net10.0/Microsoft.CodeAnalysis.CSharp.dll": {
+            "assemblyVersion": "5.9.0.0",
+            "fileVersion": "5.900.26.35703",
             "localPath": "Microsoft.CodeAnalysis.CSharp.dll"
           }
         }
       },
-      "Microsoft.Extensions.ObjectPool/10.0.16": {
+      "Microsoft.Extensions.ObjectPool/11.0.0": {
         "runtime": {
-          "lib/net10.0/Microsoft.Extensions.ObjectPool.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/Microsoft.Extensions.ObjectPool.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "Microsoft.Extensions.ObjectPool.dll"
           }
         }
@@ -120,14 +120,14 @@
           "Microsoft.Management.Infrastructure.Runtime.Win": "3.0.0"
         }
       },
-      "Microsoft.Management.Infrastructure.CimCmdlets/7.6.11": {
+      "Microsoft.Management.Infrastructure.CimCmdlets/7.7.0": {
         "dependencies": {
-          "System.Management.Automation": "7.6.11"
+          "System.Management.Automation": "7.7.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.Management.Infrastructure.CimCmdlets.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.Management.Infrastructure.CimCmdlets.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.Management.Infrastructure.CimCmdlets.dll"
           }
         }
@@ -152,77 +152,77 @@
           }
         }
       },
-      "Microsoft.PowerShell.Commands.Diagnostics/7.6.11": {
+      "Microsoft.PowerShell.Commands.Diagnostics/7.7.0": {
         "dependencies": {
-          "System.Management.Automation": "7.6.11"
+          "System.Management.Automation": "7.7.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.Commands.Diagnostics.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.Commands.Diagnostics.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.Commands.Diagnostics.dll"
           }
         }
       },
-      "Microsoft.PowerShell.Commands.Management/7.6.11": {
+      "Microsoft.PowerShell.Commands.Management/7.7.0": {
         "dependencies": {
-          "Microsoft.PowerShell.Security": "7.6.11",
-          "System.Diagnostics.EventLog": "10.0.16",
-          "System.ServiceProcess.ServiceController": "10.0.16"
+          "Microsoft.PowerShell.Security": "7.7.0",
+          "System.Diagnostics.EventLog": "11.0.0",
+          "System.ServiceProcess.ServiceController": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.Commands.Management.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.Commands.Management.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.Commands.Management.dll"
           }
         }
       },
-      "Microsoft.PowerShell.Commands.Utility/7.6.11": {
+      "Microsoft.PowerShell.Commands.Utility/7.7.0": {
         "dependencies": {
           "JsonSchema.Net": "7.4.0",
-          "Markdig.Signed": "0.44.0",
-          "Microsoft.CodeAnalysis.CSharp": "5.0.0",
+          "Markdig.Signed": "1.3.2",
+          "Microsoft.CodeAnalysis.CSharp": "5.9.0",
           "Microsoft.PowerShell.MarkdownRender": "7.2.1",
-          "Microsoft.Win32.SystemEvents": "10.0.16",
-          "System.Drawing.Common": "10.0.16",
-          "System.Management.Automation": "7.6.11"
+          "Microsoft.Win32.SystemEvents": "11.0.0",
+          "System.Drawing.Common": "11.0.0",
+          "System.Management.Automation": "7.7.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.Commands.Utility.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.Commands.Utility.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.Commands.Utility.dll"
           }
         }
       },
-      "Microsoft.PowerShell.ConsoleHost/7.6.11": {
+      "Microsoft.PowerShell.ConsoleHost/7.7.0": {
         "dependencies": {
-          "System.Management.Automation": "7.6.11"
+          "System.Management.Automation": "7.7.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.ConsoleHost.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.ConsoleHost.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.ConsoleHost.dll"
           }
         }
       },
-      "Microsoft.PowerShell.CoreCLR.Eventing/7.6.11": {
+      "Microsoft.PowerShell.CoreCLR.Eventing/7.7.0": {
         "dependencies": {
-          "System.Diagnostics.EventLog": "10.0.16"
+          "System.Diagnostics.EventLog": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.CoreCLR.Eventing.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.CoreCLR.Eventing.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.CoreCLR.Eventing.dll"
           }
         }
       },
       "Microsoft.PowerShell.MarkdownRender/7.2.1": {
         "dependencies": {
-          "Markdig.Signed": "0.44.0"
+          "Markdig.Signed": "1.3.2"
         },
         "runtime": {
           "lib/netstandard2.0/Microsoft.PowerShell.MarkdownRender.dll": {
@@ -252,69 +252,68 @@
           }
         }
       },
-      "Microsoft.PowerShell.SDK/7.6.11": {
+      "Microsoft.PowerShell.SDK/7.7.0": {
         "dependencies": {
-          "Microsoft.Bcl.AsyncInterfaces": "10.0.16",
-          "Microsoft.Extensions.ObjectPool": "10.0.16",
-          "Microsoft.Management.Infrastructure.CimCmdlets": "7.6.11",
-          "Microsoft.PowerShell.Commands.Diagnostics": "7.6.11",
-          "Microsoft.PowerShell.Commands.Management": "7.6.11",
-          "Microsoft.PowerShell.Commands.Utility": "7.6.11",
-          "Microsoft.PowerShell.ConsoleHost": "7.6.11",
-          "Microsoft.PowerShell.Security": "7.6.11",
-          "Microsoft.WSMan.Management": "7.6.11",
-          "Microsoft.Win32.Registry.AccessControl": "10.0.16",
-          "Microsoft.Win32.SystemEvents": "10.0.16",
-          "Microsoft.Windows.Compatibility": "10.0.16",
-          "System.CodeDom": "10.0.16",
-          "System.ComponentModel.Composition": "10.0.16",
-          "System.ComponentModel.Composition.Registration": "10.0.16",
-          "System.Configuration.ConfigurationManager": "10.0.16",
-          "System.Data.Odbc": "10.0.16",
-          "System.Data.OleDb": "10.0.16",
+          "Microsoft.Bcl.AsyncInterfaces": "11.0.0",
+          "Microsoft.Extensions.ObjectPool": "11.0.0",
+          "Microsoft.Management.Infrastructure.CimCmdlets": "7.7.0",
+          "Microsoft.PowerShell.Commands.Diagnostics": "7.7.0",
+          "Microsoft.PowerShell.Commands.Management": "7.7.0",
+          "Microsoft.PowerShell.Commands.Utility": "7.7.0",
+          "Microsoft.PowerShell.ConsoleHost": "7.7.0",
+          "Microsoft.PowerShell.Security": "7.7.0",
+          "Microsoft.WSMan.Management": "7.7.0",
+          "Microsoft.Win32.Registry.AccessControl": "11.0.0",
+          "Microsoft.Win32.SystemEvents": "11.0.0",
+          "Microsoft.Windows.Compatibility": "11.0.0",
+          "System.CodeDom": "11.0.0",
+          "System.ComponentModel.Composition": "11.0.0",
+          "System.ComponentModel.Composition.Registration": "11.0.0",
+          "System.Configuration.ConfigurationManager": "11.0.0",
+          "System.Data.Odbc": "11.0.0",
+          "System.Data.OleDb": "11.0.0",
           "System.Data.SqlClient": "4.9.1",
-          "System.Diagnostics.EventLog": "10.0.16",
-          "System.Diagnostics.PerformanceCounter": "10.0.16",
-          "System.DirectoryServices": "10.0.16",
-          "System.DirectoryServices.AccountManagement": "10.0.16",
-          "System.DirectoryServices.Protocols": "10.0.16",
-          "System.Drawing.Common": "10.0.16",
-          "System.IO.Packaging": "10.0.16",
-          "System.IO.Ports": "10.0.16",
-          "System.Management": "10.0.16",
-          "System.Management.Automation": "7.6.11",
-          "System.Net.Http.WinHttpHandler": "10.0.16",
-          "System.Reflection.Context": "10.0.16",
-          "System.Runtime.Caching": "10.0.16",
-          "System.Security.Cryptography.Pkcs": "10.0.16",
-          "System.Security.Cryptography.ProtectedData": "10.0.16",
-          "System.Security.Cryptography.Xml": "10.0.16",
-          "System.Security.Permissions": "10.0.16",
+          "System.Diagnostics.EventLog": "11.0.0",
+          "System.Diagnostics.PerformanceCounter": "11.0.0",
+          "System.DirectoryServices": "11.0.0",
+          "System.DirectoryServices.AccountManagement": "11.0.0",
+          "System.DirectoryServices.Protocols": "11.0.0",
+          "System.Drawing.Common": "11.0.0",
+          "System.IO.Packaging": "11.0.0",
+          "System.IO.Ports": "11.0.0",
+          "System.Management": "11.0.0",
+          "System.Management.Automation": "7.7.0",
+          "System.Net.Http.WinHttpHandler": "11.0.0",
+          "System.Reflection.Context": "11.0.0",
+          "System.Runtime.Caching": "11.0.0",
+          "System.Security.Cryptography.Pkcs": "11.0.0",
+          "System.Security.Cryptography.ProtectedData": "11.0.0",
+          "System.Security.Cryptography.Xml": "11.0.0",
+          "System.Security.Permissions": "11.0.0",
           "System.ServiceModel.Http": "10.0.652802",
-          "System.ServiceModel.NetFramingBase": "10.0.652802",
           "System.ServiceModel.NetTcp": "10.0.652802",
           "System.ServiceModel.Primitives": "10.0.652802",
-          "System.ServiceModel.Syndication": "10.0.16",
-          "System.ServiceProcess.ServiceController": "10.0.16",
-          "System.Speech": "10.0.16",
-          "System.Windows.Extensions": "10.0.16"
+          "System.ServiceModel.Syndication": "11.0.0",
+          "System.ServiceProcess.ServiceController": "11.0.0",
+          "System.Speech": "11.0.0",
+          "System.Windows.Extensions": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.SDK.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.SDK.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.SDK.dll"
           }
         }
       },
-      "Microsoft.PowerShell.Security/7.6.11": {
+      "Microsoft.PowerShell.Security/7.7.0": {
         "dependencies": {
-          "System.Management.Automation": "7.6.11"
+          "System.Management.Automation": "7.7.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.PowerShell.Security.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.PowerShell.Security.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.PowerShell.Security.dll"
           }
         }
@@ -334,79 +333,78 @@
           }
         }
       },
-      "Microsoft.Win32.Registry.AccessControl/10.0.16": {
+      "Microsoft.Win32.Registry.AccessControl/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.Win32.Registry.AccessControl.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/Microsoft.Win32.Registry.AccessControl.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "Microsoft.Win32.Registry.AccessControl.dll"
           }
         }
       },
-      "Microsoft.Win32.SystemEvents/10.0.16": {
+      "Microsoft.Win32.SystemEvents/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.Win32.SystemEvents.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/Microsoft.Win32.SystemEvents.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "Microsoft.Win32.SystemEvents.dll"
           }
         }
       },
-      "Microsoft.Windows.Compatibility/10.0.16": {
+      "Microsoft.Windows.Compatibility/11.0.0": {
         "dependencies": {
-          "Microsoft.Win32.Registry.AccessControl": "10.0.16",
-          "Microsoft.Win32.SystemEvents": "10.0.16",
-          "System.CodeDom": "10.0.16",
-          "System.ComponentModel.Composition": "10.0.16",
-          "System.ComponentModel.Composition.Registration": "10.0.16",
-          "System.Configuration.ConfigurationManager": "10.0.16",
-          "System.Data.Odbc": "10.0.16",
-          "System.Data.OleDb": "10.0.16",
-          "System.Data.SqlClient": "4.9.1",
-          "System.Diagnostics.EventLog": "10.0.16",
-          "System.Diagnostics.PerformanceCounter": "10.0.16",
-          "System.DirectoryServices": "10.0.16",
-          "System.DirectoryServices.AccountManagement": "10.0.16",
-          "System.DirectoryServices.Protocols": "10.0.16",
-          "System.Drawing.Common": "10.0.16",
-          "System.IO.Packaging": "10.0.16",
-          "System.IO.Ports": "10.0.16",
-          "System.Management": "10.0.16",
-          "System.Reflection.Context": "10.0.16",
-          "System.Runtime.Caching": "10.0.16",
-          "System.Security.Cryptography.Pkcs": "10.0.16",
-          "System.Security.Cryptography.ProtectedData": "10.0.16",
-          "System.Security.Cryptography.Xml": "10.0.16",
-          "System.Security.Permissions": "10.0.16",
+          "Microsoft.Win32.Registry.AccessControl": "11.0.0",
+          "Microsoft.Win32.SystemEvents": "11.0.0",
+          "System.CodeDom": "11.0.0",
+          "System.ComponentModel.Composition": "11.0.0",
+          "System.ComponentModel.Composition.Registration": "11.0.0",
+          "System.Configuration.ConfigurationManager": "11.0.0",
+          "System.Data.Odbc": "11.0.0",
+          "System.Data.OleDb": "11.0.0",
+          "System.Diagnostics.EventLog": "11.0.0",
+          "System.Diagnostics.PerformanceCounter": "11.0.0",
+          "System.DirectoryServices": "11.0.0",
+          "System.DirectoryServices.AccountManagement": "11.0.0",
+          "System.DirectoryServices.Protocols": "11.0.0",
+          "System.Drawing.Common": "11.0.0",
+          "System.IO.Packaging": "11.0.0",
+          "System.IO.Ports": "11.0.0",
+          "System.Management": "11.0.0",
+          "System.Reflection.Context": "11.0.0",
+          "System.Runtime.Caching": "11.0.0",
+          "System.Security.Cryptography.Pkcs": "11.0.0",
+          "System.Security.Cryptography.ProtectedData": "11.0.0",
+          "System.Security.Cryptography.Xml": "11.0.0",
+          "System.Security.Permissions": "11.0.0",
           "System.ServiceModel.Http": "10.0.652802",
           "System.ServiceModel.NetTcp": "10.0.652802",
           "System.ServiceModel.Primitives": "10.0.652802",
-          "System.ServiceModel.Syndication": "10.0.16",
-          "System.ServiceProcess.ServiceController": "10.0.16",
-          "System.Speech": "10.0.16",
+          "System.ServiceModel.Syndication": "11.0.0",
+          "System.ServiceProcess.ServiceController": "11.0.0",
+          "System.Speech": "11.0.0",
           "System.Web.Services.Description": "8.1.2"
         }
       },
-      "Microsoft.WSMan.Management/7.6.11": {
+      "Microsoft.WSMan.Management/7.7.0": {
         "dependencies": {
-          "Microsoft.WSMan.Runtime": "7.6.11",
-          "System.Diagnostics.EventLog": "10.0.16",
-          "System.Management.Automation": "7.6.11",
-          "System.ServiceProcess.ServiceController": "10.0.16"
+          "Microsoft.WSMan.Runtime": "7.7.0",
+          "System.Diagnostics.EventLog": "11.0.0",
+          "System.Management.Automation": "7.7.0",
+          "System.ServiceProcess.ServiceController": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.WSMan.Management.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.WSMan.Management.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.WSMan.Management.dll"
           }
         }
       },
-      "Microsoft.WSMan.Runtime/7.6.11": {
+      "Microsoft.WSMan.Runtime/7.7.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/Microsoft.WSMan.Runtime.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/Microsoft.WSMan.Runtime.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "Microsoft.WSMan.Runtime.dll"
           }
         }
@@ -433,68 +431,68 @@
           }
         }
       },
-      "System.CodeDom/10.0.16": {
+      "System.CodeDom/11.0.0": {
         "runtime": {
-          "lib/net10.0/System.CodeDom.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.CodeDom.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.CodeDom.dll"
           }
         }
       },
-      "System.ComponentModel.Composition/10.0.16": {
+      "System.ComponentModel.Composition/11.0.0": {
         "runtime": {
-          "lib/net10.0/System.ComponentModel.Composition.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.ComponentModel.Composition.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.ComponentModel.Composition.dll"
           }
         }
       },
-      "System.ComponentModel.Composition.Registration/10.0.16": {
+      "System.ComponentModel.Composition.Registration/11.0.0": {
         "dependencies": {
-          "System.ComponentModel.Composition": "10.0.16",
-          "System.Reflection.Context": "10.0.16"
+          "System.ComponentModel.Composition": "11.0.0",
+          "System.Reflection.Context": "11.0.0"
         },
         "runtime": {
-          "lib/net10.0/System.ComponentModel.Composition.Registration.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.ComponentModel.Composition.Registration.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.ComponentModel.Composition.Registration.dll"
           }
         }
       },
-      "System.Configuration.ConfigurationManager/10.0.16": {
+      "System.Configuration.ConfigurationManager/11.0.0": {
         "dependencies": {
-          "System.Diagnostics.EventLog": "10.0.16",
-          "System.Security.Cryptography.ProtectedData": "10.0.16"
+          "System.Diagnostics.EventLog": "11.0.0",
+          "System.Security.Cryptography.ProtectedData": "11.0.0"
         },
         "runtime": {
-          "lib/net10.0/System.Configuration.ConfigurationManager.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Configuration.ConfigurationManager.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Configuration.ConfigurationManager.dll"
           }
         }
       },
-      "System.Data.Odbc/10.0.16": {
+      "System.Data.Odbc/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Data.Odbc.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Data.Odbc.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Data.Odbc.dll"
           }
         }
       },
-      "System.Data.OleDb/10.0.16": {
+      "System.Data.OleDb/11.0.0": {
         "dependencies": {
-          "System.Configuration.ConfigurationManager": "10.0.16",
-          "System.Diagnostics.PerformanceCounter": "10.0.16"
+          "System.Configuration.ConfigurationManager": "11.0.0",
+          "System.Diagnostics.PerformanceCounter": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Data.OleDb.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Data.OleDb.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Data.OleDb.dll"
           }
         }
@@ -511,211 +509,211 @@
           }
         }
       },
-      "System.Diagnostics.EventLog/10.0.16": {
+      "System.Diagnostics.EventLog/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Diagnostics.EventLog.Messages.dll": {
-            "assemblyVersion": "10.0.0.0",
+          "runtimes/win/lib/net11.0/System.Diagnostics.EventLog.Messages.dll": {
+            "assemblyVersion": "11.0.0.0",
             "fileVersion": "0.0.0.0",
             "localPath": "System.Diagnostics.EventLog.Messages.dll"
           },
-          "runtimes/win/lib/net10.0/System.Diagnostics.EventLog.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Diagnostics.EventLog.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Diagnostics.EventLog.dll"
           }
         }
       },
-      "System.Diagnostics.PerformanceCounter/10.0.16": {
+      "System.Diagnostics.PerformanceCounter/11.0.0": {
         "dependencies": {
-          "System.Configuration.ConfigurationManager": "10.0.16"
+          "System.Configuration.ConfigurationManager": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Diagnostics.PerformanceCounter.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Diagnostics.PerformanceCounter.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Diagnostics.PerformanceCounter.dll"
           }
         }
       },
-      "System.DirectoryServices/10.0.16": {
+      "System.DirectoryServices/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.DirectoryServices.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.DirectoryServices.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.DirectoryServices.dll"
           }
         }
       },
-      "System.DirectoryServices.AccountManagement/10.0.16": {
+      "System.DirectoryServices.AccountManagement/11.0.0": {
         "dependencies": {
-          "System.Configuration.ConfigurationManager": "10.0.16",
-          "System.DirectoryServices": "10.0.16",
-          "System.DirectoryServices.Protocols": "10.0.16"
+          "System.Configuration.ConfigurationManager": "11.0.0",
+          "System.DirectoryServices": "11.0.0",
+          "System.DirectoryServices.Protocols": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.DirectoryServices.AccountManagement.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.DirectoryServices.AccountManagement.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.DirectoryServices.AccountManagement.dll"
           }
         }
       },
-      "System.DirectoryServices.Protocols/10.0.16": {
+      "System.DirectoryServices.Protocols/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.DirectoryServices.Protocols.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.DirectoryServices.Protocols.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.DirectoryServices.Protocols.dll"
           }
         }
       },
-      "System.Drawing.Common/10.0.16": {
+      "System.Drawing.Common/11.0.0": {
         "dependencies": {
-          "Microsoft.Win32.SystemEvents": "10.0.16"
+          "Microsoft.Win32.SystemEvents": "11.0.0"
         },
         "runtime": {
-          "lib/net10.0/System.Drawing.Common.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Drawing.Common.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Drawing.Common.dll"
           },
-          "lib/net10.0/System.Private.Windows.Core.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Private.Windows.Core.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Private.Windows.Core.dll"
           },
-          "lib/net10.0/System.Private.Windows.GdiPlus.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Private.Windows.GdiPlus.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Private.Windows.GdiPlus.dll"
           }
         }
       },
-      "System.IO.Packaging/10.0.16": {
+      "System.IO.Packaging/11.0.0": {
         "runtime": {
-          "lib/net10.0/System.IO.Packaging.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.IO.Packaging.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.IO.Packaging.dll"
           }
         }
       },
-      "System.IO.Ports/10.0.16": {
+      "System.IO.Ports/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.IO.Ports.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.IO.Ports.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.IO.Ports.dll"
           }
         }
       },
-      "System.Management/10.0.16": {
+      "System.Management/11.0.0": {
         "dependencies": {
-          "System.CodeDom": "10.0.16"
+          "System.CodeDom": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Management.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Management.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Management.dll"
           }
         }
       },
-      "System.Management.Automation/7.6.11": {
+      "System.Management.Automation/7.7.0": {
         "dependencies": {
           "Microsoft.ApplicationInsights": "2.23.0",
           "Microsoft.Management.Infrastructure": "3.0.0",
-          "Microsoft.PowerShell.CoreCLR.Eventing": "7.6.11",
+          "Microsoft.PowerShell.CoreCLR.Eventing": "7.7.0",
           "Microsoft.PowerShell.Native": "700.0.2",
           "Microsoft.Security.Extensions": "1.4.0",
-          "Microsoft.Win32.Registry.AccessControl": "10.0.16",
+          "Microsoft.Win32.Registry.AccessControl": "11.0.0",
           "Newtonsoft.Json": "13.0.4",
-          "System.CodeDom": "10.0.16",
-          "System.Configuration.ConfigurationManager": "10.0.16",
-          "System.Diagnostics.EventLog": "10.0.16",
-          "System.DirectoryServices": "10.0.16",
-          "System.Management": "10.0.16",
-          "System.Security.Cryptography.Pkcs": "10.0.16",
-          "System.Security.Cryptography.ProtectedData": "10.0.16",
-          "System.Security.Permissions": "10.0.16",
-          "System.Windows.Extensions": "10.0.16"
+          "System.CodeDom": "11.0.0",
+          "System.Configuration.ConfigurationManager": "11.0.0",
+          "System.Diagnostics.EventLog": "11.0.0",
+          "System.DirectoryServices": "11.0.0",
+          "System.Management": "11.0.0",
+          "System.Security.Cryptography.Pkcs": "11.0.0",
+          "System.Security.Cryptography.ProtectedData": "11.0.0",
+          "System.Security.Permissions": "11.0.0",
+          "System.Windows.Extensions": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Management.Automation.dll": {
-            "assemblyVersion": "7.6.0.500",
-            "fileVersion": "7.6.11.500",
+          "runtimes/win/lib/net11.0/System.Management.Automation.dll": {
+            "assemblyVersion": "7.7.0.500",
+            "fileVersion": "7.7.0.500",
             "localPath": "System.Management.Automation.dll"
           }
         }
       },
-      "System.Net.Http.WinHttpHandler/10.0.16": {
+      "System.Net.Http.WinHttpHandler/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Net.Http.WinHttpHandler.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Net.Http.WinHttpHandler.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Net.Http.WinHttpHandler.dll"
           }
         }
       },
-      "System.Reflection.Context/10.0.16": {
+      "System.Reflection.Context/11.0.0": {
         "runtime": {
-          "lib/net10.0/System.Reflection.Context.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Reflection.Context.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Reflection.Context.dll"
           }
         }
       },
-      "System.Runtime.Caching/10.0.16": {
+      "System.Runtime.Caching/11.0.0": {
         "dependencies": {
-          "System.Configuration.ConfigurationManager": "10.0.16"
+          "System.Configuration.ConfigurationManager": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Runtime.Caching.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Runtime.Caching.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Runtime.Caching.dll"
           }
         }
       },
-      "System.Security.Cryptography.Pkcs/10.0.16": {
+      "System.Security.Cryptography.Pkcs/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Security.Cryptography.Pkcs.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Security.Cryptography.Pkcs.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Security.Cryptography.Pkcs.dll"
           }
         }
       },
-      "System.Security.Cryptography.ProtectedData/10.0.16": {
+      "System.Security.Cryptography.ProtectedData/11.0.0": {
         "runtime": {
-          "lib/net10.0/System.Security.Cryptography.ProtectedData.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Security.Cryptography.ProtectedData.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Security.Cryptography.ProtectedData.dll"
           }
         }
       },
-      "System.Security.Cryptography.Xml/10.0.16": {
+      "System.Security.Cryptography.Xml/11.0.0": {
         "dependencies": {
-          "System.Security.Cryptography.Pkcs": "10.0.16"
+          "System.Security.Cryptography.Pkcs": "11.0.0"
         },
         "runtime": {
-          "lib/net10.0/System.Security.Cryptography.Xml.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Security.Cryptography.Xml.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Security.Cryptography.Xml.dll"
           }
         }
       },
-      "System.Security.Permissions/10.0.16": {
+      "System.Security.Permissions/11.0.0": {
         "dependencies": {
-          "System.Windows.Extensions": "10.0.16"
+          "System.Windows.Extensions": "11.0.0"
         },
         "runtime": {
-          "lib/net10.0/System.Security.Permissions.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.Security.Permissions.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Security.Permissions.dll"
           }
         }
@@ -759,8 +757,8 @@
       },
       "System.ServiceModel.Primitives/10.0.652802": {
         "dependencies": {
-          "Microsoft.Extensions.ObjectPool": "10.0.16",
-          "System.Security.Cryptography.Xml": "10.0.16"
+          "Microsoft.Extensions.ObjectPool": "11.0.0",
+          "System.Security.Cryptography.Xml": "11.0.0"
         },
         "runtime": {
           "lib/net10.0/System.ServiceModel.Duplex.dll": {
@@ -785,32 +783,32 @@
           }
         }
       },
-      "System.ServiceModel.Syndication/10.0.16": {
+      "System.ServiceModel.Syndication/11.0.0": {
         "runtime": {
-          "lib/net10.0/System.ServiceModel.Syndication.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "lib/net11.0/System.ServiceModel.Syndication.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.ServiceModel.Syndication.dll"
           }
         }
       },
-      "System.ServiceProcess.ServiceController/10.0.16": {
+      "System.ServiceProcess.ServiceController/11.0.0": {
         "dependencies": {
-          "System.Diagnostics.EventLog": "10.0.16"
+          "System.Diagnostics.EventLog": "11.0.0"
         },
         "runtime": {
-          "runtimes/win/lib/net10.0/System.ServiceProcess.ServiceController.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.ServiceProcess.ServiceController.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.ServiceProcess.ServiceController.dll"
           }
         }
       },
-      "System.Speech/10.0.16": {
+      "System.Speech/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Speech.dll": {
-            "assemblyVersion": "10.0.0.16",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Speech.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Speech.dll"
           }
         }
@@ -824,11 +822,11 @@
           }
         }
       },
-      "System.Windows.Extensions/10.0.16": {
+      "System.Windows.Extensions/11.0.0": {
         "runtime": {
-          "runtimes/win/lib/net10.0/System.Windows.Extensions.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.1626.57010",
+          "runtimes/win/lib/net11.0/System.Windows.Extensions.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.53018",
             "localPath": "System.Windows.Extensions.dll"
           }
         }
@@ -869,12 +867,12 @@
       "path": "jsonschema.net/7.4.0",
       "hashPath": "jsonschema.net.7.4.0.nupkg.sha512"
     },
-    "Markdig.Signed/0.44.0": {
+    "Markdig.Signed/1.3.2": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-mNxf8HrQA/clO8usqQhVc0BGlw0bJtZ76dic5KZGBPJZDX4UR67Jglwilkp5A//gPSMwcoY5EjLPppkZ/B4IMg==",
-      "path": "markdig.signed/0.44.0",
-      "hashPath": "markdig.signed.0.44.0.nupkg.sha512"
+      "sha512": "sha512-/jLOqXweEraazzn497/vJhbnHxjRfStMc6IOC9cHlBmlm03Mj50WOXdxX28bnAnk/wevjWQYnxrXMD5PKfxYYA==",
+      "path": "markdig.signed/1.3.2",
+      "hashPath": "markdig.signed.1.3.2.nupkg.sha512"
     },
     "Microsoft.ApplicationInsights/2.23.0": {
       "type": "package",
@@ -883,33 +881,33 @@
       "path": "microsoft.applicationinsights/2.23.0",
       "hashPath": "microsoft.applicationinsights.2.23.0.nupkg.sha512"
     },
-    "Microsoft.Bcl.AsyncInterfaces/10.0.16": {
+    "Microsoft.Bcl.AsyncInterfaces/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-7Fwh7T05No/iZs7TrNhld6/un77sPV7I5sPW3liBQRtmdEMUGS+tpb6IutuvZ0ylpqBYFvuY/hPCUTswVweFQA==",
-      "path": "microsoft.bcl.asyncinterfaces/10.0.16",
-      "hashPath": "microsoft.bcl.asyncinterfaces.10.0.16.nupkg.sha512"
+      "sha512": "sha512-Uw3pD0oeX6kNS+pa8U9VaqUh3tcdQeY/cUILF89zDLeYgvfat0pzIi9kjK1nkA9u+3R7ZtAY9GsU1cgqVS+u4A==",
+      "path": "microsoft.bcl.asyncinterfaces/11.0.0",
+      "hashPath": "microsoft.bcl.asyncinterfaces.11.0.0.nupkg.sha512"
     },
-    "Microsoft.CodeAnalysis.Common/5.0.0": {
+    "Microsoft.CodeAnalysis.Common/5.9.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-ZXRAdvH6GiDeHRyd3q/km8Z44RoM6FBWHd+gen/la81mVnAdHTEsEkO5J0TCNXBymAcx5UYKt5TvgKBhaLJEow==",
-      "path": "microsoft.codeanalysis.common/5.0.0",
-      "hashPath": "microsoft.codeanalysis.common.5.0.0.nupkg.sha512"
+      "sha512": "sha512-IYaIaUWdIx539AReKZOBEqTskFusZfCh/wFSPilDvCn5Say8MegLw2LONcSIcVy+v3Gzv53qYBspgvBGSErfbQ==",
+      "path": "microsoft.codeanalysis.common/5.9.0",
+      "hashPath": "microsoft.codeanalysis.common.5.9.0.nupkg.sha512"
     },
-    "Microsoft.CodeAnalysis.CSharp/5.0.0": {
+    "Microsoft.CodeAnalysis.CSharp/5.9.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-5DSyJ9bk+ATuDy7fp2Zt0mJStDVKbBoiz1DyfAwSa+k4H4IwykAUcV3URelw5b8/iVbfSaOwkwmPUZH6opZKCw==",
-      "path": "microsoft.codeanalysis.csharp/5.0.0",
-      "hashPath": "microsoft.codeanalysis.csharp.5.0.0.nupkg.sha512"
+      "sha512": "sha512-7JGDA0UT1+h7k9ZcA3rF4eFC8+QPq1xyYaXxag4p8r/zzPurEJxvdi7aM+MRL/SfP7XADXpWF/pl/eUYXOq/ww==",
+      "path": "microsoft.codeanalysis.csharp/5.9.0",
+      "hashPath": "microsoft.codeanalysis.csharp.5.9.0.nupkg.sha512"
     },
-    "Microsoft.Extensions.ObjectPool/10.0.16": {
+    "Microsoft.Extensions.ObjectPool/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-kPpmkzKGwPO9YZOCzsUhJCjEDGXTQVMKZKag1qRG18Fhj+0A2PJbROzjzwfxVsNqA44FH6EJwNzNI42GEY+NWg==",
-      "path": "microsoft.extensions.objectpool/10.0.16",
-      "hashPath": "microsoft.extensions.objectpool.10.0.16.nupkg.sha512"
+      "sha512": "sha512-RdBrj+XP4290tK/fegTdMQQkHLflX6ir2NagnjOGbi8T4QF+Vsz8To11xp2zy6sjp7eQVv/XXYGH2hZ43FED/w==",
+      "path": "microsoft.extensions.objectpool/11.0.0",
+      "hashPath": "microsoft.extensions.objectpool.11.0.0.nupkg.sha512"
     },
     "Microsoft.Management.Infrastructure/3.0.0": {
       "type": "package",
@@ -918,12 +916,12 @@
       "path": "microsoft.management.infrastructure/3.0.0",
       "hashPath": "microsoft.management.infrastructure.3.0.0.nupkg.sha512"
     },
-    "Microsoft.Management.Infrastructure.CimCmdlets/7.6.11": {
+    "Microsoft.Management.Infrastructure.CimCmdlets/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-D+Hj00Wvp5MKTzJd2Kxl8cmfD7W/584XIcV43SAkHHe2MrRBSf4f7cCD7pw9M4LCDGittMuAm7MX45yKFLtmJQ==",
-      "path": "microsoft.management.infrastructure.cimcmdlets/7.6.11",
-      "hashPath": "microsoft.management.infrastructure.cimcmdlets.7.6.11.nupkg.sha512"
+      "sha512": "sha512-3CcBZ5FCKpcY2FlyjJgi+64PQaHz2tXi/CeX1tcwu70XM3h3tYyLb1+3lM3i7yZBFO8bz9oHFTPiHUC+dYBl9w==",
+      "path": "microsoft.management.infrastructure.cimcmdlets/7.7.0",
+      "hashPath": "microsoft.management.infrastructure.cimcmdlets.7.7.0.nupkg.sha512"
     },
     "Microsoft.Management.Infrastructure.Runtime.Win/3.0.0": {
       "type": "package",
@@ -932,40 +930,40 @@
       "path": "microsoft.management.infrastructure.runtime.win/3.0.0",
       "hashPath": "microsoft.management.infrastructure.runtime.win.3.0.0.nupkg.sha512"
     },
-    "Microsoft.PowerShell.Commands.Diagnostics/7.6.11": {
+    "Microsoft.PowerShell.Commands.Diagnostics/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-dCe5foiZpOsu+WOwgKAHJCpcElPjVq5bNAnUTVhhDk6+pASxjJsVl7JtwUYflFtZ84e5TSDjTeyIGPZRwckJwA==",
-      "path": "microsoft.powershell.commands.diagnostics/7.6.11",
-      "hashPath": "microsoft.powershell.commands.diagnostics.7.6.11.nupkg.sha512"
+      "sha512": "sha512-mBLsoe3GgjMl43X/wnMs/VTUWWi/dgVUjMXxNuZeMAMJLOjGKjH54rX92tr8X4Lx2uxfEJd5x16ebIb1drD/+g==",
+      "path": "microsoft.powershell.commands.diagnostics/7.7.0",
+      "hashPath": "microsoft.powershell.commands.diagnostics.7.7.0.nupkg.sha512"
     },
-    "Microsoft.PowerShell.Commands.Management/7.6.11": {
+    "Microsoft.PowerShell.Commands.Management/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-JNJRWxvKQ4lrTtdgkK48VpwrHi/wp+YV0Fy+r9nuEoTQCuTTo0r3B3SEffkP5kc7Ky2cNsbVnyopbTvHH2/aEA==",
-      "path": "microsoft.powershell.commands.management/7.6.11",
-      "hashPath": "microsoft.powershell.commands.management.7.6.11.nupkg.sha512"
+      "sha512": "sha512-7NknvqR4KKWwls+B64z28vqxE96y3gsRpCes7lctIDOr2Op6VeQoKjEyU0txDtLYK9i8kimbdxxRlLEWGegb8A==",
+      "path": "microsoft.powershell.commands.management/7.7.0",
+      "hashPath": "microsoft.powershell.commands.management.7.7.0.nupkg.sha512"
     },
-    "Microsoft.PowerShell.Commands.Utility/7.6.11": {
+    "Microsoft.PowerShell.Commands.Utility/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-rf8ptBUxD8ladkIyiu3/jsJPE+edx0PIoyLe7+4UpUBo1crtTMfiMlzAyYLY8Byyx3RueUsNagTu1QfLHD5SCw==",
-      "path": "microsoft.powershell.commands.utility/7.6.11",
-      "hashPath": "microsoft.powershell.commands.utility.7.6.11.nupkg.sha512"
+      "sha512": "sha512-27QPeGKi/clcuQU9c7x0ALTebfFNagDhci+J3zb/GGIC86PQiPNIPEJOu7T+NkTOpFDFVdz8x+rYbGdtnWngSQ==",
+      "path": "microsoft.powershell.commands.utility/7.7.0",
+      "hashPath": "microsoft.powershell.commands.utility.7.7.0.nupkg.sha512"
     },
-    "Microsoft.PowerShell.ConsoleHost/7.6.11": {
+    "Microsoft.PowerShell.ConsoleHost/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-LapPFNfsIrU1/5aaXUzLpo5VnAeEYoONcFkp9EMAlkYdkSz+uZ3uVevbzt+dYSWXQ5o0bfdrKvq4fu1UmvlVaQ==",
-      "path": "microsoft.powershell.consolehost/7.6.11",
-      "hashPath": "microsoft.powershell.consolehost.7.6.11.nupkg.sha512"
+      "sha512": "sha512-QaICAg/hPpJiG3vPLvHHxpHR4P+T9wcJWtxB/0w2feoBfZ6hbABNeQJv4G9MmcbFYsWF40HNk0pld6ZcwztERA==",
+      "path": "microsoft.powershell.consolehost/7.7.0",
+      "hashPath": "microsoft.powershell.consolehost.7.7.0.nupkg.sha512"
     },
-    "Microsoft.PowerShell.CoreCLR.Eventing/7.6.11": {
+    "Microsoft.PowerShell.CoreCLR.Eventing/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-bg8F4NoA52tJiBsqDKVhmcb7XFwMSNsxVn9ZHGdilA215Of3g+29JrTAeBMwV7ZEzD/3eG7hx9BWtVmFTRj6rg==",
-      "path": "microsoft.powershell.coreclr.eventing/7.6.11",
-      "hashPath": "microsoft.powershell.coreclr.eventing.7.6.11.nupkg.sha512"
+      "sha512": "sha512-eKObYkoaTyCiGIFojyjopfgX8j6guyIqw/TVxdf52HxVCt4I2a/BJEgmBDaqPjEu50U+ZB8sk/updrHmxerunA==",
+      "path": "microsoft.powershell.coreclr.eventing/7.7.0",
+      "hashPath": "microsoft.powershell.coreclr.eventing.7.7.0.nupkg.sha512"
     },
     "Microsoft.PowerShell.MarkdownRender/7.2.1": {
       "type": "package",
@@ -981,19 +979,19 @@
       "path": "microsoft.powershell.native/700.0.2",
       "hashPath": "microsoft.powershell.native.700.0.2.nupkg.sha512"
     },
-    "Microsoft.PowerShell.SDK/7.6.11": {
+    "Microsoft.PowerShell.SDK/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-Ho+HdMEvrcjscwfcZ7hwH9+sW9VmFZic3BmX2gp5BUPdoKWNDYzkZhmJkyd8SHE1ITgWhsrtEOOPy1/rBIvo6A==",
-      "path": "microsoft.powershell.sdk/7.6.11",
-      "hashPath": "microsoft.powershell.sdk.7.6.11.nupkg.sha512"
+      "sha512": "sha512-6sOWMf7XysPzsaPGllhdpJt6cuHQP1T/hMYnyuNUcq9vtmS8ZqQe7FbIB5CCJQn9rY1gUe6LE/4DbaYSVdxlcg==",
+      "path": "microsoft.powershell.sdk/7.7.0",
+      "hashPath": "microsoft.powershell.sdk.7.7.0.nupkg.sha512"
     },
-    "Microsoft.PowerShell.Security/7.6.11": {
+    "Microsoft.PowerShell.Security/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-fWbWmmuf//FNCctgp9QncMBboMXG+7hh+kDpbjAwHedfLvVMP0euRNMMKKE4ZpeF40j4Jcb7tLXm3NGamFYZXQ==",
-      "path": "microsoft.powershell.security/7.6.11",
-      "hashPath": "microsoft.powershell.security.7.6.11.nupkg.sha512"
+      "sha512": "sha512-SdDcLn4QiJbhLpjP+dzXp4pweeJp3yBbsj+nJVyYTARj4k96SBXVpRmRXf+C+qX6eXxBvjXJkvfFww85AoGd6Q==",
+      "path": "microsoft.powershell.security/7.7.0",
+      "hashPath": "microsoft.powershell.security.7.7.0.nupkg.sha512"
     },
     "Microsoft.Security.Extensions/1.4.0": {
       "type": "package",
@@ -1002,40 +1000,40 @@
       "path": "microsoft.security.extensions/1.4.0",
       "hashPath": "microsoft.security.extensions.1.4.0.nupkg.sha512"
     },
-    "Microsoft.Win32.Registry.AccessControl/10.0.16": {
+    "Microsoft.Win32.Registry.AccessControl/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-tHNhTdQuNTF+XMXX13rbIv/AX9R0NZWbMPtxW4xLN4u86OsIL4fgufb4katwCNc/UrRci2HkT+4oGxDmPnCKKg==",
-      "path": "microsoft.win32.registry.accesscontrol/10.0.16",
-      "hashPath": "microsoft.win32.registry.accesscontrol.10.0.16.nupkg.sha512"
+      "sha512": "sha512-IPccCnrcw/ft8OCncTasOsmhaI8LJYd9L7YiClQVEAElC8tgbfXpliDHT7fp6RxSDXEAmIPx2KUP3BmKOiv6tQ==",
+      "path": "microsoft.win32.registry.accesscontrol/11.0.0",
+      "hashPath": "microsoft.win32.registry.accesscontrol.11.0.0.nupkg.sha512"
     },
-    "Microsoft.Win32.SystemEvents/10.0.16": {
+    "Microsoft.Win32.SystemEvents/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-42Q0BGcml/MkSJDXWQAU2uUmnk+60HqjhTEq/arL5luwNP1m8pHowCR4Nzr+LIFYtnvD10yUIJOfmiM27LVXMA==",
-      "path": "microsoft.win32.systemevents/10.0.16",
-      "hashPath": "microsoft.win32.systemevents.10.0.16.nupkg.sha512"
+      "sha512": "sha512-cI7p6SRuPcNTsgoryUpb367r1DhE+69l5XZeAS1UmyU293gwkguh2LPMiCg0YlZUZxBx0CPfXqI59Q/20Dlnvg==",
+      "path": "microsoft.win32.systemevents/11.0.0",
+      "hashPath": "microsoft.win32.systemevents.11.0.0.nupkg.sha512"
     },
-    "Microsoft.Windows.Compatibility/10.0.16": {
+    "Microsoft.Windows.Compatibility/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-bZq/bZLO94YYYcp/tB/cAcKFk+tqBF9zPGIxQLx90vPJPulyNM7SWZnS09KXaHbK4gQ9t8NnykHcEUUP8uWiqg==",
-      "path": "microsoft.windows.compatibility/10.0.16",
-      "hashPath": "microsoft.windows.compatibility.10.0.16.nupkg.sha512"
+      "sha512": "sha512-3lgIIrw32rNSLEQ4vPeYZy5O8AY0BT1IpHzAZog4eumgukCVHMPT3wvNFATlDjUAKgR5cDJfdd84ANSO6h164g==",
+      "path": "microsoft.windows.compatibility/11.0.0",
+      "hashPath": "microsoft.windows.compatibility.11.0.0.nupkg.sha512"
     },
-    "Microsoft.WSMan.Management/7.6.11": {
+    "Microsoft.WSMan.Management/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-AiPzTz7c+XHPGBJL6ospiugskg5sGcRtAZQImj+KCGftKLFAAkR3DNQT8a8wzFDTmHu4sN56iZGoBlSquOz9ww==",
-      "path": "microsoft.wsman.management/7.6.11",
-      "hashPath": "microsoft.wsman.management.7.6.11.nupkg.sha512"
+      "sha512": "sha512-9heOhkDXczexXFRpomrsbKTKgKcdtDl8SG/damC9lcH/Imw9U5g3wSW4F2yWI9An08/jFF84aV3xqt8RORR4Nw==",
+      "path": "microsoft.wsman.management/7.7.0",
+      "hashPath": "microsoft.wsman.management.7.7.0.nupkg.sha512"
     },
-    "Microsoft.WSMan.Runtime/7.6.11": {
+    "Microsoft.WSMan.Runtime/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-4oz4/2DeDugpwi/RVCIXO7vazwLkIkMP93ePlq8ahEdRybIValC5qnaCSwvYPuAVZXwE2hfbJwybDjgBKJdpEQ==",
-      "path": "microsoft.wsman.runtime/7.6.11",
-      "hashPath": "microsoft.wsman.runtime.7.6.11.nupkg.sha512"
+      "sha512": "sha512-c7NdA0Ak09FDRU/cxGqyjA4caBDXEv1bBn9U+zkBZ8Pmn8YM0Q+5Z3mbYrPo+7Jf9HgWloK7xZHRF4LJL5P7rg==",
+      "path": "microsoft.wsman.runtime/7.7.0",
+      "hashPath": "microsoft.wsman.runtime.7.7.0.nupkg.sha512"
     },
     "Newtonsoft.Json/13.0.4": {
       "type": "package",
@@ -1058,47 +1056,47 @@
       "path": "runtime.win-x64.runtime.native.system.data.sqlclient.sni/4.4.0",
       "hashPath": "runtime.win-x64.runtime.native.system.data.sqlclient.sni.4.4.0.nupkg.sha512"
     },
-    "System.CodeDom/10.0.16": {
+    "System.CodeDom/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-h9R3zkggJXXxK5O4tR1Ile66oqBcGrK30HOF4dku4AflxJTU+suDFUIhBNAl39/w1z0868eRs5OOKZlQaIuZ/A==",
-      "path": "system.codedom/10.0.16",
-      "hashPath": "system.codedom.10.0.16.nupkg.sha512"
+      "sha512": "sha512-jhvI5UbF+HuOQ5k8lyNQN+pM6fn7OSWmVK99qK+EvepjY6Ec+lg3039rvgpvXw+cT135xtzfoPpLbqppois5XA==",
+      "path": "system.codedom/11.0.0",
+      "hashPath": "system.codedom.11.0.0.nupkg.sha512"
     },
-    "System.ComponentModel.Composition/10.0.16": {
+    "System.ComponentModel.Composition/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-JkrOEWeW+kRCSHGvvH77E7mPjer9cmxK+YnZWHq2AhhAwYPZTlQfsKc0XssTuA9+y3ogQjRFCB9f3l2o/D9N3A==",
-      "path": "system.componentmodel.composition/10.0.16",
-      "hashPath": "system.componentmodel.composition.10.0.16.nupkg.sha512"
+      "sha512": "sha512-ea83HInltoEzzFFflCffUDO5CLziy9wNqKaG3t9X29xrFDAmyiNenLZJNbKqHVnnrupWvWSyPFcSN2PDsjfh3A==",
+      "path": "system.componentmodel.composition/11.0.0",
+      "hashPath": "system.componentmodel.composition.11.0.0.nupkg.sha512"
     },
-    "System.ComponentModel.Composition.Registration/10.0.16": {
+    "System.ComponentModel.Composition.Registration/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-bXCWrJ6DMToZB4SD6QObxVA9DCGt9K53vthVoXdLEtoLlh8PXXVSHHmj5vUqPiXaEdcXYxEnKwJeaISiXJE/kw==",
-      "path": "system.componentmodel.composition.registration/10.0.16",
-      "hashPath": "system.componentmodel.composition.registration.10.0.16.nupkg.sha512"
+      "sha512": "sha512-bcwO3T2Vdeucm5u/EW0xhDIVRgkRpP6zPrLPU9Vo7VKWKmMQx91GFSIOEXbjCQobyxp/bbiEP/Hh7MVv8K6ALw==",
+      "path": "system.componentmodel.composition.registration/11.0.0",
+      "hashPath": "system.componentmodel.composition.registration.11.0.0.nupkg.sha512"
     },
-    "System.Configuration.ConfigurationManager/10.0.16": {
+    "System.Configuration.ConfigurationManager/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-67tfauY56OpHOgERYLx+TSR3b8pfFgaGq2dmJ4pBMzEeTMzF/y4lb1z7ifi+zp8X376oZW4zdusK6CyvecjheA==",
-      "path": "system.configuration.configurationmanager/10.0.16",
-      "hashPath": "system.configuration.configurationmanager.10.0.16.nupkg.sha512"
+      "sha512": "sha512-EECIyxAPpkd/qek46ZGH/EyfEJHLS5BUxi627flzzoNsO6e4dpLC68Xj8Nl+YxFcfzBMWLu9/tyRKufbTshBAQ==",
+      "path": "system.configuration.configurationmanager/11.0.0",
+      "hashPath": "system.configuration.configurationmanager.11.0.0.nupkg.sha512"
     },
-    "System.Data.Odbc/10.0.16": {
+    "System.Data.Odbc/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-TytrVVkGVwvFmgnjU1gFLeGGd4NZXVcavERO9M8syr6yP9gyjpSjPffJBDLj9mDCoqRgVedQqAmBTYyWnL4X6A==",
-      "path": "system.data.odbc/10.0.16",
-      "hashPath": "system.data.odbc.10.0.16.nupkg.sha512"
+      "sha512": "sha512-+WLrdPWvj9Hg/Aj5uSO6XoGIOf8IZRSJFObwp50M2gU7bISlZY/gVAf1FCaqzoMDZrRlX2uUyKeQ8LSv9w+JgA==",
+      "path": "system.data.odbc/11.0.0",
+      "hashPath": "system.data.odbc.11.0.0.nupkg.sha512"
     },
-    "System.Data.OleDb/10.0.16": {
+    "System.Data.OleDb/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-/0rC1FWdzSXwlZpRuhEk7EAT5n/ZSdC2bVsjwRW3fBIxGQaRkdSawQTl6gopWPpHdSDfAbNPlAd0IAbovD2SRw==",
-      "path": "system.data.oledb/10.0.16",
-      "hashPath": "system.data.oledb.10.0.16.nupkg.sha512"
+      "sha512": "sha512-/briALEuH4vJGOb57YJ09KCHPTJltyIuqTF4fPywGZrdbsRKiVkqhdIiflqocVTd0nm+wx9Y8MohOX7U9W5x7Q==",
+      "path": "system.data.oledb/11.0.0",
+      "hashPath": "system.data.oledb.11.0.0.nupkg.sha512"
     },
     "System.Data.SqlClient/4.9.1": {
       "type": "package",
@@ -1107,124 +1105,124 @@
       "path": "system.data.sqlclient/4.9.1",
       "hashPath": "system.data.sqlclient.4.9.1.nupkg.sha512"
     },
-    "System.Diagnostics.EventLog/10.0.16": {
+    "System.Diagnostics.EventLog/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-GXiV+e8OfUV0IKyZc103jnnL4UR3t8c1iTopRLO5/vrtI7SvtsdLhLwz94GU7fDT1Z+t9slpfqmj8PDunjUTeA==",
-      "path": "system.diagnostics.eventlog/10.0.16",
-      "hashPath": "system.diagnostics.eventlog.10.0.16.nupkg.sha512"
+      "sha512": "sha512-lKore9DXE1q8o6ss6/M7++xBpn2FMS0axaAypBspYLqY5OT1ZRPLzFGwF18l61aXfXTPpwkx5tYh4zMUHoAv/g==",
+      "path": "system.diagnostics.eventlog/11.0.0",
+      "hashPath": "system.diagnostics.eventlog.11.0.0.nupkg.sha512"
     },
-    "System.Diagnostics.PerformanceCounter/10.0.16": {
+    "System.Diagnostics.PerformanceCounter/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-BU826BzbLTEjkJfLu6ZJtjKaS0Q7uQFjezPPBt3zpn0fa3WhbDITukCTYSe20IDOvQ917yjMQKJGnVygeoMpOQ==",
-      "path": "system.diagnostics.performancecounter/10.0.16",
-      "hashPath": "system.diagnostics.performancecounter.10.0.16.nupkg.sha512"
+      "sha512": "sha512-QyWQ02Soy64/Eom5szs8IGREfzI9THWuRfPaHdqj0rcHQCTaDJSwM8dQCl7q95loehX0E17CC8clYCTwtw0mhA==",
+      "path": "system.diagnostics.performancecounter/11.0.0",
+      "hashPath": "system.diagnostics.performancecounter.11.0.0.nupkg.sha512"
     },
-    "System.DirectoryServices/10.0.16": {
+    "System.DirectoryServices/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-DRlDhWdN0JUzWseZyB1vIcrBlGcy+Mb2T3noIq2kbuf7jr9Dt/NLuwbTLCPAv/oQdNPvkOe1dNukbnpTB7FZ7A==",
-      "path": "system.directoryservices/10.0.16",
-      "hashPath": "system.directoryservices.10.0.16.nupkg.sha512"
+      "sha512": "sha512-2ETbE7cus83JnClSff9TVRiTyo6NW0OcehK59vIxbecY7if9Dw0XYsSG8aiX2NOhMqbbIejP5ZzRhBGObvEzWQ==",
+      "path": "system.directoryservices/11.0.0",
+      "hashPath": "system.directoryservices.11.0.0.nupkg.sha512"
     },
-    "System.DirectoryServices.AccountManagement/10.0.16": {
+    "System.DirectoryServices.AccountManagement/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-7sjpk1G/SUbRMZ728rrS96cp4NMzB12ZlfnZqJ1xpWJLO9H6RJYX9g4248CWRszRgZBO+rp6KrsvGSJzcnSFFQ==",
-      "path": "system.directoryservices.accountmanagement/10.0.16",
-      "hashPath": "system.directoryservices.accountmanagement.10.0.16.nupkg.sha512"
+      "sha512": "sha512-XyqedAwcDdqdXjx2Q5XImXRgAN081ELrz0iINPmEypSXTpVGFhqU1kTDoq2fo23Ar+e8Mu5bf6yFwaH+UsNPfw==",
+      "path": "system.directoryservices.accountmanagement/11.0.0",
+      "hashPath": "system.directoryservices.accountmanagement.11.0.0.nupkg.sha512"
     },
-    "System.DirectoryServices.Protocols/10.0.16": {
+    "System.DirectoryServices.Protocols/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-W/0fvj3BmSsMCFvh/0nCxqDqNP95Kj1QBlRdBg1nncUziFM5RLCFqoMKMc7ETKhPTdyq82LleXWSI1nwusDztA==",
-      "path": "system.directoryservices.protocols/10.0.16",
-      "hashPath": "system.directoryservices.protocols.10.0.16.nupkg.sha512"
+      "sha512": "sha512-gmes+wSLYzyp0lh05nIox1qhWAHt71GKWHycDRhkwgULlaSRh5icX9SuGMooLQ9N95Bn21iJkPFy3mqfBvPUrw==",
+      "path": "system.directoryservices.protocols/11.0.0",
+      "hashPath": "system.directoryservices.protocols.11.0.0.nupkg.sha512"
     },
-    "System.Drawing.Common/10.0.16": {
+    "System.Drawing.Common/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-89q+y+ngrh2WIkNgrss401jZIfbNc2vMcgTwJPJY5DyDqKHDIZgn3wXo0zNyt8emEU5PiWb4GKm1z/arHPyfVw==",
-      "path": "system.drawing.common/10.0.16",
-      "hashPath": "system.drawing.common.10.0.16.nupkg.sha512"
+      "sha512": "sha512-oF5GQr2bzXFe3urMHTPRykuS+OcW2AJOZ2YGBcAqsctQ+2JE7l7Kxqup33ZpM3C2Yfdjurts2fNZL2qnHfY4JA==",
+      "path": "system.drawing.common/11.0.0",
+      "hashPath": "system.drawing.common.11.0.0.nupkg.sha512"
     },
-    "System.IO.Packaging/10.0.16": {
+    "System.IO.Packaging/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-OX8OTPgl/Pwilq55fhhhq7bq2wdsSdJdSMLP4JOoBtGMHuDKVxo8Aey/UrcOlkfcC7yEjM5TIB/iS0UjfoMJLA==",
-      "path": "system.io.packaging/10.0.16",
-      "hashPath": "system.io.packaging.10.0.16.nupkg.sha512"
+      "sha512": "sha512-OGuoYphprhaXgQgzsCgLVpTn8STkTxFmf1Rv/2zkMMFsz1AsB4pYdUgDS2xAsByA2w3rsOphnaR12xJE3pUWeg==",
+      "path": "system.io.packaging/11.0.0",
+      "hashPath": "system.io.packaging.11.0.0.nupkg.sha512"
     },
-    "System.IO.Ports/10.0.16": {
+    "System.IO.Ports/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-/c1uWGUTXY+WILQ9T3KdvVljITWZGnzdxPkediaZtYykDtg8wYvey4AHYGqDDx4D+7rD5IoiwssfwBz/8KsX8w==",
-      "path": "system.io.ports/10.0.16",
-      "hashPath": "system.io.ports.10.0.16.nupkg.sha512"
+      "sha512": "sha512-r6Zd/Hlh8w3zM9Mwtc+r96B5lVHXcLTWXS1fiEn16R4jMzRwdz+b43o7MhafZkXZTPVjlMGxqEYo27SZY94dbw==",
+      "path": "system.io.ports/11.0.0",
+      "hashPath": "system.io.ports.11.0.0.nupkg.sha512"
     },
-    "System.Management/10.0.16": {
+    "System.Management/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-x6pnKN/1OSWUGo5PHHvu6ataKhHfUmAEZMfjrlvyF7y7bOIdOXhEXDDHOo47LfzS2QMO+sjdghMwr7hjlUTy4Q==",
-      "path": "system.management/10.0.16",
-      "hashPath": "system.management.10.0.16.nupkg.sha512"
+      "sha512": "sha512-8x+8Jt/ASauIThRh7yT+kwiR7xmWbPMtTJ3p36EalBuOQZsq6NCqVejO3tlXaYQGb337zOATzrBqAzLgLa86Cg==",
+      "path": "system.management/11.0.0",
+      "hashPath": "system.management.11.0.0.nupkg.sha512"
     },
-    "System.Management.Automation/7.6.11": {
+    "System.Management.Automation/7.7.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-px41XrqtcZUAQtEwBB4kxIzMB3zLfnhcKqJK/ajT8kqBjQmkm720YxDAfCG0hWOlDtIqyqzrRoxiBq/1FkmOZQ==",
-      "path": "system.management.automation/7.6.11",
-      "hashPath": "system.management.automation.7.6.11.nupkg.sha512"
+      "sha512": "sha512-GIEqtwHbZfz9HlDS2FeQVj0vhcejEavPk0xlcvapvjGxDuhXkPCyVB7JFf/1lP38I+z6TA5jOWFWnHf+/ND2Vg==",
+      "path": "system.management.automation/7.7.0",
+      "hashPath": "system.management.automation.7.7.0.nupkg.sha512"
     },
-    "System.Net.Http.WinHttpHandler/10.0.16": {
+    "System.Net.Http.WinHttpHandler/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-bqZhhNJw+GROFqXDplLGnpE0HXuWSMI88jHNz1b66t+sgfpCnVkmIwZgVr/ErrtBTS+OvFCH7NXnBqTxnlqQAw==",
-      "path": "system.net.http.winhttphandler/10.0.16",
-      "hashPath": "system.net.http.winhttphandler.10.0.16.nupkg.sha512"
+      "sha512": "sha512-Szu9U+ADdDWalHutSwgwH3FppfxLUByD7oIdnO87IYd1JzPdzabZEAhdBQdXTwYCwwGK0K2DCVZ4uzyWRmLUIA==",
+      "path": "system.net.http.winhttphandler/11.0.0",
+      "hashPath": "system.net.http.winhttphandler.11.0.0.nupkg.sha512"
     },
-    "System.Reflection.Context/10.0.16": {
+    "System.Reflection.Context/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-fb7qbZcwKtAfvP+JTZwUwNvAbxQRmWwoQu7a43qkQGizs49eM1WtKGSCff1EiATPpW1F0DJaWLD9Mv9C64bfdQ==",
-      "path": "system.reflection.context/10.0.16",
-      "hashPath": "system.reflection.context.10.0.16.nupkg.sha512"
+      "sha512": "sha512-8uFJ/ULEYd/fFBQ9CfOjVTPhAJU7yNuspgE8oEJ6k2nV+vlXG3n+dlE/u1RvY9bZYHQCywbTs7j4fc6OK6khGA==",
+      "path": "system.reflection.context/11.0.0",
+      "hashPath": "system.reflection.context.11.0.0.nupkg.sha512"
     },
-    "System.Runtime.Caching/10.0.16": {
+    "System.Runtime.Caching/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-68XLkBGHssfTPRPOeN9JCeyb0O3qX4DVqUKitiGZUYF3FqfUTygDwVbHB7vPyMZChs8FB5cMglLGLF4efh091g==",
-      "path": "system.runtime.caching/10.0.16",
-      "hashPath": "system.runtime.caching.10.0.16.nupkg.sha512"
+      "sha512": "sha512-sKmL3b0me8Az0RRwQ+2drsWwCrRrOBMtJ+jy/Yy4wpr+ZflGyus/bU/tYzVfYtn/5Q7+NAjFL7xZItB6aFGk8A==",
+      "path": "system.runtime.caching/11.0.0",
+      "hashPath": "system.runtime.caching.11.0.0.nupkg.sha512"
     },
-    "System.Security.Cryptography.Pkcs/10.0.16": {
+    "System.Security.Cryptography.Pkcs/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag==",
-      "path": "system.security.cryptography.pkcs/10.0.16",
-      "hashPath": "system.security.cryptography.pkcs.10.0.16.nupkg.sha512"
+      "sha512": "sha512-G8mTjSWrwaPJ2bJRbKuI4ZqdKUYcANK0KtNH3s8/va3nXiF/Pk/yhv2R17rv5PBKJO5+ZXDyhTnZXh0W9v0J8w==",
+      "path": "system.security.cryptography.pkcs/11.0.0",
+      "hashPath": "system.security.cryptography.pkcs.11.0.0.nupkg.sha512"
     },
-    "System.Security.Cryptography.ProtectedData/10.0.16": {
+    "System.Security.Cryptography.ProtectedData/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw==",
-      "path": "system.security.cryptography.protecteddata/10.0.16",
-      "hashPath": "system.security.cryptography.protecteddata.10.0.16.nupkg.sha512"
+      "sha512": "sha512-iS9iyAMwLDPFBzTdcREDkzRBYmwy7aENYl7EXxAvnNJNCbl7+UVRgJfWaVLtVjSeDmT3JIItgGODmuAPljXFww==",
+      "path": "system.security.cryptography.protecteddata/11.0.0",
+      "hashPath": "system.security.cryptography.protecteddata.11.0.0.nupkg.sha512"
     },
-    "System.Security.Cryptography.Xml/10.0.16": {
+    "System.Security.Cryptography.Xml/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-hto53GVoG8gclyE8vo4uagoksQy8GkonohT+U8hV4CRaloAudIwavIhjTXPBphV3aRjGp/W6nKCk/OKo8OnvSg==",
-      "path": "system.security.cryptography.xml/10.0.16",
-      "hashPath": "system.security.cryptography.xml.10.0.16.nupkg.sha512"
+      "sha512": "sha512-RfXWeKcljjYZx5l/4i+6V4G8jP690jbHDhg4Wa/tNdNWvXn/c0WyyQySbpYLTuXB0fqzfttPoBCWMc8DFJNQzA==",
+      "path": "system.security.cryptography.xml/11.0.0",
+      "hashPath": "system.security.cryptography.xml.11.0.0.nupkg.sha512"
     },
-    "System.Security.Permissions/10.0.16": {
+    "System.Security.Permissions/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-oD5oKmYx92VtktdorXlv+EgMq8pGOp93djizjJOzI9GO7OaT46UaUMh431h2sVtFL3utxQ7FfSbdh0WdORD4JA==",
-      "path": "system.security.permissions/10.0.16",
-      "hashPath": "system.security.permissions.10.0.16.nupkg.sha512"
+      "sha512": "sha512-PmjRR8du1MG6vH9KG7tmFwD+jx/mNIgRgM5b1TCkEJYBerWMeYvIk/Hriir2owAjUWnTnZOkE0r5+GUCKZ8m4A==",
+      "path": "system.security.permissions/11.0.0",
+      "hashPath": "system.security.permissions.11.0.0.nupkg.sha512"
     },
     "System.ServiceModel.Http/10.0.652802": {
       "type": "package",
@@ -1254,26 +1252,26 @@
       "path": "system.servicemodel.primitives/10.0.652802",
       "hashPath": "system.servicemodel.primitives.10.0.652802.nupkg.sha512"
     },
-    "System.ServiceModel.Syndication/10.0.16": {
+    "System.ServiceModel.Syndication/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-9P0QnqPinnXy9tFToBvntYQhQhq2k/xUVw97kfo1uBrHqsVckGX9Z+3x6YG1tTx02uciT6o1QYA3aosMM3p3cg==",
-      "path": "system.servicemodel.syndication/10.0.16",
-      "hashPath": "system.servicemodel.syndication.10.0.16.nupkg.sha512"
+      "sha512": "sha512-RnkcaURU+HnI0abs8UPA5BPf7xzjeXNX8JYUDm82jFd+fhf7BisngGiRrKET/QCN/OZ10fy+28jblXceM5o+EA==",
+      "path": "system.servicemodel.syndication/11.0.0",
+      "hashPath": "system.servicemodel.syndication.11.0.0.nupkg.sha512"
     },
-    "System.ServiceProcess.ServiceController/10.0.16": {
+    "System.ServiceProcess.ServiceController/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-EWa8OLhEQfLMfAfPlGvZZeahZCmNB4FMbXf75gpsZO1QX9w3V2v0sNujKkFB4Kh20qmhGCU0OeY4Vt4BqeMcMA==",
-      "path": "system.serviceprocess.servicecontroller/10.0.16",
-      "hashPath": "system.serviceprocess.servicecontroller.10.0.16.nupkg.sha512"
+      "sha512": "sha512-i+z1zYbJ4zOkrsESalw2RzZ3gCPRT7+KxmTjsgKWPg0tX+20s7lq5oQ5zV3FdmXOWqFt0aiAo9cL/XjG1D5Gsw==",
+      "path": "system.serviceprocess.servicecontroller/11.0.0",
+      "hashPath": "system.serviceprocess.servicecontroller.11.0.0.nupkg.sha512"
     },
-    "System.Speech/10.0.16": {
+    "System.Speech/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-QbTte2DjebKrpVEOA68Z5KkiQcfXCYi7trC5SAzsVduRQt8f92TblzsyOYP7/0vx23vg7+RoXG5dhmEaS9xu5w==",
-      "path": "system.speech/10.0.16",
-      "hashPath": "system.speech.10.0.16.nupkg.sha512"
+      "sha512": "sha512-IPmCaO5CZwnSemycYZy7SdSoNaffenR5OroaAb9WxwZvW+2a/vw4MP5rnMFgMvLGI8z/QqXGgKDTeIbQw5rcyg==",
+      "path": "system.speech/11.0.0",
+      "hashPath": "system.speech.11.0.0.nupkg.sha512"
     },
     "System.Web.Services.Description/8.1.2": {
       "type": "package",
@@ -1282,12 +1280,12 @@
       "path": "system.web.services.description/8.1.2",
       "hashPath": "system.web.services.description.8.1.2.nupkg.sha512"
     },
-    "System.Windows.Extensions/10.0.16": {
+    "System.Windows.Extensions/11.0.0": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-779MhnPxuVN+axeFWTOXiRDKZnu6dGi1eusn7blO2EdRrAvozjmvIoev+qpI6Q+u5Fim0cnHRWUQRUiAbnpTCw==",
-      "path": "system.windows.extensions/10.0.16",
-      "hashPath": "system.windows.extensions.10.0.16.nupkg.sha512"
+      "sha512": "sha512-9EYOymbt+//ukPW2IAgQHQwsSK3KKhn6Oz0W3tDgvg76cH22pVkAHXu4Ha8w3x723zb4cr1K39Wc2oyTxuFS3A==",
+      "path": "system.windows.extensions/11.0.0",
+      "hashPath": "system.windows.extensions.11.0.0.nupkg.sha512"
     }
   }
 }
