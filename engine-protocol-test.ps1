@@ -18,8 +18,12 @@
 #
 # Exits 0 when every check passes, 1 with a list of the ones that did not. Written for Windows
 # PowerShell 5.1: no `u{...}` escapes, no goto, the record separators built from their codes.
-# It runs under pwsh on Linux and macOS too, where the checks that name a Windows-only cmdlet -
-# Get-Service is the one - fail because there is no such command there.
+#
+# It also runs under pwsh on Linux and macOS, where the SDK ships only the portable subset of the
+# modules: around 300 commands instead of the four thousand a Windows install has, and no service
+# cmdlets at all. So the two checks that count commands are rebased per platform, and the block
+# that describes Get-Service is skipped where there is no such command - a port test that fails
+# for the absence of a Windows feature says nothing about the port.
 #
 #   powershell -NoProfile -File .\engine-protocol-test.ps1
 #   powershell -NoProfile -File .\engine-protocol-test.ps1 -dist .\.engine-test -Wire
@@ -33,6 +37,14 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $dist) { $dist = Join-Path $PSScriptRoot 'dist' }
+
+# Windows PowerShell 5.1 does not define $IsWindows on every machine, and this script still runs
+# there, so an undefined one is taken for Windows.
+$OnWindows = ($null -eq $IsWindows) -or [bool]$IsWindows
+# The index is only ever as big as the modules the platform ships, so "complete" means a
+# different number on each: a Windows install has the full set, the portable Modules folder
+# has the four core ones.
+$MinRows = if ($OnWindows) { 4000 } else { 250 }
 
 $script:SEP_ROW = [string][char]0x001e   # rows
 $script:SEP_FIELD = [string][char]0x001f # fields
@@ -244,7 +256,7 @@ if (-not $idx) {
     Assert ($summed -eq $idx.text.Length) 'reassembly loses nothing across chunk boundaries' ($summed.ToString() + ' vs ' + $idx.text.Length.ToString())
 
     $rows = @($idx.text -split $SEP_ROW | Where-Object { $_ -ne '' })
-    Assert ($rows.Count -ge 4000) 'index lists the expected number of commands' ('rows=' + $rows.Count)
+    Assert ($rows.Count -ge $MinRows) 'index lists the expected number of commands' ('rows=' + $rows.Count)
 
     $bad = @($rows | Where-Object { @($_ -split $SEP_FIELD).Length -ne 3 })
     Assert ($bad.Count -eq 0) 'every index row has name, module and parameters' ('bad=' + $bad.Count + ' first=' + ($bad | Select-Object -First 1))
@@ -372,22 +384,30 @@ else {
     Assert ((PField $m 'Path' 4) -eq '0') '-Path is positional 0' ('got=' + (PField $m 'Path' 4))
 }
 
-Send 'M d Get-Service'
-$gs = Read-Metadata 'd' 90000
-if (-not $gs) { Fail 'detail for Get-Service arrived' 'timed out' }
-else {
-    $m2 = Get-ParamMap $gs
-    # Polarity, taken from the command's own syntax line:
-    #   Get-Service [[-Name] <string[]>] [-DependentServices] ...
-    #   Get-Service -DisplayName <string[]> ...
-    # so -DisplayName is mandatory and -Name is not, and -DependentServices is a switch.
-    Assert ($m2.ContainsKey('DependentServices')) 'detail includes -DependentServices' ('keys=' + ($m2.Keys -join ','))
-    Assert ((PField $m2 'DependentServices' 5) -eq '1') 'Get-Service -DependentServices is a switch' ('got=' + (PField $m2 'DependentServices' 5))
-    Assert ((PField $m2 'Name' 5) -eq '0') 'Get-Service -Name is not a switch' ('got=' + (PField $m2 'Name' 5))
-    Assert ((PField $m2 'DisplayName' 3) -eq '1') 'Get-Service -DisplayName is mandatory (mandatory is not a constant)' ('got=' + (PField $m2 'DisplayName' 3))
-    Assert ((PField $m2 'Name' 3) -eq '0') 'Get-Service -Name is not mandatory' ('got=' + (PField $m2 'Name' 3))
-    Note ('-Name mandatory=' + (PField $m2 'Name' 3) + ' position=' + (PField $m2 'Name' 4))
-    Note ('-DisplayName mandatory=' + (PField $m2 'DisplayName' 3) + ' position=' + (PField $m2 'DisplayName' 4))
+# Get-Service is the one command here that a portable PowerShell does not have: the SDK's
+# runtimes/unix Modules folder carries no service cmdlets, so off Windows there is nothing to
+# describe and these polarities have no subject. Skipping them is what keeps the run on Linux and
+# macOS a readout of the port rather than a readout of the absence of Windows.
+if ($OnWindows) {
+    Send 'M d Get-Service'
+    $gs = Read-Metadata 'd' 90000
+    if (-not $gs) { Fail 'detail for Get-Service arrived' 'timed out' }
+    else {
+        $m2 = Get-ParamMap $gs
+        # Polarity, taken from the command's own syntax line:
+        #   Get-Service [[-Name] <string[]>] [-DependentServices] ...
+        #   Get-Service -DisplayName <string[]> ...
+        # so -DisplayName is mandatory and -Name is not, and -DependentServices is a switch.
+        Assert ($m2.ContainsKey('DependentServices')) 'detail includes -DependentServices' ('keys=' + ($m2.Keys -join ','))
+        Assert ((PField $m2 'DependentServices' 5) -eq '1') 'Get-Service -DependentServices is a switch' ('got=' + (PField $m2 'DependentServices' 5))
+        Assert ((PField $m2 'Name' 5) -eq '0') 'Get-Service -Name is not a switch' ('got=' + (PField $m2 'Name' 5))
+        Assert ((PField $m2 'DisplayName' 3) -eq '1') 'Get-Service -DisplayName is mandatory (mandatory is not a constant)' ('got=' + (PField $m2 'DisplayName' 3))
+        Assert ((PField $m2 'Name' 3) -eq '0') 'Get-Service -Name is not mandatory' ('got=' + (PField $m2 'Name' 3))
+        Note ('-Name mandatory=' + (PField $m2 'Name' 3) + ' position=' + (PField $m2 'Name' 4))
+        Note ('-DisplayName mandatory=' + (PField $m2 'DisplayName' 3) + ' position=' + (PField $m2 'DisplayName' 4))
+    }
+} else {
+    Note 'Get-Service is Windows-only: the polarity checks need a service cmdlet to describe'
 }
 
 # An alias names a command rather than being one, so `cd` has to be described by
@@ -473,34 +493,48 @@ Assert ($mLines -ge 16) 'every metadata request was answered, busy or not' ('M l
 # the same gate as a metadata read - so prove the prompt still arrives, and with a directory in
 # it, after both kinds of traffic.
 Write-Host '-- prompt' -ForegroundColor Cyan
+# Drain what the soak left in the pipe first. The engine prints a prompt after every command, so an
+# E 10 from before this Send would answer the question before it was asked.
+$silence = [Diagnostics.Stopwatch]::StartNew()
+while ($silence.ElapsedMilliseconds -lt 1200) {
+    $l = Read-Line 300
+    if ($null -eq $l) { continue }
+    [void] $script:other.Add($l)
+    $silence = [Diagnostics.Stopwatch]::StartNew()
+}
 Send 'L "prompt-check=1"'
+# Kind 10 is the record that opens the prompt's input line, so it is the prompt being printed,
+# whatever the user's profile has made of it. Matching on the literal `PS C:\>` fails on a machine
+# with a themed prompt, which is a working shell, not a broken one - and the themed prompt is the
+# normal case on a developer's box.
 $prompt = $null
 $text = New-Object Text.StringBuilder
 $sw5 = [Diagnostics.Stopwatch]::StartNew()
 while ($sw5.ElapsedMilliseconds -lt 40000 -and -not $prompt) {
     $l = Read-Line 1000
     if ($null -eq $l) { continue }
+    if ($l -like 'E 10 *') { $prompt = $l; continue }
     if ($l -like 'E *') {
         $f = @($l -split ' ', 5)
         if ($f.Length -eq 5) { [void] $text.Append((Decode $f[4])) }
     }
-    $flat = ($text.ToString() -replace '[\r\n]+', ' ')
-    if ($flat -match 'PS \S.*>\s*$') { $prompt = $matches[0] }
 }
+$flat = ($text.ToString() -replace '[\r\n]+', ' ')
 Assert ($null -ne $prompt) 'the prompt is still printed after metadata traffic' ('tail=' + $flat.Substring([Math]::Max(0, $flat.Length - 60)))
-if ($prompt) { Note ('prompt: ' + $prompt.TrimEnd()) }
+Assert ($flat -match 'prompt-check=1') 'the line submitted after metadata traffic ran' ('tail=' + $flat.Substring([Math]::Max(0, $flat.Length - 60)))
+if ($prompt) { Note ('prompt record: ' + $prompt.Substring(0, [Math]::Min(90, $prompt.Length))) }
 
 $soakIdx = Request-Index 45000
 $soakRows = 0
 if ($soakIdx -and $soakIdx.kind -eq 'i') { $soakRows = @($soakIdx.text -split $SEP_ROW | Where-Object { $_ -ne '' }).Count }
-if ($soakRows -lt 4000) {
+if ($soakRows -lt $MinRows) {
     # Do not guess at this one: say what the engine actually returned and whether it is alive.
     $got = '<no reply>'
     $said = ''
     if ($soakIdx) { $got = $soakIdx.kind; $said = $soakIdx.text }
     Note ('diagnosis: engine alive=' + (-not $p.HasExited) + ', kind=' + $got + ', says=' + $said)
 }
-Assert ($soakRows -ge 4000) 'the index is still complete after the soak' ('rows=' + $soakRows)
+Assert ($soakRows -ge $MinRows) 'the index is still complete after the soak' ('rows=' + $soakRows)
 
 # Which way the engine leans when asked mid-command decides what the panel has to say, so
 # report it rather than assert it: a busy answer means the panel shows a wait, a real reply
@@ -586,8 +620,27 @@ function Wait-Event-Kinds([int[]] $kinds, [int] $budgetMs) {
     return $null
 }
 
-Send 'T 4 Get-Pr'
-$cmds = Read-Completions 60000
+# The engine answers `C 0` while the runspace is busy - TryEnter takes no wait, because a Tab key
+# must not stall the protocol thread - and the module scan the metadata traffic started can hold it
+# for a minute on a Windows install. The window retries a Tab for exactly that reason
+# (completion_retry in main.rs), so the check that measures completion asks the same way, and this
+# is the same bargain Request-Index strikes above: keep asking and the answer arrives.
+function Request-Completions([string] $request, [int] $budgetMs) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $last = $null
+    while ($sw.ElapsedMilliseconds -lt $budgetMs) {
+        Send $request
+        $last = Read-Completions 20000
+        if ($last -and $last.count -gt 0) { return $last }
+        Start-Sleep -Milliseconds 1500
+    }
+    return $last
+}
+
+# Completed on `Get-` rather than `Get-Pr` because a prefix's match count is a property of the
+# installed modules, not of this protocol: Windows answers Get-Pr with five commands and a portable
+# PowerShell with exactly one. `Get-` is a long list everywhere, which is what the check is for.
+$cmds = Request-Completions 'T 4 Get-' 120000
 Assert ($null -ne $cmds) 'T answers a command completion' 'no C record at all'
 $items = @()
 if ($cmds) { $items = @($cmds.text -split $SEP_ROW | Where-Object { $_ -ne '' }) }
@@ -598,11 +651,13 @@ if ($cmds) {
 }
 
 # A path is where the spaces live, and this is the check the record format exists to satisfy. The
-# machine does not have to have anything particular installed: the shell quotes a path that has a
-# space in it, so an item with a space in it is the thing a split at the first space cannot leave
-# behind.
-Send ('T 9 ' + (Encode 'cd C:\Pro'))
-$paths = Read-Completions 60000
+# item has to exist for the shell to offer it, so the directory with a space in its name is made
+# here rather than assumed about the machine - `C:\Pro` only works where C: does.
+$spaceRoot = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-tab-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $spaceRoot | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $spaceRoot 'two words') | Out-Null
+$pathLine = 'cd ' + $spaceRoot + [IO.Path]::DirectorySeparatorChar
+$paths = Request-Completions ('T ' + $pathLine.Length + ' ' + (Encode $pathLine)) 120000
 Assert ($null -ne $paths) 'T answers a path completion' 'no C record at all'
 $pitems = @()
 if ($paths) { $pitems = @($paths.text -split $SEP_ROW | Where-Object { $_ -ne '' }) }
@@ -612,6 +667,7 @@ if ($spaced.Count -ge 1) { Note ('longest item: ' + (($spaced | Sort-Object Leng
 if ($paths) {
     Assert ($paths.count -eq $pitems.Count) 'the count agrees with the path items' ('count=' + $paths.count + ' items=' + $pitems.Count)
 }
+Remove-Item $spaceRoot -Recurse -Force -ErrorAction SilentlyContinue
 
 # A request with nothing in it is answered with nothing in it rather than with silence: the front
 # end is blocked waiting for a reply, and the two look the same to it until six seconds have gone

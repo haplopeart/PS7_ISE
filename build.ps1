@@ -10,10 +10,14 @@
         dist\System.Management.Automation.dll the PowerShell 7 engine
         dist\Modules\                         the PowerShell modules $PSHome expects
 
-    The engine is published with a flat layout (RuntimeIdentifier=win-x64) because
+    The engine is published with a flat layout for the machine running the script, because
     PowerShell derives $PSHome, and therefore $PSModulePath, from the folder that
     contains System.Management.Automation.dll. Without a Modules folder next to it the
     bundled cmdlets cannot load.
+
+    It builds for the host - win-x64, linux-x64/arm64, osx-x64/arm64 - and not for anything
+    else: the .NET apphost and the Rust binary are not portable, so a Linux payload is
+    published on Linux and a macOS one on macOS. CI runs this same script per OS.
 
     Which PowerShell you get is decided by the Microsoft.PowerShell.SDK package version in
     PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj. It needs the
@@ -37,6 +41,24 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $dist = Join-Path $root $OutDir
+
+# The host decides everything: which RID to publish for, what the two executables are called,
+# and which of the SDK's two Modules folders to flatten. RuntimeInformation rather than $IsWindows
+# because this script still has to run under Windows PowerShell 5.1.
+$Net = [System.Runtime.InteropServices.RuntimeInformation]
+$OnWindows = $Net::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
+$Arch = if ($Net::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+$Rid = if ($OnWindows) { "win-$Arch" }
+elseif ($Net::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) { "osx-$Arch" }
+else { "linux-$Arch" }
+$ExeName = if ($OnWindows) { 'PS7_ISE.exe' } else { 'PS7_ISE' }
+$EngineName = if ($OnWindows) { 'PowerShellEngineHost.exe' } else { 'PowerShellEngineHost' }
+
+# Self-contained is the default off Windows rather than an option: a framework-dependent engine
+# looks for Microsoft.NETCore.App in /usr/share/dotnet or DOTNET_ROOT, most machines - and every
+# CI runner - have neither, and the version has to be the one PowerShell 7.6 was built against, so
+# a box with only .NET 11 cannot run it either. Pass -SelfContained:`$false to build the thin one.
+if (-not $OnWindows -and -not $PSBoundParameters.ContainsKey('SelfContained')) { $SelfContained = $true }
 
 # Version policy: the package version in Cargo.toml is the one number, and every rebuild of
 # the exe raises its third digit. main.rs puts it in the title bar through CARGO_PKG_VERSION,
@@ -88,7 +110,7 @@ if (Test-Path $csproj) {
     if ($match) { $PowerShellVersion = $match.Matches[0].Groups[1].Value }
 }
 
-Write-Host "== PS7 ISE $Version build -> $dist" -ForegroundColor Cyan
+Write-Host "== PS7 ISE $Version build -> $dist ($Rid)" -ForegroundColor Cyan
 
 # cargo and dotnet write progress and warnings to standard error, which
 # $ErrorActionPreference = 'Stop' would report as a failure of the script itself. Their
@@ -111,11 +133,15 @@ if (-not $SkipEngine) {
     # would keep that version's assemblies and modules side by side with the new ones.
     # dist also holds the front-end and the job host, which must survive.
     #
-    # The pwsh.* files are not published by anything: they come from the SDK package and are
-    # committed, because they are what $PSHome needs for Start-Job to find a host. A build
-    # into another folder (-OutDir) therefore has to pick them up from the committed dist,
-    # not just from what it stashed out of its own output.
-    $keep = @('PS7_ISE.exe', 'pwsh.exe', 'pwsh.dll', 'pwsh.deps.json', 'pwsh.runtimeconfig.json')
+    # The pwsh.* files are not published by anything: the SDK package ships no job host, so they
+    # only exist if someone copied a real PowerShell 7 install's into dist. They are kept across a
+    # rebuild because they are what $PSHome needs for Start-Job to find a host, and a build into
+    # another folder (-OutDir) picks them up from the committed dist rather than losing them.
+    $keep = @(
+        $ExeName,
+        ('pwsh' + $(if ($OnWindows) { '.exe' } else { '' })),
+        'pwsh.dll', 'pwsh.deps.json', 'pwsh.runtimeconfig.json'
+    )
     $committed = Join-Path $root 'dist'
     $stashDir = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-stash-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stashDir -Force | Out-Null
@@ -133,10 +159,13 @@ if (-not $SkipEngine) {
         if ($SelfContained) {
             # Carries the .NET runtime in dist, so the folder runs anywhere; costs ~200 MB.
             Invoke-Tool dotnet (@('publish', $project, '-c', 'Release', '-o', $dist,
-                '-r', 'win-x64', '--self-contained', 'true', '--nologo') + $assemblyInfo)
+                '-r', $Rid, '--self-contained', 'true', '--nologo') + $assemblyInfo)
         } else {
+            # RID-specific but framework-dependent: that is what produces the apphost plus a flat
+            # layout without bundling the runtime. The RID has to be passed here - the csproj
+            # default is only a default for the OS it happens to be edited on.
             Invoke-Tool dotnet (@('publish', $project, '-c', 'Release', '-o', $dist,
-                '--nologo') + $assemblyInfo)
+                '-r', $Rid, '--self-contained', 'false', '--nologo') + $assemblyInfo)
         }
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
     } finally {
@@ -165,11 +194,11 @@ if (-not $SkipEngine) {
     # The committed dist holds the one that was just built, so it is taken from there. The version
     # resource of the file is what to check this against, not its name.
     if ($SkipFrontEnd) {
-        $source = Join-Path $committed 'PS7_ISE.exe'
-        $path = Join-Path $dist 'PS7_ISE.exe'
+        $source = Join-Path $committed $ExeName
+        $path = Join-Path $dist $ExeName
         if ($source -ne $path -and (Test-Path $source)) {
             Copy-Item $source $path -Force
-            Write-Host '   front end: PS7_ISE.exe taken from dist' -ForegroundColor DarkGray
+            Write-Host "   front end: $ExeName taken from dist" -ForegroundColor DarkGray
         }
     }
 
@@ -180,11 +209,14 @@ if (-not $SkipEngine) {
     # resolved it may be used instead of the flat copy, and it holds the same Modules.
     # The framework directory is matched rather than named because it follows the
     # PowerShell release (net8.0 for 7.4, net9.0 for 7.5, net10.0 for 7.6).
-    # runtimes\win and runtimes\unix both carry a Modules folder - the unix one is a subset
-    # without the Windows-only modules - so the win copy has to win.
+    # runtimes\win and runtimes\unix both carry a Modules folder: the win one holds the
+    # Windows-only modules (the Cim and ScheduledJob cmdlets and friends), the unix one the
+    # portable subset. Flatten the one that matches the host, or the engine is handed modules
+    # for the wrong OS.
+    $prefer = if ($OnWindows) { 'win' } else { 'unix' }
     $nested = Get-ChildItem (Join-Path $dist 'runtimes') -Directory -Recurse -Filter 'Modules' |
         Where-Object { $_.Parent.Name -like 'net*' } |
-        Sort-Object { if ($_.FullName -match '\\runtimes\\win\\') { 0 } else { 1 } } |
+        Sort-Object { if ($_.FullName.Replace('\', '/') -match "/runtimes/$prefer/") { 0 } else { 1 } } |
         Select-Object -First 1
     if ($nested) {
         $target = Join-Path $dist 'Modules'
@@ -201,10 +233,12 @@ if (-not $SkipEngine) {
 }
 
 if (-not $SkipFrontEnd) {
-    Write-Host '-- Building PS7_ISE.exe (Rust)' -ForegroundColor Yellow
+    Write-Host "-- Building $ExeName (Rust)" -ForegroundColor Yellow
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-        $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
-        if (Test-Path $cargo) { $env:PATH = (Split-Path $cargo) + ';' + $env:PATH }
+        # rustup puts cargo in ~/.cargo/bin on every platform; only the suffix differs.
+        $cargoBin = Join-Path (Join-Path $HOME '.cargo') 'bin'
+        $cargo = Join-Path $cargoBin ('cargo' + $(if ($OnWindows) { '.exe' } else { '' }))
+        if (Test-Path $cargo) { $env:PATH = $cargoBin + [IO.Path]::PathSeparator + $env:PATH }
         else { throw 'cargo was not found - install Rust from https://rustup.rs' }
     }
 
@@ -217,7 +251,9 @@ if (-not $SkipFrontEnd) {
         Pop-Location
     }
 
-    Copy-Item (Join-Path $root 'target\release\PS7_ISE.exe') $dist -Force
+    $built = Join-Path (Join-Path $root 'target\release') $ExeName
+    if (-not (Test-Path $built)) { throw "cargo did not produce $built" }
+    Copy-Item $built $dist -Force
 }
 
 # The PowerShell 7 install ships hostfxr.dll and hostpolicy.dll, and both the SDK's flat
@@ -238,19 +274,20 @@ if (Test-Path $rc) {
     if ($text -match '"includedFrameworks"') { $frameworkDependent = $false }
 }
 if ($frameworkDependent) {
-    foreach ($dll in @('hostfxr.dll', 'hostpolicy.dll')) {
-        $path = Join-Path $dist $dll
-        if (Test-Path $path) {
-            try { Remove-Item $path -Force -ErrorAction Stop }
-            catch { Write-Host ("  (could not remove " + $dll + ": it is in use)") -ForegroundColor DarkYellow }
+    # Wildcarded because the loader is named per platform: hostfxr.dll, libhostfxr.so,
+    # libhostfxr.dylib. Matching the stem covers all three without a table.
+    foreach ($pattern in @('*hostfxr.*', '*hostpolicy.*')) {
+        foreach ($file in Get-ChildItem $dist -Filter $pattern -File) {
+            try { Remove-Item $file.FullName -Force -ErrorAction Stop }
+            catch { Write-Host ("  (could not remove " + $file.Name + ": it is in use)") -ForegroundColor DarkYellow }
         }
     }
 } else {
-    Write-Host "   self-contained publish: keeping hostfxr.dll and hostpolicy.dll" -ForegroundColor DarkGray
+    Write-Host "   self-contained publish: keeping the host loader libraries" -ForegroundColor DarkGray
 }
 
-$exe = Join-Path $dist 'PS7_ISE.exe'
-$engine = Join-Path $dist 'PowerShellEngineHost.exe'
+$exe = Join-Path $dist $ExeName
+$engine = Join-Path $dist $EngineName
 if (-not (Test-Path $exe)) { throw "Missing $exe" }
 if (-not (Test-Path $engine)) { throw "Missing $engine - the engine was not published" }
 
@@ -260,6 +297,10 @@ if (-not (Test-Path $engine)) { throw "Missing $engine - the engine was not publ
 # over here is what keeps Add/Remove Programs and the exe's Properties sheet agreeing with the
 # title bar of the program inside.
 if ($Installer) {
+    if (-not $OnWindows) {
+        throw '-Installer runs makensis, which builds a Windows setup program. On Linux and macOS ' +
+              'the payload folder itself is the deliverable: tar it, or build the .deb (see packaging/).'
+    }
     $makensis = Get-Command makensis -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
     if (-not $makensis) {
         foreach ($dir in @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")) {
@@ -284,4 +325,4 @@ if ($Installer) {
 
 Write-Host ''
 Write-Host "Built: $exe" -ForegroundColor Green
-Write-Host "Run it directly, or copy the whole $OutDir folder: PowerShell 7 runs in PowerShellEngineHost.exe, so the engine files must stay next to the exe."
+Write-Host "Run it directly, or copy the whole $OutDir folder: PowerShell 7 runs in $EngineName, so the engine files must stay next to the executable."

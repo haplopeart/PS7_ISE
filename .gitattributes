@@ -27,5 +27,4 @@
 *.exp binary
 *.obj binary
 *.sig binary
-dist/ binary
 dist-setup/ binary

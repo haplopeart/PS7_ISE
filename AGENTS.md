@@ -15,8 +15,10 @@
   SDK package targets `net11.0` only, it will not restore against `net10.0`) - a mismatch
   is a restore error, not a warning. Nothing else in the app names a version: `build.ps1`
   finds the module folder by pattern.
-- After a bump, `.\build.ps1` and re-commit `dist\`. It is tracked on purpose so a clone
-  is runnable, so a version change is not done until `dist\` matches the csproj.
+- After a bump, `.\build.ps1`. `dist\` is **not tracked** on this branch: it holds the payload
+  for the machine that built it, and the app now targets three platforms, so a committed copy
+  would be a payload two thirds of clones cannot run. CI builds one per OS and attaches each
+  to the release.
 - The installer is **not** tracked: `PS7ISE-Setup.exe` is a 48 MB build product and a release
   attaches one copy of it. Build it with
   `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the current version to
