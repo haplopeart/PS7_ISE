@@ -86,6 +86,12 @@ Info: org.freedesktop.Platform is end-of-life, with reason: ... 24.08 is no long
 
 which is the same fact from the other direction.
 
+The direction that CI goes in helps: because the Linux job builds on `ubuntu-24.04`, a release
+payload's floor is glibc 2.39 — visible in the artifact as `Depends: libc6 (>= 2.39)` — so a release
+tarball also runs on the older runtimes. It is a payload built on a bleeding-edge desktop that
+narrows what the flatpak can use, which is why this manifest says which runtime it was verified
+against rather than the oldest one that happens to parse.
+
 ## Permissions, and what each one buys
 
 These are already in `finish-args`. The same list applied at runtime, to an installed app, is

@@ -12,9 +12,12 @@ runtime: org.freedesktop.Platform
 # The runtime carries the C library, so the runtime's glibc - not the host's - is the floor the
 # payload has to meet. Measured here: a payload built on Ubuntu 26.04 (glibc 2.43) refuses to exec
 # on the 24.08 runtime (glibc 2.40) with "libm.so.6: version `GLIBC_2.43' not found", which reads
-# like a broken app and is a build-machine problem. 26.08 is new enough for a 26.04 build and,
-# unlike 24.08, still receives updates; if it is ever lowered, build the payload on an older distro
-# or an older CI image to match.
+# like a broken app and is a build-machine problem. 26.08 is glibc 2.44 and runs it; it is also,
+# unlike 24.08, still supported.
+#
+# A payload from CI is built on ubuntu-24.04, so its floor is glibc 2.39 (visible as
+# `Depends: libc6 (>= 2.39)` in the .deb) and even the 24.08 runtime would take it. Lower the
+# runtime-version only if you also know where the payload came from.
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
 command: ps7ise
