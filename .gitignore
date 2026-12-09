@@ -8,6 +8,9 @@
 /dist-setup
 /PS7ISE-Setup.exe
 
+# What -Package writes: the tarball per platform and the .deb. Release artifacts, not sources.
+/artifacts
+
 # Scratch engine-only publish, for running engine-protocol-test.ps1 without touching the
 # committed dist\: build.ps1 -SkipFrontEnd -SkipVersionBump -OutDir .engine-test
 /.engine-test

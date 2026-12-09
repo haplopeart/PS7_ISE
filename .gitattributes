@@ -16,6 +16,11 @@
 # checked out with LF even on a Windows working tree.
 *.sh text eol=lf
 
+# Two more things a Linux tool reads byte for byte: dpkg parses DEBIAN/control itself, and
+# desktop-file-utils validates the entry, so a trailing \r in either is a rejected package.
+packaging/debian/control text eol=lf
+packaging/*.desktop text eol=lf
+
 # Built things, and the files a build produces. Marking them binary keeps CRLF conversion away from
 # them and keeps `git diff` from printing a wall of bytes.
 *.exe binary

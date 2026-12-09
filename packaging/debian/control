@@ -1,0 +1,29 @@
+Package: ps7ise
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: haplopeart <haplopeart@users.noreply.github.com>
+Priority: optional
+Section: utils
+Installed-Size: @SIZE@
+Depends: @DEPENDS@
+Recommends: libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal
+Suggests: pwsh
+Homepage: https://github.com/haplopeart/PS7_ISE
+Description: PowerShell 7 integrated scripting environment
+ A PowerShell 7 console and script editor in one window. The console pane runs the real
+ Microsoft.PowerShell.SDK engine in a process of its own, so a script that crashes takes the
+ console and not the editor, and the editor keeps the file you were writing.
+ .
+ The user interface is Rust and iced: it draws itself with wgpu, opens its window through
+ Wayland, and gets its file dialogs from the XDG desktop portal. It links neither GTK nor Qt,
+ which is why the dependency list is short. The engine is published self-contained, so the
+ package needs no .NET install.
+ .
+ Recommends: libvulkan1 and mesa-vulkan-drivers give wgpu a Vulkan device, hardware or the
+ software one; without either iced falls back to its software rasteriser, which is slower but
+ works. xdg-desktop-portal is what File > Open asks for a filename; with no portal service
+ running the dialog has nobody to answer.
+ .
+ Start-Job runs a background job as a second PowerShell process, which needs a pwsh next to the
+ engine or on PATH. That is what Suggests: pwsh is for; the rest of the application does not
+ need it.

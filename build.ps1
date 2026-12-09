@@ -35,7 +35,9 @@ param(
     # Rebuild without raising the patch number: for a repeat build of what is already there.
     [switch]$SkipVersionBump,
     # Also package the payload into PS7ISE-Setup.exe with NSIS. Needs makensis.
-    [switch]$Installer
+    [switch]$Installer,
+    # Write artifacts\PS7ISE-<version>-<rid>.tar.gz, and ps7ise_<version>_<arch>.deb on Linux.
+    [switch]$Package
 )
 
 $ErrorActionPreference = 'Stop'
@@ -290,6 +292,91 @@ $exe = Join-Path $dist $ExeName
 $engine = Join-Path $dist $EngineName
 if (-not (Test-Path $exe)) { throw "Missing $exe" }
 if (-not (Test-Path $engine)) { throw "Missing $engine - the engine was not published" }
+
+# Packaging: a .tar.gz on every platform, plus a .deb on Linux. Both carry the payload this build
+# produced and both are named for the platform they were built for, because neither is portable.
+# The .deb is the same files with a manifest - no maintainer scripts, deliberately: nothing here
+# has to happen at install time, and a postinst that touches groups or systemd units is how a
+# third-party package acquires a reputation for helping itself to the machine.
+if ($Package) {
+    $artifacts = Join-Path $root 'artifacts'
+    New-Item -ItemType Directory -Force $artifacts | Out-Null
+
+    $top = "PS7ISE-$Version-$Rid"
+    $stage = Join-Path ([IO.Path]::GetTempPath()) $top
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    # An archive should open as one folder rather than as four thousand loose files, and tar's flag
+    # for renaming the top entry differs between GNU tar (--transform) and bsdtar (-s), so the
+    # portable way to get a folder with the right name is to make one.
+    Copy-Item $dist $stage -Recurse
+
+    if (-not (Get-Command tar -ErrorAction SilentlyContinue)) { throw 'tar was not found' }
+    $tarball = Join-Path $artifacts ($top + '.tar.gz')
+    Write-Host "-- Packaging $tarball" -ForegroundColor Yellow
+    Invoke-Tool tar @('-czf', $tarball, '-C', (Split-Path $stage -Parent), $top)
+    if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
+
+    if ($OnWindows) {
+        Write-Host '   (a .deb is built on Linux; -Installer builds the Windows setup)' -ForegroundColor DarkGray
+    } elseif (Get-Command dpkg-deb -ErrorAction SilentlyContinue) {
+        $arch = if ($Arch -eq 'arm64') { 'arm64' } else { 'amd64' }
+        # The floor on libc6 is the glibc this machine linked against, not a guess. A binary built
+        # on glibc 2.38 references symbols (the __isoc23_* family) that a 2.35 install does not
+        # have, so a package that claims otherwise installs and then fails at exec. To widen the
+        # range, build on an older distro: that is the only thing that changes the answer.
+        $depends = 'libc6, libgcc-s1'
+        if (Get-Command ldd -ErrorAction SilentlyContinue) {
+            $line = ((Invoke-Tool ldd @('--version') | Select-Object -First 1) + '')
+            if ($line -match '(\d+\.\d+)\s*$') { $depends = 'libc6 (>= ' + $Matches[1] + '), libgcc-s1' }
+        }
+        $sizeKb = [math]::Round(((Get-ChildItem $stage -File -Recurse | Measure-Object Length -Sum).Sum / 1KB))
+
+        $debRoot = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-deb-' + [Guid]::NewGuid().ToString('N'))
+        $control = (Get-Content (Join-Path $root 'packaging\debian\control') -Raw)
+        $control = $control.Replace('@VERSION@', $Version).Replace('@ARCH@', $arch).
+            Replace('@SIZE@', $sizeKb).Replace('@DEPENDS@', $depends)
+        # Written without a BOM and with LF: dpkg reads this file itself, and a stray \r or BOM
+        # turns a field into something it cannot parse.
+        [IO.Directory]::CreateDirectory((Join-Path $debRoot 'DEBIAN')) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $debRoot 'DEBIAN\control'), $control.Replace("`r`n", "`n"),
+            (New-Object System.Text.UTF8Encoding($false)))
+
+        New-Item -ItemType Directory -Force (Join-Path $debRoot 'opt\ps7ise') | Out-Null
+        Copy-Item (Join-Path $stage '*') (Join-Path $debRoot 'opt\ps7ise') -Recurse -Force
+        New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\bin') | Out-Null
+        New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\share\applications') | Out-Null
+        New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\share\icons\hicolor\256x256\apps') | Out-Null
+        Copy-Item (Join-Path $root 'packaging\ps7ise.sh') (Join-Path $debRoot 'usr\bin\ps7ise') -Force
+        Copy-Item (Join-Path $root 'packaging\ps7ise.desktop') (Join-Path $debRoot 'usr\share\applications\ps7ise.desktop') -Force
+        Copy-Item (Join-Path $root 'packaging\icons\ps7ise.png') (Join-Path $debRoot 'usr\share\icons\hicolor\256x256\apps\ps7ise.png') -Force
+
+        # A payload that came off a Windows share arrives without the executable bit, and nothing
+        # in a .deb restores it, so the three files that have to run are set here - and the two
+        # that must not be runnable are set the other way, because lintian calls an executable
+        # .desktop file and .png a bug, and drvfs hands out 755 for everything.
+        foreach ($x in @('opt\ps7ise\PS7_ISE', 'opt\ps7ise\PowerShellEngineHost', 'usr\bin\ps7ise')) {
+            $p = Join-Path $debRoot $x
+            if (Test-Path $p) { Invoke-Tool chmod @('755', $p) }
+        }
+        foreach ($x in @('usr\share\applications\ps7ise.desktop',
+                         'usr\share\icons\hicolor\256x256\apps\ps7ise.png')) {
+            $p = Join-Path $debRoot $x
+            if (Test-Path $p) { Invoke-Tool chmod @('644', $p) }
+        }
+
+        $deb = Join-Path $artifacts ('ps7ise_' + $Version + '_' + $arch + '.deb')
+        Write-Host "-- Packaging $deb" -ForegroundColor Yellow
+        # --root-owner-group: the files belong to root in the installed system, and without this
+        # they would carry the uid of whoever ran the build.
+        Invoke-Tool dpkg-deb @('--build', '--root-owner-group', $debRoot, $deb)
+        if ($LASTEXITCODE -ne 0) { throw "dpkg-deb failed with exit code $LASTEXITCODE" }
+        Remove-Item $debRoot -Recurse -Force
+    } else {
+        Write-Host '   dpkg-deb not found - built the tarball only (apt install dpkg-dev)' -ForegroundColor DarkYellow
+    }
+
+    Remove-Item $stage -Recurse -Force
+}
 
 # The installer has to be built from this script, not by hand, because the version it reports is
 # this build's version: a `makensis PS7ISE-Installer.nsi` typed in a terminal packages whatever the
