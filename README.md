@@ -120,7 +120,7 @@ The version is pinned by one property in
 `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`:
 
 ```xml
-<PowerShellVersion>7.6.10</PowerShellVersion>
+<PowerShellVersion>7.6.11</PowerShellVersion>
 <TargetFramework>net10.0</TargetFramework>
 ```
 
@@ -208,6 +208,13 @@ The engine's stderr goes to `%TEMP%\ps7ise-engine.log`.
 MIT.
 
 ## Changelog
+
+### 2.1.3
+Engine update and a clean first tab.
+
+- **PowerShell 7.6.11**: the LTS engine moves from 7.6.10 to 7.6.11 (still .NET 10).
+- **Blank Untitled tab**: the script pane used to open with a welcome comment and a
+  `Get-Sum` demo function. An Untitled tab is now an empty document, ready for code.
 
 ### 2.1.2
 Three UI finishes: real dropdowns, legible tooltips, no console window.

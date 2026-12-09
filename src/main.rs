@@ -304,8 +304,6 @@ fn temp_script_path(tab_index: usize) -> PathBuf {
 
 impl App {
     fn new() -> (Self, Task<Message>) {
-        let sample = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, Ctrl+H to replace, Run Script to execute\n# Toggle Breakpoint puts a breakpoint on the current line\n\nfunction Get-Sum {\n    param([int]$A, [int]$B)\n    $result = $A + $B\n    return $result\n}\n\n$x = Get-Sum -A 3 -B 4\nWrite-Host \"The answer is $x\"\n";
-
         // `PS7_ISE.exe demo.ps1` starts with that file in a tab.
         let startup = std::env::args_os()
             .nth(1)
@@ -313,7 +311,7 @@ impl App {
             .and_then(|p| std::fs::read_to_string(&p).ok().map(|text| (p, text)));
         let tabs = vec![match startup {
             Some((path, text)) => Tab::new(&text, Some(path)),
-            None => Tab::new(sample, None),
+            None => Tab::new("", None),
         }];
 
         let engine_slot = Arc::new(Mutex::new(None));
@@ -2280,12 +2278,17 @@ mod tests {
         );
     }
 
+    /// The completion tests position the caret in a known buffer; the startup
+    /// tab itself is deliberately blank.
+    const SAMPLE: &str = "# Welcome to PowerShell 7 ISE v2\n# Ctrl+F to find, Ctrl+H to replace, Run Script to execute\n# Toggle Breakpoint puts a breakpoint on the current line\n\nfunction Get-Sum {\n    param([int]$A, [int]$B)\n    $result = $A + $B\n    return $result\n}\n\n$x = Get-Sum -A 3 -B 4\nWrite-Host \"The answer is $x\"\n";
+
     #[test]
     fn completion_replaces_the_token_at_the_caret() {
         // Requirement 6: choosing a completion must replace the whole token typed
         // at the caret and re-arm the trigger with the inserted text.
         let (mut app, _) = App::new();
-        // "$x = Get-Sum -A 3 -B 4" is line index 10 of the startup sample.
+        app.tab_mut().editor.reset(SAMPLE);
+        // "$x = Get-Sum -A 3 -B 4" is line index 10 of the sample.
         let _ = app.tab_mut().editor.set_cursor(10, 12); // just past "Get-Sum"
         app.insert_completion("Get-Max");
         let content = app.tab().editor.content();
@@ -2301,6 +2304,7 @@ mod tests {
         // poll_completions requests only when the token at the caret contains
         // '-' (a verb prefix like Get- or a parameter like -A).
         let (mut app, _) = App::new();
+        app.tab_mut().editor.reset(SAMPLE);
         let _ = app.tab_mut().editor.set_cursor(10, 12); // after "Get-Sum"
         assert_eq!(app.token_at_caret(), "Get-Sum");
         let _ = app.tab_mut().editor.set_cursor(10, 15); // just past "-A"
@@ -2554,6 +2558,7 @@ mod tests {
     fn run_selection_text_takes_the_selection_else_the_whole_buffer() {
         // v1: empty selection falls back to Run Script.
         let (mut app, _) = App::new();
+        app.tab_mut().editor.reset(SAMPLE);
         assert_eq!(app.run_selection_text(), app.tab().editor.content());
 
         // With a selection, only the selection runs. WordRight(true) extends

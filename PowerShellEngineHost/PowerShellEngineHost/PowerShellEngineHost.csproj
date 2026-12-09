@@ -8,7 +8,7 @@
       package is built for net10.0 (7.4.x was net8.0, 7.5.x was net9.0). Keeping both in
       one place, so bumping the package is a single edit.
     -->
-    <PowerShellVersion>7.6.10</PowerShellVersion>
+    <PowerShellVersion>7.6.11</PowerShellVersion>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>

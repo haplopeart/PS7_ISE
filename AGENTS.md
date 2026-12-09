@@ -3,7 +3,7 @@
 ## PowerShell version policy
 
 - Ship the **newest stable PowerShell 7 on its newest supported .NET**, currently
-  `7.6.10` on `net10.0` (.NET 10). Do not drop to an older framework to make a build
+  `7.6.11` on `net10.0` (.NET 10). Do not drop to an older framework to make a build
   easier.
 - **Do not chase a release on the day it lands.** A fresh minor release stays unpicked
   until it has had patches: `7.7.0` is deliberately deferred, it goes in a later build
