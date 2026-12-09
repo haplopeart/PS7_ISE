@@ -476,7 +476,11 @@ for ($round = 1; $round -le 8; $round++) {
     $marker = $false
     $saw = 0
     $sw2 = [Diagnostics.Stopwatch]::StartNew()
-    while ($sw2.ElapsedMilliseconds -lt 25000 -and -not $marker) {
+    # 60 s rather than 25: a box that has only just finished publishing can hold the runspace
+    # well past a 600 ms sleep, and a window that expires on a loaded machine reports a lost
+    # command that was only slow. The loop leaves the moment the marker arrives, so the extra
+    # time is paid only by a round that really is stuck.
+    while ($sw2.ElapsedMilliseconds -lt 60000 -and -not $marker) {
         $l = Read-Line 500
         if ($null -eq $l) { continue }
         if ($l -like 'M *') { $saw++ }

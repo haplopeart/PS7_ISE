@@ -19,10 +19,11 @@
   for the machine that built it, and the app now targets three platforms, so a committed copy
   would be a payload two thirds of clones cannot run. CI builds one per OS and attaches each
   to the release.
-- The installer is **not** tracked: `PS7ISE-Setup.exe` is a 48 MB build product and a release
-  attaches one copy of it. Build it with
-  `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the current version to
-  `makensis` so Add/Remove Programs cannot disagree with the exe inside.
+- `-Package` writes `artifacts\` (also untracked): a tarball on every platform, plus a `.deb`
+  on Linux. The Windows installer is a separate switch, `-Installer`, and is **not** tracked
+  either: `PS7ISE-Setup.exe` is a 48 MB build product and a release attaches one copy of it.
+  Build it with `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the
+  current version to `makensis` so Add/Remove Programs cannot disagree with the exe inside.
 
 ## Do not resurrect
 
@@ -31,41 +32,39 @@ Hosting .NET **in-process** through `hostfxr` was tried and abandoned: every
 resolve (`0x80131509`), and Native AOT is closed off because `System.Management.Automation`
 reflects over itself. The engine stays a child process.
 
-`EM_REPLACESEL`, `EM_SETTEXTEX`, `EM_STREAMIN`, `WM_PASTE` and friends are all no-ops on
-the console control in this environment. `WM_SETTEXT` is the only write that works, which
-is why the console document lives in memory and colour is replayed per run after every
-refresh.
+The 1.x front end was Win32, and its console was a RichEdit-style control where `EM_REPLACESEL`,
+`EM_SETTEXTEX`, `EM_STREAMIN` and `WM_PASTE` were all no-ops and only `WM_SETTEXT` wrote. That
+control is gone - 2.x is iced and draws its own text - so do not bring Win32 message plumbing
+back into the console pane to solve a rendering problem.
 
 ## Verifying by hand
 
-RichEdit content cannot be read reliably from another process - `GetWindowTextW`,
-`WM_GETTEXT` and `EM_GETTEXTLENGTHEX` all lie here. Use a `PrintWindow` screenshot, or the
-in-process log with `PS7ISE_DEBUG=1`.
+- **Engine changes need no window.** `pwsh .\engine-protocol-test.ps1 -dist .\dist` drives the
+  published engine over its real line protocol: 73 checks on Windows, 68-69 elsewhere (the count
+  moves a little with the data the engine returns). The engine's stderr goes to
+  `ps7ise-engine.log` in the temp directory. There is no `PS7ISE_DEBUG`.
+- **UI changes need a screenshot**, and which capture works depends on the platform - see
+  `PLATFORMS.md`. `GetWindowTextW` from another process is not evidence of what the window shows.
+- `cargo` is not on `PATH` in this shell; prefix with `C:\Users\haplo\.cargo\bin`. The
+  release build must stay warning-free.
 
-`cargo` is not on `PATH` in this shell; prefix with `C:\Users\haplo\.cargo\bin`. The
-release build must stay warning-free.
+## Cross-platform work
 
-## Running the Linux build under WSL
+**Read `PLATFORMS.md` first.** It holds what is Windows-only in the code and why, the smoke
+checklist, and the traps that cost the most time (WSLg's compositor socket, `/dev/dri` group
+membership, which screenshot tool works). The rules below are the ones that bind whoever edits
+next:
 
-`scripts\linux-toolchain-setup.sh` sets the box up; its `verify` stage reports the two things
-that stop a window appearing, neither of which is the app:
-
-- **The compositor socket.** WSLg keeps `wayland-0` in `/mnt/wslg/runtime-dir`, while
-  `XDG_RUNTIME_DIR` is `/run/user/<uid>`. A client looks in the latter and iced dies with
-  `Create event loop: WaylandError(NoCompositor)`, which reads like a broken WSLg.
-  `sudo ./scripts/linux-toolchain-setup.sh display` links it.
-- **The render node.** `/dev/dri/renderD128` is `root:render 0660` and WSL applies no logind
-  `uaccess` ACL, so the same stage adds `render,video`. Group membership needs
-  `wsl --terminate <distro>` - a new `bash -c` will not pick it up. Never do this from a
-  package: a `.deb` postinst must not touch groups.
-
-This distro packages no `ms-vulkan-drivers`, so the Vulkan device is **llvmpipe** (software) -
-`vkcube` picks it too. Real desktops get their own driver; nothing here is app-specific.
-
-Evidence method: capture the **Windows** desktop with `Graphics.CopyFromScreen`. `grim` fails
-on WSLg (no `wlr-screencopy-unstable-v1`), `magick import` is broken on 26.04, and X11-only
-capture is black. The window title is `PowerShell 7 ISE v<x>` and `WM_CLASS` is `PS7_ISE`, so
-matching top-levels on the process name misses it.
-
-WSL writes to `/mnt/c` and `/mnt/m`, and `/tmp` is a tmpfs: never let a `cp`/`rm` source be
-empty. Build payloads under `$HOME`, not `/tmp`.
+- Off Windows, invoke the build as `pwsh ./build.ps1`. A script that crossed a filesystem
+  boundary has lost its executable bit, and `./build.ps1` says only `Permission denied`.
+- **Wayland only.** No X11 fallback is supported or tested, so do not add X11 shims.
+- **No installer or maintainer script may touch accounts, groups or services.** The `.deb` has
+  no maintainer scripts at all. Group membership is a dev-box step
+  (`scripts/linux-toolchain-setup.sh display`), never something a package does to a machine.
+- The `.deb`'s glibc floor is the build machine's, read from `ldd --version` into `Depends`. To
+  support older distributions, build on an older distro or runner image; nothing in
+  `packaging/debian/control` widens it.
+- macOS artifacts are unsigned and unnotarised, so release notes must carry
+  `xattr -dr com.apple.quarantine`. A Developer ID waits until someone has run a macOS build.
+- Under WSL, `/tmp` is a tmpfs and `/mnt/c` and `/mnt/m` are writes across a boundary: build
+  payloads under `$HOME`, and never let a `cp`/`rm` source be empty.

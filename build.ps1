@@ -138,7 +138,7 @@ if (-not $SkipEngine) {
     # The pwsh.* files are not published by anything: the SDK package ships no job host, so they
     # only exist if someone copied a real PowerShell 7 install's into dist. They are kept across a
     # rebuild because they are what $PSHome needs for Start-Job to find a host, and a build into
-    # another folder (-OutDir) picks them up from the committed dist rather than losing them.
+    # another folder (-OutDir) picks them up from ./dist rather than losing them.
     $keep = @(
         $ExeName,
         ('pwsh' + $(if ($OnWindows) { '.exe' } else { '' })),

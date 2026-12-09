@@ -213,6 +213,11 @@ impl Engine {
         // this the host refuses to start with "No frameworks were found", and the console pane
         // would be dead on every machine that is not freshly provisioned. The env var is only
         // set here - it must not be set globally, or the front-end's own .NET lookups change.
+        //
+        // Windows only, because that is the one platform whose default build is
+        // framework-dependent: off Windows build.ps1 publishes self-contained, where there is no
+        // runtime to roll forward to. A -SelfContained:$false build on Linux needs DOTNET_ROOT
+        // instead, which the toolchain script sets up.
         #[cfg(windows)]
         command.env("DOTNET_ROLL_FORWARD", "LatestMinor");
 
@@ -220,6 +225,9 @@ impl Engine {
         // background job runs, because the job's own apphost asks for them there. The engine
         // is framework-dependent and its apphost resolves the runtime through the registry,
         // so those two files make it refuse to start. Strip them every time, before spawn.
+        //
+        // Windows only deliberately: a self-contained Linux or macOS payload *needs* its
+        // libhostfxr.so / libhostpolicy.so beside it, so stripping there would break the engine.
         #[cfg(windows)]
         strip_loader(engine_dir);
 

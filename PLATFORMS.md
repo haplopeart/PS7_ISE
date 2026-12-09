@@ -1,0 +1,141 @@
+# Platforms
+
+The front end was Win32, then became [iced](https://github.com/iced-rs/iced), and now builds on
+three systems. This file is for whoever works on one of them next — usually from a machine that is
+not the one the bug was reported on. It records three things: what each platform actually gets,
+what is Windows-only in the code (as opposed to by accident), and how to tell whether a change
+worked there.
+
+The last section is the one that cost the most time so far, so read it before inventing your own
+verification.
+
+## What each platform gets
+
+| | Windows x64 | Linux x64 / arm64 | macOS Apple Silicon |
+| --- | --- | --- | --- |
+| Build | `.\build.ps1` | `pwsh ./build.ps1` | `pwsh ./build.ps1` |
+| Default engine publish | framework-dependent | self-contained | self-contained |
+| Artifact | `PS7ISE-Setup.exe` (NSIS), tarball | `ps7ise_<v>_<arch>.deb`, tarball | tarball |
+| Window system | Win32 | **Wayland** (no X11 fallback) | Cocoa |
+| File dialogs | the shell's own | XDG portal, zenity fallback | `NSOpenPanel` |
+| Confirm/warn dialogs | the shell's own | **zenity** — there is no portal API for these | native |
+| Elevation (the shield button) | UAC via `runas` | says it is a Windows feature | same |
+| Status | shipped, installed, run | builds, installs, runs (tested under WSLg) | builds in CI, never run |
+
+`pwsh ./build.ps1`, not `./build.ps1`, off Windows: a copy that crosses a filesystem boundary
+loses its executable bit, and `bash` will say *Permission denied* about a script that is fine.
+
+## What is genuinely Windows-only
+
+Small list. If you are porting something and it is not here, it is probably already portable and
+the bug is somewhere else.
+
+**Front end** — eleven `cfg(windows)` sites, all in two files:
+
+- `src/engine.rs` — `CREATE_NO_WINDOW` on the engine spawn (a console would flash);
+  `DOTNET_ROLL_FORWARD=LatestMinor` and `strip_loader()`, both of which belong to a
+  *framework-dependent* engine and would break a self-contained one; the apphost name list
+  (off Windows there is also an extension-less `PowerShellEngineHost`).
+- `src/main.rs` — `run_as_admin()` (UAC), `shell_exec()` / `open_url()` (`ShellExecuteW`; the
+  portable path uses `xdg-open` / `open`).
+
+**Engine (`PowerShellEngineHost/`)** — four gates, all in `OperatingSystem.IsWindows()` calls:
+
+- `NativeConsole.cs` — how the engine's standard handles are redirected: `SetStdHandle` and
+  `GetStdHandle` on Windows, `pipe`/`dup`/`dup2` on POSIX.
+- `NativeOutputPump.cs` — the OEM code page translation, which has no meaning off Windows.
+- `Session.cs:200` — `Set-Location` to the current directory at startup.
+- `Session.cs:474` — `Set-ExecutionPolicy`, a Windows-only concept.
+
+**By nature, not by omission:**
+
+- The SDK ships only its portable `Modules` subset off Windows: about 300 commands on linux-x64
+  against roughly 4000 on Windows. `Get-Service`, the Cim cmdlets and the scheduled-job ones do
+  not exist there. `engine-protocol-test.ps1` skips or re-bases its checks accordingly rather
+  than asserting a Windows-shaped constant.
+- There is no PSReadLine in a hosted runspace on any platform. Tab completion goes through
+  `CommandCompletion.CompleteInput`, which is why it works everywhere.
+- **Background jobs (`Start-Job`) do not work on any platform.** A job is a second PowerShell,
+  started at `$PSHome/pwsh`; the published engine carries the SDK's libraries and no `pwsh` under
+  any name, and `$PSHome` cannot be reassigned. So a distro `pwsh`, or one on `PATH`, does not
+  help. `JobHost.cs` says this at every launch. The fix would be to ship a real `pwsh` — its
+  apphost plus `pwsh.dll`, `.deps.json` and `.runtimeconfig.json` — beside the engine, and that
+  is a deliberate decision waiting to be made, not an oversight to quietly patch.
+
+## How to tell whether it worked
+
+**Engine changes: no screenshot needed.** `pwsh ./engine-protocol-test.ps1 -dist ./dist` drives the
+published engine over its real line protocol — startup, prompt, output records, command list,
+metadata, completion, debugger, exit code. 73 checks on Windows, 68 elsewhere. It is the fastest
+true evidence there is and it is the gate CI cannot skip. The engine's own stderr goes to
+`ps7ise-engine.log` in the temporary directory (`%TEMP%`, or `$TMPDIR` / `/tmp`).
+
+**UI changes: a screenshot, and know which capture works.**
+
+- **Windows.** Start the exe, find its window by pid (`EnumWindows` +
+  `GetWindowThreadProcessId`), `SetForegroundWindow`, then `Graphics.CopyFromScreen` of the rect
+  from `GetWindowRect`. Match on pid, not title: a `GetWindowTextW` probe here returned a single
+  character for a title the taskbar reads correctly.
+- **Linux under WSL2/WSLg.** The window appears on the *Windows* desktop, so capture it from
+  Windows as above. Do not try to capture from inside WSL: `grim` fails (no
+  `wlr-screencopy-unstable-v1`), `magick import` is broken on Ubuntu 26.04, and an X11-only
+  capture of a Wayland window comes back black. `xwininfo -root -tree` will not list it either —
+  it is a Wayland window.
+- **macOS.** Nothing established yet — `screencapture` is the obvious first try. Say what you used.
+- Match a window by its title `PowerShell 7 ISE v<x>`; only `WM_CLASS` is `PS7_ISE`, so matching
+  top-levels on the process name misses it.
+- **Read text at full resolution.** A downscaled screenshot will happily show you a window that
+  says nothing; crop the console region before reading it.
+
+**A window that does not appear on Linux is usually the environment, not the app.** Two things
+stop it, and `sudo ./scripts/linux-toolchain-setup.sh verify` reports both:
+
+- the compositor socket: WSLg keeps `wayland-0` in `/mnt/wslg/runtime-dir` while
+  `XDG_RUNTIME_DIR` is `/run/user/<uid>`, so iced dies with `Create event loop:
+  WaylandError(NoCompositor)`, which reads like broken WSLg. `linux-toolchain-setup.sh display`
+  links it.
+- the render node: `/dev/dri/renderD128` is `root:render 0660` and WSL applies no logind
+  `uaccess` ACL, so the account needs `render,video` — and that needs `wsl --terminate <distro>`,
+  a new shell will not pick it up.
+
+Neither belongs in a package: a `.deb` postinst must not add anyone to a group.
+
+`MESA-EGL: warning: failed to get driver name for fd -1` and `ZINK: failed to choose pdev` are
+harmless EGL probe noise. wgpu uses Vulkan; under WSL that device is llvmpipe (software) because
+no D3D12-backed Vulkan ICD is packaged for the distro. `vkcube` picks the same device, so if
+`vkcube` renders, the app can too.
+
+An app that exits about 6 seconds after launch with `Io error: Broken pipe (os error 32)` is a
+WSLg session dropping the compositor, seen repeatedly and not our bug.
+
+## Smoke checklist
+
+Run this on any platform after a change that touches the window, the console, or file I/O. It is
+short because everything above already covers the engine.
+
+1. Window appears, titled with the version, in both dark and light themes.
+2. Console shows the banner and a prompt; `Get-Process | Select-Object -First 2` paints a table.
+3. `Tab` completes at the console prompt **and** in the script pane.
+4. New script, type, `F5` runs it; the script's output lands in the console.
+5. File → Open shows a dialog and loads a `.ps1`. **Off Windows this needs a portal service or
+   zenity installed.** With neither, nothing happens at all — rfd logs to `log` and returns
+   `None`, and the app treats that as "cancelled", so a silent no-op means look here first.
+6. Close a dirty tab: a confirm dialog appears. Without zenity the tab will not close, which is
+   fail-safe (nothing is discarded) and equally silent.
+7. F1 opens a browser (`xdg-open` / `open` off Windows).
+8. Debug: a line breakpoint stops, variables show, step over and continue work.
+
+## Rules for this work
+
+- **Do not modify `main` for experiments.** Version-policy trials (a new PowerShell minor before
+  it has patches) live on their own branch. `dist/` and `artifacts/` are not tracked on the
+  cross-platform branch — one payload folder cannot serve three platforms.
+- Wayland only. Nobody is testing an X11-only session, so do not add X11 shims for it.
+- Installers and `.deb` maintainer scripts never touch accounts, groups or services. The `.deb`
+  here has no maintainer scripts at all, which is the cheapest way to keep that promise.
+- The `.deb`'s glibc floor is the build machine's, read from `ldd --version` and written into
+  `Depends`. To support older distributions, build on an older distro or an older runner image —
+  nothing in the control file widens it.
+- macOS artifacts are unsigned and unnotarised, so the release notes must carry the
+  `xattr -dr com.apple.quarantine` line. Same posture as the unsigned Windows installer.
+- `cargo` may not be on `PATH`; the release build must stay warning-free.

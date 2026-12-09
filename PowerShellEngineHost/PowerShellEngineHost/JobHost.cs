@@ -9,15 +9,14 @@ using System.IO;
 /// PowerShell keeps it read-only - assigning to it throws - so the job's location is not
 /// something a host can choose.
 ///
-/// The <c>pwsh.exe</c> that the SDK package puts next to the engine is a self-contained
-/// apphost: it looks for its runtime in its own folder and nowhere else, so jobs need
-/// <c>coreclr.dll</c> there too. A self-contained build (<c>build.ps1 -SelfContained</c>,
-/// which is what the installer ships) has it, and jobs run with nothing installed on the
-/// machine. A framework-dependent build does not, and there is nothing to do about it from
-/// in here: <c>Program Files</c> is read-only for a normal user, and copying a runtime into
-/// any other folder would not help, because the apphost above does not search there. An
-/// earlier revision copied a whole PowerShell install beside the engine on first run; that
-/// cost 1100 files and a slow first start and still left every job failing, so it is gone.
+/// The SDK package does not ship a job host at all: <c>dotnet publish</c> of this project produces
+/// <c>PowerShellEngineHost.exe</c> and the SDK's libraries, and no <c>pwsh</c> under any name, so a
+/// published layout has nothing for a job to start and this says so at every launch. A self-contained
+/// build (<c>build.ps1 -SelfContained</c>, which is what the installer ships and what Linux and macOS
+/// default to) does at least carry <c>coreclr.dll</c>, so a pwsh copied into this folder by hand from a
+/// real PowerShell 7 install can find a runtime; nothing else in the application needs it. An earlier
+/// revision copied a whole PowerShell install beside the engine on first run; that cost 1100 files and
+/// a slow first start and still left every job failing, so it is gone.
 /// </summary>
 internal static class JobHost
 {
@@ -34,8 +33,11 @@ internal static class JobHost
 
             if (!File.Exists(Path.Combine(home, "pwsh.exe")))
             {
-                return "Start-Job will not work here: there is no pwsh.exe next to PS7_ISE.exe, "
-                    + "and a background job is a second PowerShell process.";
+                // Names the folder rather than a search path: PowerShell starts the job at
+                // $PSHome\pwsh.exe and $PSHome cannot be redirected, so a pwsh on PATH - or a
+                // distro pwsh - does not make jobs work here.
+                return "Start-Job will not work here: there is no pwsh in the engine's own folder ("
+                    + home + "), and a background job is a second PowerShell process.";
             }
 
             // pwsh.exe is a self-contained apphost, so coreclr.dll beside it is what tells us

@@ -6,8 +6,7 @@ Priority: optional
 Section: utils
 Installed-Size: @SIZE@
 Depends: @DEPENDS@
-Recommends: libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal
-Suggests: pwsh
+Recommends: libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal, zenity
 Homepage: https://github.com/haplopeart/PS7_ISE
 Description: PowerShell 7 integrated scripting environment
  A PowerShell 7 console and script editor in one window. The console pane runs the real
@@ -21,9 +20,14 @@ Description: PowerShell 7 integrated scripting environment
  .
  Recommends: libvulkan1 and mesa-vulkan-drivers give wgpu a Vulkan device, hardware or the
  software one; without either iced falls back to its software rasteriser, which is slower but
- works. xdg-desktop-portal is what File > Open asks for a filename; with no portal service
- running the dialog has nobody to answer.
+ works. xdg-desktop-portal is what File > Open asks for a filename, and zenity is what the
+ confirm-and-warn boxes are drawn with - there is no portal interface for those, so rfd runs
+ zenity for them, and for file dialogs too when no portal answers. With neither installed,
+ Open does nothing and a dirty tab refuses to close - nothing is discarded, but nothing
+ explains it either.
  .
- Start-Job runs a background job as a second PowerShell process, which needs a pwsh next to the
- engine or on PATH. That is what Suggests: pwsh is for; the rest of the application does not
- need it.
+ Background jobs (Start-Job) do not work in this package. A job is a second PowerShell, which
+ PowerShell starts at $PSHome/pwsh - the engine's own folder, and $PSHome cannot be redirected -
+ so a pwsh installed elsewhere on the machine cannot serve it. The published engine carries the
+ SDK's libraries rather than a pwsh, so there is nothing for a job to start; the rest of the
+ application runs without one.
