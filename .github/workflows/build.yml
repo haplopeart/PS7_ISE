@@ -1,0 +1,121 @@
+# Builds PS7 ISE for the three platforms it supports and attaches one artifact set per OS to a
+# draft release.
+#
+# Each job runs the same `build.ps1` a developer runs, because the app is built for the machine
+# that builds it: the .NET apphost and the Rust binary are not portable, so there is no single
+# cross-built artifact to be had here, and a Linux payload published on a Windows runner would be
+# a Windows payload wearing the wrong name.
+#
+# The glibc floor of the Linux .deb is the runner's - 2.39 on ubuntu-latest today - and it is
+# written into the package's Depends rather than guessed; see the note in build.ps1. To support
+# older distributions, run the Linux job in a container of that release: nothing else widens it.
+# macos-14 is Apple Silicon, so the macOS artifact is osx-arm64; an osx-x64 build needs an Intel
+# runner or a -Target in build.ps1, and both are open.
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: {}
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag agrees with the version in Cargo.toml
+        # Cargo.toml is the one version (build.ps1 reads it for the title bar, the exe's version
+        # resource and the engine's assembly version), so a tag that disagrees with it would ship
+        # a binary whose title bar contradicts the release it came from.
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $declared = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
+          if ($declared -ne $env:GITHUB_REF_NAME.TrimStart('v')) {
+            throw "Cargo.toml says $declared, the tag says $($env:GITHUB_REF_NAME)"
+          }
+          "Version $declared matches $env:GITHUB_REF_NAME"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # The engine targets net10.0 (PowerShell 7.6.x), so it needs an SDK of that generation
+          # whichever others happen to be preinstalled. Before the toolchain steps below, because
+          # linux-toolchain-setup.sh verify reports what is missing and dotnet is not meant to be.
+          dotnet-version: '10.0.x'
+
+      - name: Toolchain (Linux)
+        if: runner.os == 'Linux'
+        # apt for the C toolchain and the libraries iced loads at run time, rustup for a current
+        # stable (the runner's is not always current enough for wgpu), and link so a non-interactive
+        # shell - which every build step is - finds cargo. dotnet came from setup-dotnet and pwsh
+        # is on the runner image, so neither stage is run here; a developer box needs them.
+        run: |
+          sudo ./scripts/linux-toolchain-setup.sh apt
+          ./scripts/linux-toolchain-setup.sh rust
+          sudo ./scripts/linux-toolchain-setup.sh link
+          ./scripts/linux-toolchain-setup.sh verify
+
+      - name: Toolchain (macOS)
+        if: runner.os == 'macOS'
+        # Rust and pwsh are on the runner image; this pins the toolchain to current stable rather
+        # than whatever the image was built with.
+        run: rustup show
+
+      - name: Toolchain (Windows)
+        if: runner.os == 'Windows'
+        # makensis, which build.ps1 -Installer looks for in Program Files\NSIS.
+        run: choco install nsis -y
+
+      - name: Build and package
+        shell: pwsh
+        run: |
+          $buildArgs = @('-SkipVersionBump', '-SelfContained', '-Package')
+          # -SkipVersionBump: Cargo.toml holds the version and a build must not invent a new one.
+          # -SelfContained everywhere, so each artifact runs on a machine with no .NET installed.
+          # -Installer is NSIS: it packages the payload in dist, and it is Windows-only, so asking
+          #   for it elsewhere would throw.
+          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs += '-Installer' }
+          ./build.ps1 @buildArgs
+
+      - name: Move the Windows installer in with the other artifacts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
+          # makensis writes to the repository root; the release should say which version and
+          # architecture the file is, the way the tarballs and the .deb already do.
+          Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps7ise-${{ matrix.os }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # A draft, so nothing reaches a user until a person has looked at the three artifacts.
+        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes artifacts/*
