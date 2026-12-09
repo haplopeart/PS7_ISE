@@ -35,8 +35,8 @@ Then, from the repository root — the tarball's name and sha256 are pinned in t
 new build means updating both:
 
 ```sh
-cp artifacts/PS7ISE-2.1.3-linux-x64.tar.gz packaging/flatpak/
-sha256sum artifacts/PS7ISE-2.1.3-linux-x64.tar.gz     # goes in the manifest's sha256:
+cp artifacts/PS7ISE-<version>-linux-x64.tar.gz packaging/flatpak/
+sha256sum artifacts/PS7ISE-<version>-linux-x64.tar.gz   # goes in the manifest's sha256:
 flatpak-builder --user -y --force-clean --install flatpak-build \
     packaging/flatpak/com.haplopeart.PS7ISE.yaml
 flatpak run com.haplopeart.PS7ISE

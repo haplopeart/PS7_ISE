@@ -109,8 +109,11 @@ be installed first: the installer carries the .NET runtime.
 ### Linux
 
 ```sh
-sudo dpkg -i ps7ise_2.1.3_amd64.deb     # installs to /opt/ps7ise, command `ps7ise`
+sudo dpkg -i ps7ise_<version>_amd64.deb     # installs to /opt/ps7ise, command `ps7ise`
 ```
+
+The release `.deb` is built against glibc 2.39, so it installs on Ubuntu 24.04 and later; the
+number is in the package's own `Depends`, not in prose, so it cannot drift from the binary.
 
 The package has no maintainer scripts: it puts files down and nothing else, so removing it
 removes the same files and no other part of the system. `Recommends` names a Vulkan driver
@@ -120,8 +123,8 @@ and `zenity`, which draws the confirm-and-warn boxes — there is no portal inte
 Or unpack the tarball anywhere — it needs no root and installs nothing:
 
 ```sh
-tar -xzf PS7ISE-2.1.3-linux-x64.tar.gz
-./PS7ISE-2.1.3-linux-x64/PS7_ISE
+tar -xzf PS7ISE-<version>-linux-x64.tar.gz
+./PS7ISE-<version>-linux-x64/PS7_ISE
 ```
 
 `Start-Job` does not work on any platform yet, so nothing is missing here if you have never used
@@ -153,7 +156,7 @@ download carries the quarantine flag, and an unnotarised binary gives Gatekeeper
 check. After unpacking:
 
 ```sh
-xattr -dr com.apple.quarantine PS7ISE-2.1.3-macos-arm64
+xattr -dr com.apple.quarantine PS7ISE-<version>-macos-arm64
 ```
 
 or right-click the program and choose Open, which records the same one-off approval. A Developer
