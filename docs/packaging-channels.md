@@ -46,14 +46,40 @@ host in. winget's and Chocolatey's pipelines run `uninstall.exe /S` and wait, so
 answer is a submission that times out. It is now behind `IfSilent` (`PS7ISE-Installer.nsi`), verified to
 compile with `makensis`.
 
+## Where the submission files live, and what changes each release
+
+`packaging/winget/<version>/` holds the three manifests for one Windows release - version, defaultLocale,
+installer - validated against winget's current schema (1.31.0, [winget-cli/schemas](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests)).
+A submission copies that folder to `manifests/h/Hcw/PS7ISE/<version>/` in a fork of `winget-pkgs` (the first
+directory after `manifests/` is the lower-cased first letter of the identifier) and opens a PR.
+`wingetcreate new <Setup.exe>` generates the same set and can open the PR; the copy in this repository is the
+one to keep and diff, because it holds the two things no generator knows: that `uninstall.exe /S` stays
+silent, and that the installer elevates itself, which is what `RequestExecutionLevel admin` in
+`PS7ISE-Installer.nsi` means and why the manifest says `elevatesSelf` rather than `elevationRequired`. The
+`Hcw` namespace is opened by the first submission; if it is ever disputed, `winget-pkgs` has a claim process
+that asks who owns the software, and the answer here is this repository.
+
+`packaging/chocolatey/` holds `ps7ise.nuspec` with its install and uninstall scripts: the same Setup.exe,
+downloaded and checksummed, which is what the community repository asks of a package that wraps an upstream
+binary. `choco pack` in that folder makes the `.nupkg`, `choco push` needs a community account, and every
+version of a new package is human-moderated before it goes live. A `.nupkg` is also the answer to "and
+NuGet": nothing on nuget.org installs a GUI application, and a package whose payload is a `tools\` pair of
+scripts *is* the Chocolatey shape.
+
+Both carry a version number and a checksum, so both are touched by every release, and neither needs an
+account to exist before it can be written and reviewed here.
+
 ## Per release, once the tag is published
 
 - `packaging/arch/PKGBUILD`: `pkgver` and the three sums (`docs/aur.md`), push to the AUR.
-- winget: a PR for the version - `wingetcreate new <Setup.exe>` fills in the URL and sha256 and opens it;
-  the digest is also readable off the release without downloading
+- winget: copy `packaging/winget/<previous>` to the new version, then in those three files the
+  `PackageVersion`, the release URL, `InstallerSha256` and the `DisplayVersion` in
+  `AppsAndFeaturesEntries`. The digest is readable off the release without downloading
   (`gh api repos/haplopeart/PS7_ISE/releases/tags/<tag> --jq '.assets[] | "\(.name) \(.digest)"'`).
-- Chocolatey: `choco pack && choco push` (or the AU module, which computes the new version and checksum
-  itself and can run from CI).
+  Re-validate before opening the PR: convert each file with `npx js-yaml` and check it against the schema
+  with `npx ajv-cli validate -s manifest.installer.latest.json -d <file>.json --spec=draft7 --strict=false`.
+- Chocolatey: `ps7ise.nuspec`'s `<version>` and `releaseNotes`, `chocolateyinstall.ps1`'s URL and
+  `checksum64`, then `choco pack && choco push`.
 - OBS: `osc commit` a bumped spec, or a `_service` that pulls the release, and their workers rebuild every
   distribution from it.
 

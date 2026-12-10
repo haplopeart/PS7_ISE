@@ -154,19 +154,26 @@ carries comments for exactly that.
 
 ## Other people's package managers
 
-**The map is done, the submissions are not.** `docs/packaging-channels.md` compares winget, Chocolatey,
-NuGet, the Microsoft Store, OBS, COPR, PPAs, the official Debian/Fedora/Arch archives, the AUR, Gentoo,
-Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order worth doing them.
-The short version: **winget and OBS are the two that matter** and neither needs money - winget takes a
-manifest PR per release and does not require a signature, and one OBS project yields an apt repo and an
-rpm repo for both architectures. Chocolatey is the same installer with a `.nuspec`. NuGet itself is not a
-route for a GUI application, and the official distribution archives want an offline build from source,
-which NuGet dependencies make impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
+**The map is done, and the two Windows channels are authored.** `docs/packaging-channels.md` compares
+winget, Chocolatey, NuGet, the Microsoft Store, OBS, COPR, PPAs, the official Debian/Fedora/Arch archives,
+the AUR, Gentoo, Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order
+worth doing them. The short version: **winget and OBS are the two that matter** and neither needs money -
+winget takes a manifest PR per release and does not require a signature, and one OBS project yields an apt
+repo and an rpm repo for both architectures. NuGet itself is not a route for a GUI application, and the
+official distribution archives want an offline build from source, which NuGet dependencies make impractical
+- which is also why Microsoft ships its own `.deb` and `.rpm`.
 
-Two entries there deserve to be read before anyone starts: Flathub's generative-AI policy (manifests must
-contain no AI-generated or AI-assisted content, and an agent may not open or automate a submission), and
-Gentoo's split between an overlay anyone can publish and a main tree that needs a build from source and a
-maintainer.
+Ready to submit, in the tree, needing only an account:
+
+- `packaging/winget/2.3.1/` - the three manifests, validated against winget's current schema (1.31.0). A
+  submission copies the folder into `winget-pkgs` and opens the PR.
+- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`.
+
+Not authored, because each needs something outside this repository first: an OBS project (an account, and
+its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (wants the
+macOS `.dmg` below), the Store (wants MSIX and a signature), snap and Flathub (Flathub's generative-AI
+policy applies to manifests and to who may open the submission - read that row before starting), and a
+Gentoo overlay (anyone can publish one; the main tree wants a source build and a Gentoo dev).
 
 What each first submission needs is an account that only the project owner can create: GitHub for the AUR
 and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
