@@ -3,6 +3,15 @@
 Things worth doing that nobody has started. Each entry says enough to decide whether to pick it up,
 not enough to implement it.
 
+**Explicitly tabled, still owed** - deferred by decision rather than by omission, and each one should be
+raised again until it is actually dealt with:
+
+- [The command pane is a line prompt, not a terminal](#the-command-pane-is-a-line-prompt-not-a-terminal)
+  - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
+- [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - deferred to a later round.
+- [Build for Windows ARM64 (and Linux aarch64)](#build-for-windows-arm64-and-linux-aarch64) - deferred;
+  every artifact is x64 today.
+
 ## The command pane is a line prompt, not a terminal
 
 **Noted as future work:** "the command pane is not a true interactive PowerShell prompt."
@@ -56,43 +65,57 @@ it can be built by whoever gets there first. The three things to decide are alre
 ID, which is the only thing that removes Gatekeeper's first-run refusal - notarisation, not the disk
 image, is what Apple's $99 buys.
 
-## More Linux package formats: `.rpm`, `.AppImage`, Arch
+## Build for Windows ARM64 (and Linux aarch64)
 
-Requested. The tooling, the per-format wrinkles and why each belongs in its own distro container are in
-[PLATFORMS.md](PLATFORMS.md) under *Packaging, per platform*. Two things to keep in mind beyond that:
+**Tabled by decision, not yet started** - raised after 2.3.0 shipped, deferred so it does not hold up the
+2.3.1 packaging round. It is still owed: every artifact for Windows is `win-x64` today, and the release
+notes say so.
 
-- The glibc floor does not care about the format. Built on `ubuntu-24.04` (glibc 2.39), the `.rpm` and
-  the Arch package reach Fedora 38+ / RHEL 9 / current Arch and nothing older, and if that is too
-  narrow the fix is an older base image, not a wider `Requires:`.
-- Each format gets a container that installs it and runs `engine-protocol-test.ps1` against the
-  installed payload. A package nobody installed is a build product, not a release artifact.
+What it actually takes, in the order the risk sits:
+
+- **A runner.** `windows-latest` is x64; there is no hosted Windows ARM64 image, so either a Windows-on-ARM
+  machine added as a [self-hosted runner](https://docs.github.com/actions/self-hosted-runners), or cross
+  compilation. Cross-compiling the .NET side is easy (`dotnet publish -r win-arm64`); the Rust side needs
+  `rustup target add aarch64-pc-windows-msvc` and the ARM64 MSVC linker from the same VS workload. A
+  cross-built payload cannot be *run* here to prove it works, which is the whole objection: an ARM64
+  artifact nobody has booted is a claim, not a test result.
+- **The build already supports it in principle.** `build.ps1` derives `$Arch`/`$Rid` from the host, so an
+  ARM64 build means naming the RID instead of asking the host - a small change, and worth making even
+  before a runner exists so the cross-build is at least reproducible from a script.
+- **What is likely to break, unmeasured:** the NSIS installer (`makensis` builds an x64 setup that would
+  run under the x64 emulator on ARM64 Windows - workable, but the install directory and `Registry` view
+  need checking); the copied job host from `enable-jobs`, which must come from an ARM64 PowerShell
+  install (Microsoft ships one), and `JobHost.TryFindSharedRuntime`, whose candidate list would need the
+  ARM64 runtime path if it differs.
+- **Naming:** the artifacts carry the architecture in their names already (`*-win-x64-*`), so an ARM64
+  pair drops in beside them without renaming, and the release table gains a row rather than a fork.
+
+Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
+this entry should stay unbuilt rather than ship untested.
+
+**Linux `aarch64` is the same question in a different costume**, and it is the one blocking the AUR
+package's second arch: `build.ps1` already names `-r linux-arm64`, so the payload is a publish away, but
+`packaging/arch/PKGBUILD` says `arch=('x86_64')` and the `.rpm`'s `%{_arch}` comes from the build host, so
+each would need an `aarch64` runner - and a container in which to install and gate the result. Same rule
+as Windows: untested is not shipped.
 
 ## Offer `enable-jobs` on first run instead of telling the user to find it
 
-**Asked for:** run `enable-jobs` automatically the first time the ISE starts, remember that it has
-been done, and keep offering it until it has.
+**Shipped in 2.3.1** as the shape argued for below: the engine answers once at startup, only when jobs
+cannot run, with a reason and a command; the console turns that into **Run enable-jobs** where the folder
+is writable, **Copy command** where it is not, and **Dismiss** for anyone who has decided. Nothing is run
+without a click and nothing is stored.
 
-Two parts of that are worth changing before building it, both for reasons that are not style:
+What that left open, and is worth a later round:
 
-- **Do not run it silently.** It copies 421 files out of another program's install. The app has no
-  PowerShell to run it with - the whole point of the payload is that there is no `pwsh` in it - so the
-  script must be handed to a `pwsh` the *user* has, and where that is nothing is guaranteed. Worse, it
-  writes into the payload folder, which under `C:\Program Files` or `/Applications` is not writable by
-  the user at all: an automatic run would fail exactly where an installed copy lives, which is where
-  most users are. So the shape is **offer, then hand over the command**: a banner with the one line to
-  paste, opened in the console or copied, and the user runs it once in a terminal that has the
-  permissions the folder needs.
-- **Do not store "it has been run".** The state that matters is "does `Start-Job` work here", and it
-  changes underneath a stored flag: the user runs `enable-jobs --disable`, uninstalls their Microsoft
-  PowerShell, moves the payload folder, or updates it over the top of the files the script copied. Ask
-  the engine once at startup - it can answer with a real job in about a second, asynchronously, and the
-  engine already says at every launch that the folder has no job host - and show the banner only when
-  that answer fails. Then there is nothing in `settings.xml` to go stale, and no second writer of a file
-  the application owns.
-
-Not in scope unless asked: writing the copied files from Rust itself, which would need the same
-consent, the same closure of 421 files and a copy of `JobHost.cs`'s knowledge of what a job host
-requires, to save the user one line in a terminal.
+- **The button needs a writable folder.** `/opt/ps7ise` and `C:\Program Files\HCW\PS7ISE` are root- and
+  admin-owned, so an *installed* copy offers the command rather than running it - correct, but it means
+  most users still see a terminal. A per-user install location (`~/.local/share/ps7ise`,
+  `%LOCALAPPDATA%\Programs\PS7ISE`) would make the button real for everyone who does not need a machine-wide
+  install; that is an installer decision with its own consequences (per-user updates, no shared icon).
+- **The offer is one record at startup.** If the job host disappears mid-session - `enable-jobs -Disable`
+  in another window - nothing re-asks until the next launch. The engine already knows the answer; the
+  question is whether a banner that changes under the user is better than one that is stable.
 
 ## Restore the session, not just the names
 
