@@ -503,7 +503,7 @@ Every Linux format, and the background-job gap now offers its own fix.
   AUR, and a tarball. Each is built by its own distribution's tool (`dpkg-deb`, `rpmbuild`,
   `appimagetool`, `makepkg`) over the one staged payload, and each was installed with the real package
   manager of that distribution — Ubuntu 24.04, Fedora 41, Arch — and driven through the engine's
-  protocol test before it counted as an artifact: 71 checks each, against the installed payload rather
+  protocol test before it counted as an artifact: 76 checks each, against the installed payload rather
   than a build folder. The `.rpm` had two problems that only installing it found: it asked for
   `liblttng-ust.so.0`, which Fedora 41 does not have (the runtime `dlopen()`s LTTng's probes and runs
   without them, so the requirement is filtered out the way .NET's own packaging filters it), and it said
