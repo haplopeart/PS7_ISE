@@ -27,11 +27,25 @@
   would be a payload two thirds of clones cannot run. CI builds one per OS and attaches each
   to the release. Merging into a branch that still tracks `dist\` deletes it, which is the intent;
   say so in the merge rather than restoring it.
-- `-Package` writes `artifacts\` (also untracked): a tarball on every platform, plus a `.deb`
-  on Linux. The Windows installer is a separate switch, `-Installer`, and is **not** tracked
-  either: `PS7ISE-Setup.exe` is a 48 MB build product and a release attaches one copy of it.
+- `-Package` writes `artifacts\` (also untracked): a tarball on every platform and, on Linux, a `.deb`,
+  an `.rpm` and an `.AppImage`. Arch is the exception - `packaging\arch\PKGBUILD` is the artifact's source,
+  CI builds the `.pkg.tar.zst` from it in an Arch container and prints the three `sha256sums` a release
+  needs (see `docs\aur.md`). The Windows installer is a separate switch, `-Installer`, and is **not**
+  tracked either: `PS7ISE-Setup.exe` is a 48 MB build product and a release attaches one copy of it.
   Build it with `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the
   current version to `makensis` so Add/Remove Programs cannot disagree with the exe inside.
+- **`packaging\flavor` is one line, `release` or `test`, and it is the whole side-by-side mechanism.** A
+  package manager keys an install to the package name, so the Test branch ships `ps7ise-test` in
+  `/opt/ps7ise-test` - command, desktop entry, icon and AppImage name with it - and cannot overwrite a
+  release. `main` carries `release`, `Test` carries `test`; it flips with the identity in
+  `PS7ISE-Installer.nsi`, never instead of it. Do not "fix" it on either branch.
+- **ICU is a runtime dependency nothing declares for you.** .NET `dlopen()`s it by name, so no ELF
+  references it, no automatic dependency generator sees it, and without it the engine aborts at startup.
+  The `.deb` and `.rpm` say it explicitly, and the AppImage carries the libraries. Do not remove any of
+  that because `ldd` says the payload is complete - it is not (`PLATFORMS.md`, *Packaging, per platform*).
+- A new package format is not done when it builds. **Install it in that distribution's own container and
+  run `engine-protocol-test.ps1` against the installed payload.** Two `.rpm` dependency faults were
+  invisible until `dnf` tried to resolve the package on Fedora.
 
 ## Do not resurrect
 
