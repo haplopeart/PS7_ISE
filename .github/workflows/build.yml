@@ -237,4 +237,14 @@ jobs:
         # step dies with "failed to run git: fatal: not a git repository" (measured on the first run
         # of this workflow, where all three builds had already passed). --target: with no git to ask,
         # the release would otherwise be pointed at the default branch rather than the tagged commit.
-        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" artifacts/*
+        #
+        # The branch is for a retagged build. Measured on v2.4.1: moving a tag under an existing release
+        # and re-running made `gh release create` succeed by creating a *second* release with the same
+        # tag name, which is a thing GitHub allows and a thing no one can then read on the releases page.
+        # So: replace the assets of the release that exists, and create one only when there is none.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --generate-notes --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" artifacts/*
+          fi
