@@ -182,7 +182,7 @@ jobs:
           # The same one-line switch build.ps1 reads: a Test build must install as its own package, or a
           # pacman -U of it replaces the release. See packaging/flavor.md.
           pkg=ps7ise
-          grep -qx test packaging/flavor && pkg=ps7ise-test
+          if grep -qx test packaging/flavor; then pkg=ps7ise-test; fi
           work="$RUNNER_TEMP/arch"
           mkdir -p "$work"
           cp packaging/arch/PKGBUILD packaging/ps7ise.desktop packaging/icons/ps7ise.png "$work/"
@@ -192,19 +192,26 @@ jobs:
           sed -i "s/^pkgver=.*/pkgver=$v/; s/^_pkgname=.*/_pkgname=$pkg/" "$work/PKGBUILD"
           echo 'sha256sums for packaging/arch/PKGBUILD (see docs/aur.md):'
           ( cd "$work" && sha256sum "PS7ISE-$v-linux-x64.tar.gz" ps7ise.desktop ps7ise.png )
+          # Note for whoever edits the container script below: it is inside single quotes, so an
+          # apostrophe in a comment there ends the string early and the rest of it runs on the runner.
+          # Measured: a comment about "the distribution's own tools" made the runner try to run pacman.
           docker run --rm -v "$work:/pkg" docker.io/library/archlinux:latest bash -c '
             set -euo pipefail
-            # The Arch container image is a base system, and makepkg needs two tools it does not carry:
-            # fakeroot (it refuses to build as root) and debugedit, which it needs to record sources in
-            # debug packages. A package built without the distribution's own tools is not a package
-            # pacman will accept, so this installs them rather than working around them.
+            # The Arch container image is a base system, and makepkg needs two tools the image does not
+            # carry: fakeroot, because makepkg refuses to run as root, and debugedit, which it uses to
+            # record sources in debug packages. A package built without the tools of the distribution
+            # that owns the format is not a package pacman will accept, so install them.
             pacman -Sy --noconfirm --needed fakeroot debugedit > /dev/null
             useradd -m builder
             chown -R builder /pkg
             su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps --skipchecksums"
+            # The runner user is not the uid builder has inside here, so hand the result back in a mode
+            # the step can move: a rootless mv of a file in a directory owned by someone else is a
+            # permission error, and the artifact would silently not exist.
+            chmod -R a+rwX /pkg
           '
           mv "$work"/*.pkg.tar.zst artifacts/
-          ls -l artifacts/*/*.pkg.tar.zst artifacts/*.pkg.tar.zst 2>/dev/null || true
+          ls -l artifacts/
 
       - uses: actions/upload-artifact@v4
         with:
