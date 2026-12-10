@@ -3,6 +3,48 @@
 Things worth doing that nobody has started. Each entry says enough to decide whether to pick it up,
 not enough to implement it.
 
+## The command pane is a line prompt, not a terminal
+
+**Noted as future work:** "the command pane is not a true interactive PowerShell prompt."
+
+It is worth being exact about why, because the phrasing invites a fix that would not survive contact
+with the architecture. The pane is a **line editor over a record stream**: the front end sends a whole
+line, the host's `PSHostRawUserInterface` answers with output records, and `RawUI` in `ISEHost.cs`
+implements the console's *shape* but not its *memory* - `GetBufferContents` returns a blank grid of
+the requested size, and `ScrollBufferContents` and `SetBufferContents` are empty. So:
+
+- **Already works**: whole-line input, the `>>` continuation prompt (`Session.cs` decides completeness
+  with `Parser.ParseInput` and the parser's incomplete-input ids), `Tab` completion via
+  `TabExpansion2`, `Read-Host` and `Read-Host -AsSecureString` (masked, kept out of history),
+  `PromptForChoice`, `Write-Progress` as a record, `$host.UI.ReadKey()` - which really is wired to the
+  session - history with the arrow keys, and colour from the output records.
+- **Cannot work today**: PSReadLine, which P/Invokes a real console device and cannot load against
+  redirected standard handles and a host-owned `RawUI`; anything that paints or reads the screen
+  (`Clear-Host` moving things, a TUI, a progress bar that redraws a line with `\r`); key-level input
+  through `[Console]::ReadKey()`, which reaches the redirected pipe rather than `RawUI`; and
+  interactive native programs (`vim`, `less`, `git rebase -i`, an `ssh` password prompt), which
+  inherit the redirected handles and get no console to take over.
+
+Two honest paths, and they are not the same project:
+
+1. **Keep the record stream and add the specific editor features wanted.** Ghost/predictive history,
+   `Ctrl+R` search, more of PSReadLine's chord bindings, a menu-selection picker for a completion list,
+   and a first-class block for `Write-Progress` output instead of a text line. All of it lives in
+   `src/main.rs` and the protocol, and none of it makes a native TUI work - there is no screen buffer,
+   and that is deliberate: it is what keeps output, the Commands column, masked input and the debugger
+   reading the same records.
+2. **Add a real terminal, beside the pane rather than instead of it**: a terminal widget driving a
+   pseudoconsole (`CreatePseudoConsole` on Windows, `forkpty` off it) into a genuine console host.
+   That gets PSReadLine and TUIs, and it gets them *in a different surface* - the pane's records are
+   what the rest of the application reads, so a terminal is an added view, not a replacement. It is a
+   component, not a change: a screen buffer and escape-sequence parser (or a crate that brings both),
+   plus the question of which console it attaches to, since the payload deliberately carries no `pwsh`.
+
+If this is taken up, the useful first move is to pick from the list of what is missing rather than to
+start at "be a terminal" - the items in path 1 are individually small, and path 2 is the one that
+needs a design conversation first.
+
+
 ## A cleaner macOS install
 
 **On the TODO list.** What ships today is a tarball, a terminal and `xattr -dr com.apple.quarantine`.
