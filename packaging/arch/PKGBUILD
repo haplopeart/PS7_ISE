@@ -1,0 +1,68 @@
+# PS7 ISE for Arch: the prebuilt release payload, packaged. Named *-bin because that is what the AUR
+# calls a package that ships binaries instead of compiling them, and this is GitHub's release tarball
+# unpacked into /opt/ps7ise - the same folder and the same layout the .deb installs.
+#
+# Nothing is compiled here, so there is no build() and no check(): the engine is a .NET app published
+# self-contained on the release builder, and the front end a Rust binary. What this file owns is where
+# the files land, what they need, and the desktop entry.
+#
+# The two files that are not the payload - the desktop entry and the icon - are fetched from the same
+# tag rather than duplicated in here, so an installed desktop entry cannot disagree with the .deb's,
+# and a tag's contents never change, so the checksums stay true once the release is cut.
+#
+# Updating for a new release: change pkgver, then recompute the three sums (the payload's is printed by
+# `build.ps1 -Package`, and `sha256sum` gives the other two from the tag's files). See docs/aur.md.
+
+_pkgname=ps7ise
+pkgname=$_pkgname-bin
+pkgver=2.3.0
+pkgrel=1
+pkgdesc='PowerShell 7 console and script editor in one window'
+arch=('x86_64')
+url='https://github.com/haplopeart/PS7_ISE'
+license=('MIT')
+# !debug: Arch's default is to split every file with debug symbols into a second package, which for this
+# payload means running gdb-add-index over the .NET runtime and front end - hundreds of "No debugging
+# symbols" and a ps7ise-bin-debug package of files nobody can debug. !strip for the same reason as the
+# .rpm's __strip /bin/true: an apphost and libcoreclr are not meant to be rewritten by a toolchain that
+# does not own them.
+options=('!debug' '!strip')
+
+# glibc and gcc-libs are what the front end and the bundled .NET runtime link against; icu is what
+# .NET probes for at run time (without it the runtime cannot resolve a culture); vulkan-icd-loader is
+# what wgpu dlopen()s. Arch spells these differently from Debian - vulkan-icd-loader, not libvulkan1 -
+# which is the one thing about this file that is not a translation of packaging/debian/control.
+depends=('glibc' 'gcc-libs' 'icu' 'vulkan-icd-loader')
+# Weak, for the reason the .deb gives: the application starts and runs scripts without these and says
+# what is missing rather than failing at install. The portal is what File > Open asks for a filename,
+# zenity is the dialog the portal shows, and mesa is a software Vulkan device for a machine with no
+# hardware one.
+optdepends=('xdg-desktop-portal: the file dialogs File > Open asks for'
+            'zenity: the dialog the XDG desktop portal shows'
+            'mesa-vulkan-drivers: a software Vulkan device where there is no hardware one')
+
+source=("PS7ISE-${pkgver}-linux-x64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-x64.tar.gz"
+        "${url}/raw/v${pkgver}/packaging/ps7ise.desktop"
+        "${url}/raw/v${pkgver}/packaging/icons/ps7ise.png")
+sha256sums=('41426f5599c9557a2bb9362e4ec32ca8e201082cb69c4fdd3af7e8ce6a91e675'
+            '7deb3a33e92fafc2a6c6da0fccc6a22de72b3c25a615931861a87c23350fbc14'
+            '34e6f0d93bd71f1b49354644a11acef249b8efaa4a3f061308e8a6cbae445bc5')
+
+package() {
+  install -d "$pkgdir/opt/$_pkgname" "$pkgdir/usr/bin" \
+             "$pkgdir/usr/share/applications" \
+             "$pkgdir/usr/share/icons/hicolor/256x256/apps"
+
+  # cp -a, so the payload's own executable bits come with it: those bits are what make PS7_ISE and
+  # PowerShellEngineHost run, and pacman will not set them for files it was handed without them.
+  cp -a "$srcdir/PS7ISE-$pkgver-linux-x64/." "$pkgdir/opt/$_pkgname/"
+
+  # A symlink rather than the shell wrapper the .deb installs: /proc/self/exe resolves to the real
+  # binary, so the front end still finds the engine beside it, and there is no shell in front of the
+  # application to swallow a signal.
+  ln -s "/opt/$_pkgname/PS7_ISE" "$pkgdir/usr/bin/$_pkgname"
+
+  install -m 644 "$srcdir/ps7ise.desktop" "$pkgdir/usr/share/applications/$_pkgname.desktop"
+  install -m 644 "$srcdir/ps7ise.png" \
+                 "$pkgdir/usr/share/icons/hicolor/256x256/apps/$_pkgname.png"
+}

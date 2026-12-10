@@ -23,6 +23,13 @@ packaging/debian/control text eol=lf
 *.desktop text eol=lf
 packaging/flatpak/*.yaml text eol=lf
 
+# Three more things a Linux tool reads byte for byte: the AppImage entry point runs under /bin/sh, and
+# rpmbuild and makepkg read their metadata files the same way dpkg reads control. A \r in any of them is
+# a package that fails to build, or a script that fails to exec.
+packaging/AppRun text eol=lf
+packaging/rpm/*.spec text eol=lf
+packaging/arch/PKGBUILD text eol=lf
+
 # Built things, and the files a build produces. Marking them binary keeps CRLF conversion away from
 # them and keeps `git diff` from printing a wall of bytes.
 *.exe binary

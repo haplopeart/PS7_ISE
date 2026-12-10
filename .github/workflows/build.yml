@@ -93,6 +93,11 @@ jobs:
           ./scripts/linux-toolchain-setup.sh rust
           sudo ./scripts/linux-toolchain-setup.sh link
           ./scripts/linux-toolchain-setup.sh verify
+          # The packagers for the .rpm and the .AppImage. Neither belongs in the toolchain script: that
+          # one is about building the application, these are about wrapping it, and a developer who only
+          # wants dist\ needs neither. `file` is listed because appimagetool requires it - measured, it
+          # stops with "file command is missing but required" - not because the build itself wants it.
+          sudo apt-get install -y --no-install-recommends rpm squashfs-tools file
           # The glibc version build.ps1 writes into the .deb's Depends, printed so the release log
           # says which machines it can run on and a change of image shows up in a diff.
           ldd --version | head -1
@@ -110,6 +115,29 @@ jobs:
         if: runner.os == 'Windows'
         # makensis, which build.ps1 -Installer looks for in Program Files\NSIS.
         run: choco install nsis -y
+
+      - name: AppImage packager (Linux)
+        if: runner.os == 'Linux'
+        # appimagetool is not a Debian package - it is distributed as an AppImage on its own project's
+        # releases - and build.ps1 takes its location from $APPIMAGETOOL. Taken from `appimagetool`, the
+        # repository the tool was split out into, rather than from AppImageKit.
+        #
+        # The format is assembled by that tool rather than by build.ps1 because an AppImage is a squashfs
+        # with a runtime concatenated in front and an offset patched at the end of it, and an
+        # approximation of that is a file that does not run.
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.packagers"
+          curl -sSL -o "$GITHUB_WORKSPACE/.packagers/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$GITHUB_WORKSPACE/.packagers/appimagetool"
+          echo "APPIMAGETOOL=$GITHUB_WORKSPACE/.packagers/appimagetool" >> "$GITHUB_ENV"
+          # appimagetool is itself an AppImage, so running it needs FUSE - which a container never has and
+          # a runner may not. Extract-and-run is the tool's own answer to that and costs nothing where
+          # FUSE works; measured here: without it the tool dies with "Cannot mount AppImage" and no
+          # artifact is written, however correct the AppDir was.
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
 
       - name: Build and package
         shell: pwsh
@@ -133,6 +161,48 @@ jobs:
           # makensis writes to the repository root; the release should say which version and
           # architecture the file is, the way the tarballs and the .deb already do.
           Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe")
+
+      - name: Arch package (Linux)
+        if: runner.os == 'Linux'
+        # The .pkg.tar.zst is built by makepkg inside an Arch container: pacman reads a package's own
+        # metadata (.PKGINFO, .MTREE) when it installs one, and an archive assembled without makepkg is
+        # not that, however correct the files inside it are. This is the same PKGBUILD the AUR carries,
+        # in packaging/arch/, with this build's version written into it.
+        #
+        # --skipchecksums because the sums committed in that file belong to the release it was cut for,
+        # while the three files here came from this build. The sums this step prints are the ones to
+        # commit - docs/aur.md is the checklist. --nodeps because the container resolves nothing: no
+        # package is installed here, only wrapped. makepkg refuses to run as root, hence the user.
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^version = "\([0-9.]*\)".*/\1/p' Cargo.toml | head -1)
+          # The same one-line switch build.ps1 reads: a Test build must install as its own package, or a
+          # pacman -U of it replaces the release. See packaging/flavor.md.
+          pkg=ps7ise
+          grep -qx test packaging/flavor && pkg=ps7ise-test
+          work="$RUNNER_TEMP/arch"
+          mkdir -p "$work"
+          cp packaging/arch/PKGBUILD packaging/ps7ise.desktop packaging/icons/ps7ise.png "$work/"
+          # makepkg uses a file already in its build directory instead of downloading it, which is how a
+          # package of this build's payload can be made before the release that payload is published to.
+          cp "artifacts/PS7ISE-$v-linux-x64.tar.gz" "$work/"
+          sed -i "s/^pkgver=.*/pkgver=$v/; s/^_pkgname=.*/_pkgname=$pkg/" "$work/PKGBUILD"
+          echo 'sha256sums for packaging/arch/PKGBUILD (see docs/aur.md):'
+          ( cd "$work" && sha256sum "PS7ISE-$v-linux-x64.tar.gz" ps7ise.desktop ps7ise.png )
+          docker run --rm -v "$work:/pkg" docker.io/library/archlinux:latest bash -c '
+            set -euo pipefail
+            # The Arch container image is a base system, and makepkg needs two tools it does not carry:
+            # fakeroot (it refuses to build as root) and debugedit, which it needs to record sources in
+            # debug packages. A package built without the distribution's own tools is not a package
+            # pacman will accept, so this installs them rather than working around them.
+            pacman -Sy --noconfirm --needed fakeroot debugedit > /dev/null
+            useradd -m builder
+            chown -R builder /pkg
+            su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps --skipchecksums"
+          '
+          mv "$work"/*.pkg.tar.zst artifacts/
+          ls -l artifacts/*/*.pkg.tar.zst artifacts/*.pkg.tar.zst 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         with:
