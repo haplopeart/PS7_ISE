@@ -15,23 +15,29 @@ get and how to tell whether a change worked.
 
 ## 1. Get the artifact
 
-The build under test is **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** — the
-first release that exists for all three platforms at once. From the
-[releases page](https://github.com/haplopeart/PS7_ISE/releases), or:
+The build under test is **[v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1)** — the
+release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), and the
+first with a package for every Linux packaging family. Take the one that matches the machine:
 
 ```sh
-gh release download v2.3.0 --pattern '*linux-x64*' --pattern '*.deb'   # Linux
-gh release download v2.3.0 --pattern '*osx-arm64*'                     # macOS
+gh release download v2.3.1 --pattern '*.deb'          # Ubuntu, Debian, Mint
+gh release download v2.3.1 --pattern '*.rpm'          # Fedora, RHEL and rebuilds
+gh release download v2.3.1 --pattern '*.pkg.tar.zst'  # Arch
+gh release download v2.3.1 --pattern '*.AppImage'     # anything else x86_64
+gh release download v2.3.1 --pattern '*linux-x64*'    # no package manager at all
+gh release download v2.3.1 --pattern '*osx-arm64*'    # macOS
 ```
 
 | Platform | File | Built against |
 | --- | --- | --- |
-| Linux x64 | `ps7ise_<version>_amd64.deb`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
+| Linux x64 | `ps7ise_<version>_amd64.deb`, `ps7ise-<version>-1.x86_64.rpm`, `ps7ise-bin-<version>-1-x86_64.pkg.tar.zst`, `PS7ISE-<version>-x86_64.AppImage`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
 | macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; run by hand on Apple Silicon since 2.3.0, unsigned |
 
-The **[v2.2.0 pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** is the build
-those first macOS and Linux reports were made against. It is superseded: install 2.3.0, which adds the
-File menu's list of recent scripts and changes nothing else on those platforms.
+The **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** and
+**[v2.2.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** pre-releases are superseded: 2.3.0
+added the File menu's list of recent scripts, and 2.3.1 added the packages above plus the background-job
+offer in the console. **[v2.4.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1)** is the
+pre-release that runs the 7.7.1 engine; it installs beside a release rather than over it.
 
 If a job shows `cancelled` in the Actions tab with no log at all, it never got a runner: re-run the
 job rather than changing anything. That is queue capacity, not a broken build.
@@ -46,8 +52,20 @@ app. PowerShell is only needed if you also want to [enable background jobs](#5-o
 ### Linux, as a package (recommended — this is the path a user takes)
 
 ```sh
-sudo dpkg -i ps7ise_<version>_amd64.deb     # installs to /opt/ps7ise, command `ps7ise`
+sudo apt install ./ps7ise_<version>_amd64.deb        # Ubuntu, Debian, Mint
+sudo dnf install ./ps7ise-<version>-1.x86_64.rpm     # Fedora, RHEL and rebuilds
+sudo pacman -U ps7ise-bin-<version>-1-x86_64.pkg.tar.zst   # Arch
 ps7ise
+```
+
+Every one of them installs to `/opt/ps7ise` with the command `ps7ise`. If you are testing the
+pre-release instead, the files are named `ps7ise-test*` and land in `/opt/ps7ise-test` beside a release —
+run `ps7ise-test` and validate `ps7ise-test.desktop`.
+
+If none of those package managers is yours, the `.AppImage` needs no root and nothing installed:
+
+```sh
+chmod +x PS7ISE-<version>-x86_64.AppImage && ./PS7ISE-<version>-x86_64.AppImage
 ```
 
 Check the two things a package can get wrong on your machine:
