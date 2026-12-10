@@ -168,7 +168,15 @@ core-dumps, the same engine with that path starts and answers the protocol.
 **Naming is the side-by-side mechanism**, on every format, from one file:
 [`packaging/flavor`](packaging/flavor.md). A package manager keys an install to the package name, so a Test
 build that keeps the name replaces the release whatever it was built from; `test` renames the package, the
-folder, the command, the desktop entry and the icon together.
+folder, the command, the desktop entry and the icon together, and puts the engine version in the desktop
+entry's `Name` because that is the only part of an entry a launcher shows.
+
+Measured with the two published `.deb`s in one bare Ubuntu 24.04: `apt` installs `ps7ise` 2.3.1, then
+`ps7ise-test` 2.4.1, and keeps both — `dpkg -l` lists two packages, `/opt/ps7ise` and `/opt/ps7ise-test`
+stand side by side, `/usr/bin/ps7ise` and `/usr/bin/ps7ise-test` both exist, the two desktop entries read
+`PowerShell 7 ISE` and `PS7 ISE (PowerShell 7.7.1 engine)`, and the engine protocol test passes 76 checks
+against each installed payload. Removing `ps7ise-test` leaves 259 entries in `/opt/ps7ise`, runnable, and
+nothing of the test build behind — which is the property that v2.4.0 lacked.
 
 Verifying any of them without a GUI is the trick already used on every platform, and it is not optional:
 **install the package inside its own container with its own package manager, then run
