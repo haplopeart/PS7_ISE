@@ -252,7 +252,14 @@ if ($jobOffer) {
     $bits = @($jb -split $script:SEP_FIELD, 2)
     Assert ($jf[1] -eq 'w' -or $jf[1] -eq 'r') 'job offer says whether the folder is writable' ('flag=' + $jf[1])
     Assert ($bits.Length -eq 2 -and $bits[0]) 'job offer carries a reason and a command' ('fields=' + $bits.Length)
-    Assert ($bits[1] -like '*enable-jobs.ps1*') 'job offer names the script that fills in the job host' ($bits[1])
+    # Which script the command names depends on where it gets run. Writable means the button runs it in
+    # this runspace, so it is the .ps1 - there is no pwsh in the payload to interpret a shell script, and
+    # none is needed for PowerShell to read one. Read-only means a person pastes it, so it is spelled for
+    # their shell: enable-jobs.sh off Windows, or a copy of the payload to somewhere writable first when
+    # even sudo cannot help (an AppImage's squashfs mount). Requiring the .ps1 here would be the test
+    # assuming the folder is always writable, which is the case it cannot reach as root in a container.
+    $wantScript = if ($jf[1] -eq 'w') { 'enable-jobs.ps1' } else { 'enable-jobs.*' }
+    Assert ($bits[1] -like ('*' + $wantScript + '*')) 'job offer names the script that fills in the job host' ('flag=' + $jf[1] + ' cmd=' + $bits[1])
     # $PSHome is this folder, so the command has to name it: a relative or PATH-based one would
     # copy into wherever the shell happened to be standing.
     $want = ($dist.TrimEnd('\', '/') -replace '\\', '/')

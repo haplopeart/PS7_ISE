@@ -47,7 +47,8 @@ jobs:
           # Free on public repositories, and the same Ubuntu, so the arm64 payload has the same glibc
           # floor as the x86_64 one. The build needs no -Target: build.ps1 publishes for the machine it
           # runs on, which here is aarch64, and every packager reads the architecture off that
-          # (dpkg's arm64, rpm's aarch64, appimagetool's aarch64, the PKGBUILD's arch).
+          # (dpkg's arm64, rpm's aarch64, appimagetool's aarch64; the Arch package is x86_64 only, for the
+          # reason given in its step).
           - os: linux-arm64
             runner: ubuntu-24.04-arm
           - os: macos
@@ -177,8 +178,19 @@ jobs:
           # architecture the file is, the way the tarballs and the .deb already do.
           Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe")
 
-      - name: Arch package (Linux)
-        if: runner.os == 'Linux'
+      - name: Arch package (x86_64)
+        # x86_64 only, and the reason is upstream's: Arch publishes one container image and it is
+        # amd64-only - measured here, the Docker Hub API for library/archlinux:latest lists amd64 and
+        # nothing else, so the pull on an ARM runner exits 125. The alternatives were measured and refused:
+        # Arch Linux ARM publishes no image, only rootfs tarballs, and its download host fails certificate
+        # validation on three independent TLS stacks (its own downloads page links them over plain http://),
+        # while the multi-arch Arch images on ghcr.io belong to a third party. And an aarch64 package
+        # nothing can install would break the rule this file follows for every format: install it with that
+        # distribution's own package manager before calling it a release artifact. aarch64 Arch users get
+        # the same PKGBUILD from the AUR, built by their own up-to-date makepkg, which is the better build
+        # anyway - docs/aur.md has the per-arch source arrays that make that work once a release carries an
+        # arm64 tarball.
+        if: matrix.os == 'linux'
         # The .pkg.tar.zst is built by makepkg inside an Arch container: pacman reads a package's own
         # metadata (.PKGINFO, .MTREE) when it installs one, and an archive assembled without makepkg is
         # not that, however correct the files inside it are. This is the same PKGBUILD the AUR carries,
@@ -223,33 +235,12 @@ jobs:
           grep -E '^(Name|Exec|Icon)=' "$work/ps7ise.desktop"
           echo 'sha256sums for packaging/arch/PKGBUILD (see docs/aur.md):'
           ( cd "$work" && sha256sum "PS7ISE-$v-linux-$rid.tar.gz" ps7ise.desktop ps7ise.png )
-          # The container that owns the format. Arch's own image is amd64-only - measured here: the Docker
-          # Hub API for library/archlinux:latest lists amd64 and nothing else, and the pull on an arm runner
-          # fails with exit 125 - so aarch64 takes Arch Linux ARM, which is Arch's own port for this
-          # architecture, imported from its published rootfs. It ships archlinuxarm-keyring, and it means
-          # the package is still made by Arch's tooling rather than by something hand-rolled here.
-          image=docker.io/library/archlinux:latest
-          if [ "$machine" = aarch64 ]; then
-            image=ps7ise-archlinuxarm
-            curl -sSL https://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz \
-              | docker import - "$image" > /dev/null
-          fi
           # The container's script is a file in the mounted folder, not a bash -c '...' string: an
           # apostrophe in a comment inside single quotes closes the string early and the rest of it runs on
           # the runner - measured twice, and once it made the runner try to run pacman. A quoted heredoc
           # does no quoting at all, so the footgun is gone rather than merely documented.
           cat > "$work/container.sh" <<'CONTAINER'
           set -euo pipefail
-          # An imported rootfs has no pacman trust database, and populating the wrong keyring leaves
-          # pacman refusing every mirror: Arch and Arch Linux ARM sign with different keys.
-          if [ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]; then
-            pacman-key --init
-            if [ -f /usr/share/pacman/keyrings/archlinuxarm.gpg ]; then
-              pacman-key --populate archlinuxarm
-            else
-              pacman-key --populate archlinux
-            fi
-          fi
           # makepkg needs two things a base system does not carry: fakeroot, because makepkg refuses to run
           # as root, and debugedit, which it uses to record sources. A package built without the tools of
           # the distribution that owns the format is not a package pacman will accept, so install them.
@@ -262,7 +253,7 @@ jobs:
           # error, and the artifact would silently not exist.
           chmod -R a+rwX /pkg
           CONTAINER
-          docker run --rm -v "$work:/pkg" -w /pkg "$image" bash /pkg/container.sh
+          docker run --rm -v "$work:/pkg" -w /pkg docker.io/library/archlinux:latest bash /pkg/container.sh
           mv "$work"/*.pkg.tar.zst artifacts/
           ls -l artifacts/
 

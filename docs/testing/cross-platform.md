@@ -31,6 +31,7 @@ gh release download v2.3.1 --pattern '*osx-arm64*'    # macOS
 | Platform | File | Built against |
 | --- | --- | --- |
 | Linux x64 | `ps7ise_<version>_amd64.deb`, `ps7ise-<version>-1.x86_64.rpm`, `ps7ise-bin-<version>-1-x86_64.pkg.tar.zst`, `PS7ISE-<version>-x86_64.AppImage`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
+| Linux arm64 | `ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`, `PS7ISE-<version>-aarch64.AppImage`, `PS7ISE-<version>-linux-arm64.tar.gz` | the same Ubuntu on an ARM runner, so the same glibc **2.39**. From the release after 2.3.1; no `.pkg.tar.zst` for this arch — Arch users build it from the AUR |
 | macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; run by hand on Apple Silicon since 2.3.0, unsigned |
 
 The **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** and

@@ -101,14 +101,22 @@ Windows is the remaining half, and it is still an arm64 machine rather than a co
 Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
 this entry should stay unbuilt rather than ship untested.
 
-**The AUR is the one thing the Linux half still owes.** `packaging/arch/PKGBUILD` now names the payload's
-architecture through `_rid` and CI rewrites both `_rid` and `arch=()`, so the ARM Arch package is built -
-but the copy the AUR carries stays `arch=('x86_64')` until a release actually contains
+**The AUR is the one thing the Linux half still owes.** `packaging/arch/PKGBUILD` names the payload's
+architecture through `_rid`, and CI rewrites `_rid` and `arch=()` for the package it attaches, so the recipe
+already carries what an `aarch64` build needs. What CI does **not** do is build an `aarch64`
+`.pkg.tar.zst`: Arch's only container image is amd64-only, Arch Linux ARM publishes no image (and its rootfs
+download fails TLS on three stacks), and an unverified arm64 package would break the rule in `AGENTS.md`
+that every format gets installed with its own package manager before it is called a release artifact. Two
+ways out exist if that artifact is ever wanted: an `aarch64` build root on OBS (`docs/packaging-channels.md`)
+or a self-hosted ARM box running Arch.
+
+The copy the AUR carries stays `arch=('x86_64')` until a release actually contains
 `PS7ISE-<version>-linux-arm64.tar.gz`, because a recipe whose second arch 404s is worse than one arch. The
 change when it comes is to move the payload line out of the shared arrays into per-architecture ones -
 `source_x86_64` / `source_aarch64` with `sha256sums_x86_64` / `sha256sums_aarch64`, since one tarball name
 holds different bytes per arch - keep the desktop entry and icon shared, and add `aarch64` to `arch=()`
-(`docs/aur.md`).
+(`docs/aur.md`). That gives every Arch user on every architecture a package built by their own current
+`makepkg`, which needs nothing from this repository's runners.
 
 ## Offer `enable-jobs` on first run instead of telling the user to find it
 

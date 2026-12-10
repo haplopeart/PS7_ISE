@@ -56,7 +56,9 @@ repository, the AUR and the rest against what each one actually asks for.
 From the release after 2.3.1 every Linux format is built for **both `x86_64` and `aarch64`** — the file
 names say which (`ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`,
 `PS7ISE-<version>-aarch64.AppImage`, `…-linux-arm64.tar.gz`), because CI runs the same build on an ARM
-runner rather than cross-compiling it. The release page above lists 2.3.1, which predates that.
+runner rather than cross-compiling it. The Arch package is the one exception, and the `aarch64` answer there
+is the AUR (`PLATFORMS.md`, *Packaging, per platform*). The release page above lists 2.3.1, which predates
+all of this.
 
 The glibc floor is 2.39, which is what Ubuntu 24.04 and Debian 12 carry, and that is the support window:
 **Ubuntu 22.04 is not supported** and neither is anything older. Standard support for 22.04 runs out in

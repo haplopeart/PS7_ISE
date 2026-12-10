@@ -47,8 +47,9 @@
   app is built *on* the architecture it is named for, never cross-compiled, so `build.ps1` asks the host and
   needs no `-Target`. Every format carries the arch in its file name, so nothing renames; what differs per
   format is spelling (`arm64` for dpkg, `aarch64` for rpm and appimagetool) and, for the Arch recipe, the
-  `arch=()` line and `_rid`. The official `archlinux` container image is amd64-only, so the arm leg imports
-  Arch Linux ARM's rootfs instead (`PLATFORMS.md`, *Packaging, per platform*).
+  `arch=()` line and `_rid`. The Arch package itself is **x86_64 only**: the official `archlinux` image has
+  no arm64 manifest and there is no trustworthy arm64 Arch image to pull, so aarch64 Arch users build the
+  same recipe from the AUR (`PLATFORMS.md`, *Packaging, per platform*).
 - A new package format is not done when it builds. **Install it in that distribution's own container and
   run `engine-protocol-test.ps1` against the installed payload.** Two `.rpm` dependency faults were
   invisible until `dnf` tried to resolve the package on Fedora.
