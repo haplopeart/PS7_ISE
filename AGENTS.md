@@ -2,12 +2,15 @@
 
 ## PowerShell version policy
 
-**This is the `Test` branch.** It runs `7.7.1` on `net11.0` as front end `2.4.0`, in a pre-release that
+**This is the `Test` branch.** It runs `7.7.1` on `net11.0` as front end `2.4.1`, in a pre-release that
 installs to `C:\Program Files\HCW\PS7ISE-Test` with its own Add/Remove Programs entry and shortcuts,
-beside a release rather than on top of it. Do not "correct" these versions back to what `main` carries,
-and do not merge this branch into `main`: 7.7 reaches the release line by `main` raising its own
-`<PowerShellVersion>` once this pre-release has been run on all three platforms, which keeps the
-release line's history free of a test branch's commits. Everything else in this file applies to both.
+beside a release rather than on top of it - and on Linux it is the same trick under different names,
+because `packaging/flavor` reads `test` here and `release` on `main`: the package becomes `ps7ise-test` in
+`/opt/ps7ise-test`, with its own command, desktop entry and icon ([`packaging/flavor.md`](packaging/flavor.md)).
+Do not "correct" these versions back to what `main` carries, do not flip that one line, and do not merge
+this branch into `main`: 7.7 reaches the release line by `main` raising its own `<PowerShellVersion>` once
+this pre-release has been run on all three platforms, which keeps the release line's history free of a
+test branch's commits. Everything else in this file applies to both.
 
 - Ship the **newest stable PowerShell 7 on its newest supported .NET**. The release line (`main`) is
   `7.6.11` on `net10.0` (.NET 10) - LTS - until the 7.7 pre-release has been run on all three
@@ -15,7 +18,7 @@ release line's history free of a test branch's commits. Everything else in this 
 - **Do not chase a release on the day it lands.** A fresh minor stays unpicked until it has had
   patches. `7.7.0` had none when it appeared; `7.7.1` is the first patched build of that minor, so it
   is the one worth adopting - and it goes to the `Test` branch first, which carries it as front end
-  `2.4.0` in a pre-release, before `main` takes it.
+  `2.4.1` in a pre-release, before `main` takes it.
 - The engine's version is `<PowerShellVersion>` in
   `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it means also
   setting `<TargetFramework>` to the framework that release is built for (`net8.0` for 7.4, `net9.0`

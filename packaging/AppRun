@@ -1,0 +1,21 @@
+#!/bin/sh
+# The AppImage entry point: build.ps1 fills in @PACKAGE@ and @EXE@ and puts this at the root of the
+# AppDir, which is what the AppImage runtime executes.
+#
+# APPDIR is the folder the runtime mounted this squashfs at. The fallback is for --appimage-extract,
+# where the same tree is run directly, with no runtime and so no APPDIR - and it is also how the
+# extracted copy is verified in a container that has no FUSE.
+app="${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}"
+
+# ICU travels inside the AppImage - build.ps1 copies the three libraries .NET probes for into usr/lib,
+# because .NET dlopen()s them by name at run time, an AppImage has no package manager to ask, and the
+# engine aborts at startup rather than running without cultures. Prepending rather than setting: a host
+# that has its own LD_LIBRARY_PATH means it.
+if [ -d "$app/usr/lib" ]; then
+    LD_LIBRARY_PATH="$app/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH
+fi
+
+# exec, so the application is the process the launcher started: Ctrl+C and a session-end SIGTERM reach
+# it rather than a shell that would swallow them and leave the engine running behind it.
+exec "$app/usr/lib/@PACKAGE@/@EXE@" "$@"

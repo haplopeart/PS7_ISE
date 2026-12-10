@@ -36,7 +36,8 @@ param(
     [switch]$SkipVersionBump,
     # Also package the payload into PS7ISE-Setup.exe with NSIS. Needs makensis.
     [switch]$Installer,
-    # Write artifacts\PS7ISE-<version>-<rid>.tar.gz, and ps7ise_<version>_<arch>.deb on Linux.
+    # Write artifacts\PS7ISE-<version>-<rid>.tar.gz; on Linux also the .deb, the .rpm and the
+    # .AppImage, each by its own tooling (a missing tool says so and is skipped, it is not an error).
     [switch]$Package
 )
 
@@ -55,6 +56,26 @@ elseif ($Net::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) { 
 else { "linux-$Arch" }
 $ExeName = if ($OnWindows) { 'PS7_ISE.exe' } else { 'PS7_ISE' }
 $EngineName = if ($OnWindows) { 'PowerShellEngineHost.exe' } else { 'PowerShellEngineHost' }
+
+# The package's name is a flavour, not a constant. main ships `ps7ise`; the Test branch ships a build
+# that has to install *beside* the release rather than on top of it, and a Linux package has no
+# side-by-side story unless its name, its folder, its command and its desktop entry all differ -
+# install a second version of one package name and the package manager replaces the first, whatever
+# the version numbers say. packaging/flavor.md is the explanation; this is the only place it is read.
+$Flavor = 'release'
+$flavorFile = Join-Path $root 'packaging\flavor'
+if (Test-Path $flavorFile) {
+    $Flavor = (((Get-Content $flavorFile -TotalCount 1) -join '') -replace '\s', '').ToLowerInvariant()
+    if ($Flavor -ne 'release' -and $Flavor -ne 'test') {
+        throw "packaging/flavor says '$Flavor'; it must say release or test"
+    }
+}
+$IsTestFlavor = $Flavor -eq 'test'
+$PkgName = if ($IsTestFlavor) { 'ps7ise-test' } else { 'ps7ise' }
+# What a file name carries between the version and the platform, so a test single-file AppImage cannot
+# be mistaken for a release one sitting in the same Downloads folder. The .deb and .rpm already say it
+# in the package name; the tarballs do not, because they carry no name that the system records.
+$NameTag = if ($IsTestFlavor) { '-test' } else { '' }
 
 # Self-contained is the default off Windows rather than an option: a framework-dependent engine
 # looks for Microsoft.NETCore.App in /usr/share/dotnet or DOTNET_ROOT, most machines - and every
@@ -301,11 +322,158 @@ foreach ($helper in @('enable-jobs.ps1', 'enable-jobs.sh')) {
     Copy-Item (Join-Path $root ('scripts\' + $helper)) $dist -Force
 }
 
-# Packaging: a .tar.gz on every platform, plus a .deb on Linux. Both carry the payload this build
-# produced and both are named for the platform they were built for, because neither is portable.
-# The .deb is the same files with a manifest - no maintainer scripts, deliberately: nothing here
-# has to happen at install time, and a postinst that touches groups or systemd units is how a
-# third-party package acquires a reputation for helping itself to the machine.
+# The three files that name the package - launcher, desktop entry, icon - gathered in one folder with
+# the flavour applied to the two text ones. They live in packaging/ as the release flavour's, spelled
+# out so a person can read them and desktop-file-validate can check them as they are; a test build
+# rewrites the three tokens that name the package rather than keeping a second copy of each file, which
+# is the kind of copy that drifts.
+#
+# Written without a BOM and with LF: dpkg parses the desktop entry itself, and the launcher runs under
+# /bin/sh, where a trailing \r is a syntax error rather than a detail.
+function Write-PackageBrand {
+    param([string]$Dest)
+    New-Item -ItemType Directory -Force $Dest | Out-Null
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    foreach ($name in @('ps7ise.sh', 'ps7ise.desktop')) {
+        $text = Get-Content (Join-Path $root ('packaging\' + $name)) -Raw
+        if ($IsTestFlavor) {
+            $text = $text.Replace('Exec=ps7ise ', "Exec=$PkgName ").
+                          Replace('Icon=ps7ise', "Icon=$PkgName").
+                          Replace('/opt/ps7ise/', "/opt/$PkgName/")
+        }
+        [IO.File]::WriteAllText((Join-Path $Dest $name), $text.Replace("`r`n", "`n"), $enc)
+    }
+    Copy-Item (Join-Path $root 'packaging\icons\ps7ise.png') (Join-Path $Dest 'ps7ise.png') -Force
+    return $Dest
+}
+
+# The .rpm, built by rpm's own tool over the same staged folder the .deb used. Fedora spells the weak
+# dependencies differently - vulkan-loader where Debian has libvulkan1 - which is why that list is the
+# spec's and not control's. Nothing here hand-rolls the format: a package assembled without rpmbuild is
+# one rpm cannot verify.
+function Build-Rpm {
+    param([string]$Stage, [string]$Brand, [string]$Artifacts)
+    $rpmArch = if ($Arch -eq 'arm64') { 'aarch64' } else { 'x86_64' }
+    $spec = (Get-Content (Join-Path $root 'packaging\rpm\ps7ise.spec') -Raw).
+        Replace('@PACKAGE@', $PkgName).Replace('@VERSION@', $Version).Replace('@RPMARCH@', $rpmArch).
+        Replace('@REQUIRES@', 'Recommends: vulkan-loader, mesa-vulkan-drivers, xdg-desktop-portal, zenity')
+
+    # _topdir is this build's own folder: rpmbuild defaults to ~/rpmbuild and reuses what it finds, so a
+    # BUILDROOT left by a previous version turns into files in the wrong package.
+    $top = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-rpm-' + [Guid]::NewGuid().ToString('N'))
+    foreach ($d in @('BUILD', 'RPMS', 'SRPMS', 'SPECS', 'BUILDROOT')) {
+        New-Item -ItemType Directory -Force (Join-Path $top $d) | Out-Null
+    }
+    $specPath = Join-Path $top ($PkgName + '.spec')
+    [IO.File]::WriteAllText($specPath, $spec.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+
+    Write-Host "-- Packaging the .rpm ($rpmArch)" -ForegroundColor Yellow
+    Invoke-Tool rpmbuild @('-bb', $specPath,
+        '--define', "_topdir $top",
+        '--define', "_rpmdir $Artifacts",
+        '--define', "stagedir $Stage",
+        '--define', "launcher $(Join-Path $Brand 'ps7ise.sh')",
+        '--define', "desktop $(Join-Path $Brand 'ps7ise.desktop')",
+        '--define', "icon $(Join-Path $Brand 'ps7ise.png')")
+    if ($LASTEXITCODE -ne 0) { throw "rpmbuild failed with exit code $LASTEXITCODE" }
+
+    # rpmbuild writes <_rpmdir>/<arch>/<name>-<version>-<release>.<arch>.rpm. Every other artifact here
+    # is a flat file in artifacts\, so the file moves up and the directory it made goes away.
+    $archDir = Join-Path $Artifacts $rpmArch
+    foreach ($f in @(Get-ChildItem $archDir -Filter '*.rpm' -ErrorAction SilentlyContinue)) {
+        Move-Item $f.FullName (Join-Path $Artifacts $f.Name) -Force
+    }
+    if (Test-Path $archDir) { Remove-Item $archDir -Recurse -Force }
+    Remove-Item $top -Recurse -Force
+}
+
+# The .AppImage: one file that runs without installing anything. Built with the AppImage project's own
+# appimagetool, because the format is a squashfs with a runtime concatenated in front and an offset
+# patched at the end, and a wrong offset is a file that quietly does not run.
+#
+# The payload goes to usr/lib/<package> and AppRun execs it, which is where the .deb puts it too, so one
+# layout is what a user finds either way. That folder is a read-only squashfs mount, though, so
+# enable-jobs cannot write into it: the engine finds that out by trying, and the window says so rather
+# than offering a button that would fail.
+function Build-AppImage {
+    param([string]$Stage, [string]$Brand, [string]$Artifacts)
+    $rpmArch = if ($Arch -eq 'arm64') { 'aarch64' } else { 'x86_64' }
+    if (-not (Get-Command mksquashfs -ErrorAction SilentlyContinue)) {
+        Write-Host '   mksquashfs not found - no .AppImage (apt install squashfs-tools)' -ForegroundColor DarkYellow
+        return
+    }
+    # appimagetool is not a distribution package - it is a single AppImage on the project's own releases,
+    # so APPIMAGETOOL names the downloaded file (or a copy on PATH) and the packager stays testable.
+    $tool = if ($env:APPIMAGETOOL) { $env:APPIMAGETOOL }
+            else { (Get-Command appimagetool -ErrorAction SilentlyContinue).Source }
+    if (-not $tool -or -not (Test-Path $tool)) {
+        Write-Host '   no appimagetool - no .AppImage (set APPIMAGETOOL to the downloaded tool)' -ForegroundColor DarkYellow
+        return
+    }
+
+    $appDir = Join-Path ([IO.Path]::GetTempPath()) ("PS7ISE-$Version-$Rid.AppDir")
+    if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
+    $payload = Join-Path $appDir ('usr\lib\' + $PkgName)
+    New-Item -ItemType Directory -Force $payload | Out-Null
+    Copy-Item (Join-Path $Stage '*') $payload -Recurse -Force
+
+    # ICU, bundled - the one library an AppImage cannot leave to the host. The .deb and .rpm declare it
+    # and a package manager resolves it; an AppImage has nobody to ask, and .NET gives up at startup
+    # without it rather than running without cultures. It is not in the payload (.NET dlopen()s it by
+    # name), so it comes from this machine, which is the same glibc the payload was built against, under
+    # the SONAME .NET probes for, and AppRun puts usr/lib on LD_LIBRARY_PATH.
+    $libDir = Join-Path $appDir 'usr\lib'
+    if (Get-Command ldconfig -ErrorAction SilentlyContinue) {
+        foreach ($want in @('libicuuc', 'libicui18n', 'libicudata')) {
+            $line = @((Invoke-Tool ldconfig @('-p')) |
+                Where-Object { $_ -match ($want + '\.so\.\d+\s*\(') } | Select-Object -First 1)
+            if ($line.Count -eq 0) { continue }
+            $soname = [regex]::Match($line[0], ($want + '\.so\.\d+')).Value
+            $from = $line[0].Split('=>')[-1].Trim()
+            if (-not (Test-Path $from)) { continue }
+            # Read and write rather than Copy-Item: usr/lib's entries are symlinks to the versioned file,
+            # and what has to land in the AppDir is the library under the name .NET will ask for.
+            [IO.File]::WriteAllBytes((Join-Path $libDir $soname), [IO.File]::ReadAllBytes($from))
+        }
+    }
+
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    $appRun = (Get-Content (Join-Path $root 'packaging\AppRun') -Raw).
+        Replace('@PACKAGE@', $PkgName).Replace('@EXE@', $ExeName)
+    [IO.File]::WriteAllText((Join-Path $appDir 'AppRun'), $appRun.Replace("`r`n", "`n"), $enc)
+
+    # appimagetool wants exactly one .desktop file, at the AppDir root, and its Exec has to be AppRun:
+    # the entry's own command names an installed package, and nothing here is installed.
+    $desktop = (Get-Content (Join-Path $Brand 'ps7ise.desktop') -Raw) -replace '(?m)^Exec=.*$', 'Exec=AppRun %F'
+    [IO.File]::WriteAllText((Join-Path $appDir ($PkgName + '.desktop')), $desktop.Replace("`r`n", "`n"), $enc)
+
+    $icons = Join-Path $appDir 'usr\share\icons\hicolor\256x256\apps'
+    New-Item -ItemType Directory -Force $icons | Out-Null
+    Copy-Item (Join-Path $Brand 'ps7ise.png') (Join-Path $icons ($PkgName + '.png')) -Force
+    Copy-Item (Join-Path $Brand 'ps7ise.png') (Join-Path $appDir '.DirIcon') -Force
+    Invoke-Tool chmod @('755', (Join-Path $appDir 'AppRun'))
+
+    $out = Join-Path $Artifacts ("PS7ISE-$Version$NameTag-$rpmArch.AppImage")
+    Write-Host "-- Packaging $out" -ForegroundColor Yellow
+    # A container has no FUSE, so it cannot mount the tool the way a desktop would; extracting and
+    # running the extracted copy is the format's own answer for that, and it is what CI has to do.
+    $env:APPIMAGE_EXTRACT_AND_RUN = '1'
+    # The architecture is stated rather than guessed: appimagetool infers it from an ELF in the AppDir,
+    # which would name the build machine's and not this payload's the day an aarch64 payload is wrapped
+    # on an x86_64 box.
+    $env:ARCH = $rpmArch
+    Invoke-Tool $tool @($appDir, $out)
+    if ($LASTEXITCODE -ne 0) { throw "appimagetool failed with exit code $LASTEXITCODE" }
+    Remove-Item $appDir -Recurse -Force
+}
+
+# Packaging: a .tar.gz on every platform; on Linux a .deb, an .rpm and an .AppImage as well, each
+# built by its own distribution's tooling over the one staged folder. All of them carry the payload this
+# build produced and all are named for the platform that built it, because none of them is portable.
+#
+# None has maintainer or post-install scripts, deliberately: nothing here has to happen at install time,
+# and a postinst that touches accounts, groups or systemd units is how a third-party package acquires a
+# reputation for helping itself to the machine.
 if ($Package) {
     $artifacts = Join-Path $root 'artifacts'
     New-Item -ItemType Directory -Force $artifacts | Out-Null
@@ -323,64 +491,105 @@ if ($Package) {
     Write-Host "-- Packaging $tarball" -ForegroundColor Yellow
     Invoke-Tool tar @('-czf', $tarball, '-C', (Split-Path $stage -Parent), $top)
     if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
+    # The AUR's PKGBUILD checksums this tarball by name (packaging/arch/PKGBUILD), and this is the one
+    # moment its number exists. docs/aur.md is the checklist that uses the line.
+    Write-Host ('   tarball sha256: ' + (Get-FileHash $tarball -Algorithm SHA256).Hash.ToLower()) -ForegroundColor DarkGray
 
     if ($OnWindows) {
-        Write-Host '   (a .deb is built on Linux; -Installer builds the Windows setup)' -ForegroundColor DarkGray
-    } elseif (Get-Command dpkg-deb -ErrorAction SilentlyContinue) {
-        $arch = if ($Arch -eq 'arm64') { 'arm64' } else { 'amd64' }
-        # The floor on libc6 is the glibc this machine linked against, not a guess. A binary built
-        # on glibc 2.38 references symbols (the __isoc23_* family) that a 2.35 install does not
-        # have, so a package that claims otherwise installs and then fails at exec. To widen the
-        # range, build on an older distro: that is the only thing that changes the answer.
-        $depends = 'libc6, libgcc-s1'
-        if (Get-Command ldd -ErrorAction SilentlyContinue) {
-            $line = ((Invoke-Tool ldd @('--version') | Select-Object -First 1) + '')
-            if ($line -match '(\d+\.\d+)\s*$') { $depends = 'libc6 (>= ' + $Matches[1] + '), libgcc-s1' }
-        }
-        $sizeKb = [math]::Round(((Get-ChildItem $stage -File -Recurse | Measure-Object Length -Sum).Sum / 1KB))
-
-        $debRoot = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-deb-' + [Guid]::NewGuid().ToString('N'))
-        $control = (Get-Content (Join-Path $root 'packaging\debian\control') -Raw)
-        $control = $control.Replace('@VERSION@', $Version).Replace('@ARCH@', $arch).
-            Replace('@SIZE@', $sizeKb).Replace('@DEPENDS@', $depends)
-        # Written without a BOM and with LF: dpkg reads this file itself, and a stray \r or BOM
-        # turns a field into something it cannot parse.
-        [IO.Directory]::CreateDirectory((Join-Path $debRoot 'DEBIAN')) | Out-Null
-        [IO.File]::WriteAllText((Join-Path $debRoot 'DEBIAN\control'), $control.Replace("`r`n", "`n"),
-            (New-Object System.Text.UTF8Encoding($false)))
-
-        New-Item -ItemType Directory -Force (Join-Path $debRoot 'opt\ps7ise') | Out-Null
-        Copy-Item (Join-Path $stage '*') (Join-Path $debRoot 'opt\ps7ise') -Recurse -Force
-        New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\bin') | Out-Null
-        New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\share\applications') | Out-Null
-        New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\share\icons\hicolor\256x256\apps') | Out-Null
-        Copy-Item (Join-Path $root 'packaging\ps7ise.sh') (Join-Path $debRoot 'usr\bin\ps7ise') -Force
-        Copy-Item (Join-Path $root 'packaging\ps7ise.desktop') (Join-Path $debRoot 'usr\share\applications\ps7ise.desktop') -Force
-        Copy-Item (Join-Path $root 'packaging\icons\ps7ise.png') (Join-Path $debRoot 'usr\share\icons\hicolor\256x256\apps\ps7ise.png') -Force
-
-        # A payload that came off a Windows share arrives without the executable bit, and nothing
-        # in a .deb restores it, so the three files that have to run are set here - and the two
-        # that must not be runnable are set the other way, because lintian calls an executable
-        # .desktop file and .png a bug, and drvfs hands out 755 for everything.
-        foreach ($x in @('opt\ps7ise\PS7_ISE', 'opt\ps7ise\PowerShellEngineHost', 'usr\bin\ps7ise')) {
-            $p = Join-Path $debRoot $x
+        Write-Host '   (the .deb, .rpm and .AppImage are built on Linux; -Installer builds the Windows setup)' -ForegroundColor DarkGray
+    } else {
+        # The executable bits, set once on the folder every format is assembled from. A payload that
+        # came off a Windows share has none - drvfs hands out modes as it likes - and no package format
+        # restores a bit the file never had, so this is where they come from: the two programs that have
+        # to run, and the job enabler a shell runs.
+        foreach ($x in @($ExeName, $EngineName, 'enable-jobs.sh')) {
+            $p = Join-Path $stage $x
             if (Test-Path $p) { Invoke-Tool chmod @('755', $p) }
         }
-        foreach ($x in @('usr\share\applications\ps7ise.desktop',
-                         'usr\share\icons\hicolor\256x256\apps\ps7ise.png')) {
-            $p = Join-Path $debRoot $x
-            if (Test-Path $p) { Invoke-Tool chmod @('644', $p) }
+        $brandDir = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-brand-' + [Guid]::NewGuid().ToString('N'))
+        $brand = Write-PackageBrand $brandDir
+
+        if (Get-Command dpkg-deb -ErrorAction SilentlyContinue) {
+            $arch = if ($Arch -eq 'arm64') { 'arm64' } else { 'amd64' }
+            # The floor on libc6 is the glibc this machine linked against, not a guess. A binary built
+            # on glibc 2.38 references symbols (the __isoc23_* family) that a 2.35 install does not
+            # have, so a package that claims otherwise installs and then fails at exec. To widen the
+            # range, build on an older distro: that is the only thing that changes the answer.
+            $depends = 'libc6, libgcc-s1'
+            if (Get-Command ldd -ErrorAction SilentlyContinue) {
+                $line = ((Invoke-Tool ldd @('--version') | Select-Object -First 1) + '')
+                if ($line -match '(\d+\.\d+)\s*$') { $depends = 'libc6 (>= ' + $Matches[1] + '), libgcc-s1' }
+            }
+            # ICU, declared because nothing in the payload asks for it: .NET dlopen()s it by name at run
+            # time and aborts at startup rather than degrading, and a bare Ubuntu has no ICU at all
+            # (measured: the engine dies with "Couldn't find a valid ICU package" on an ubuntu:24.04
+            # install that had everything else it needs). Debian spells the runtime library with its
+            # soname - libicu74 on 24.04 - so the number is read off this machine rather than written
+            # down, and libicu-dev is the alternative for a release where it differs: that package
+            # depends on whatever the runtime library of its own release is called.
+            $icu = 'libicu-dev'
+            if (Get-Command ldconfig -ErrorAction SilentlyContinue) {
+                $probe = ((Invoke-Tool ldconfig @('-p')) | Select-String -Pattern 'libicuuc\.so\.(\d+)' |
+                    Select-Object -First 1)
+                if ($probe) {
+                    $icu = 'libicu' + [regex]::Match($probe.Line, 'libicuuc\.so\.(\d+)').Groups[1].Value +
+                        ' | libicu-dev'
+                }
+            }
+            $depends = "$depends, $icu"
+            $sizeKb = [math]::Round(((Get-ChildItem $stage -File -Recurse | Measure-Object Length -Sum).Sum / 1KB))
+
+            $debRoot = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-deb-' + [Guid]::NewGuid().ToString('N'))
+            $control = (Get-Content (Join-Path $root 'packaging\debian\control') -Raw)
+            $control = $control.Replace('@PACKAGE@', $PkgName).Replace('@VERSION@', $Version).
+                Replace('@ARCH@', $arch).Replace('@SIZE@', $sizeKb).Replace('@DEPENDS@', $depends)
+            # Written without a BOM and with LF: dpkg reads this file itself, and a stray \r or BOM
+            # turns a field into something it cannot parse.
+            [IO.Directory]::CreateDirectory((Join-Path $debRoot 'DEBIAN')) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $debRoot 'DEBIAN\control'), $control.Replace("`r`n", "`n"),
+                (New-Object System.Text.UTF8Encoding($false)))
+
+            New-Item -ItemType Directory -Force (Join-Path $debRoot ("opt\" + $PkgName)) | Out-Null
+            Copy-Item (Join-Path $stage '*') (Join-Path $debRoot ("opt\" + $PkgName)) -Recurse -Force
+            New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\bin') | Out-Null
+            New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\share\applications') | Out-Null
+            New-Item -ItemType Directory -Force (Join-Path $debRoot 'usr\share\icons\hicolor\256x256\apps') | Out-Null
+            Copy-Item (Join-Path $brand 'ps7ise.sh') (Join-Path $debRoot ("usr\bin\" + $PkgName)) -Force
+            Copy-Item (Join-Path $brand 'ps7ise.desktop') (Join-Path $debRoot ("usr\share\applications\" + $PkgName + '.desktop')) -Force
+            Copy-Item (Join-Path $brand 'ps7ise.png') (Join-Path $debRoot ('usr\share\icons\hicolor\256x256\apps\' + $PkgName + '.png')) -Force
+
+            # The two that must run, set runnable - and the two that must not, set the other way,
+            # because lintian calls an executable .desktop file and .png a bug, and a payload copied off
+            # a Windows share carries 755 on everything or nothing at all.
+            foreach ($x in @("opt\$PkgName\$ExeName", "opt\$PkgName\$EngineName", "usr\bin\$PkgName")) {
+                $p = Join-Path $debRoot $x
+                if (Test-Path $p) { Invoke-Tool chmod @('755', $p) }
+            }
+            foreach ($x in @("usr\share\applications\$PkgName.desktop",
+                             "usr\share\icons\hicolor\256x256\apps\$PkgName.png")) {
+                $p = Join-Path $debRoot $x
+                if (Test-Path $p) { Invoke-Tool chmod @('644', $p) }
+            }
+
+            $deb = Join-Path $artifacts ($PkgName + '_' + $Version + '_' + $arch + '.deb')
+            Write-Host "-- Packaging $deb" -ForegroundColor Yellow
+            # --root-owner-group: the files belong to root in the installed system, and without this
+            # they would carry the uid of whoever ran the build.
+            Invoke-Tool dpkg-deb @('--build', '--root-owner-group', $debRoot, $deb)
+            if ($LASTEXITCODE -ne 0) { throw "dpkg-deb failed with exit code $LASTEXITCODE" }
+            Remove-Item $debRoot -Recurse -Force
+        } else {
+            Write-Host '   dpkg-deb not found - no .deb (apt install dpkg-dev)' -ForegroundColor DarkYellow
         }
 
-        $deb = Join-Path $artifacts ('ps7ise_' + $Version + '_' + $arch + '.deb')
-        Write-Host "-- Packaging $deb" -ForegroundColor Yellow
-        # --root-owner-group: the files belong to root in the installed system, and without this
-        # they would carry the uid of whoever ran the build.
-        Invoke-Tool dpkg-deb @('--build', '--root-owner-group', $debRoot, $deb)
-        if ($LASTEXITCODE -ne 0) { throw "dpkg-deb failed with exit code $LASTEXITCODE" }
-        Remove-Item $debRoot -Recurse -Force
-    } else {
-        Write-Host '   dpkg-deb not found - built the tarball only (apt install dpkg-dev)' -ForegroundColor DarkYellow
+        if (Get-Command rpmbuild -ErrorAction SilentlyContinue) {
+            Build-Rpm $stage $brand $artifacts
+        } else {
+            Write-Host '   rpmbuild not found - no .rpm (apt install rpm, or build on Fedora)' -ForegroundColor DarkYellow
+        }
+
+        Build-AppImage $stage $brand $artifacts
+        Remove-Item $brandDir -Recurse -Force
     }
 
     Remove-Item $stage -Recurse -Force

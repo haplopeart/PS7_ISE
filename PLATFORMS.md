@@ -145,27 +145,43 @@ short because everything above already covers the engine.
 
 One rule covers every Linux format, and it is the glibc floor: a binary linked against a newer glibc
 references symbols an older one does not have, and no package format can widen that. Everything CI
-builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Fedora 38+, RHEL 9, openSUSE Leap 16
+builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Fedora 39+, RHEL 9, openSUSE Leap 16
 and current Arch, and refuses to start on anything older. Widening a format's reach means building
-that format on an older base, which is why each one belongs in its **own distro container** rather
-than on the shared runner with extra tools bolted on:
+that format on an older base image, not widening a `Depends:`.
 
-| Format | Tool | What it wants that the `.deb` does not |
+| Format | Tool | What it wanted that the `.deb` does not (all measured, all in the tree) |
 | --- | --- | --- |
-| `.deb` | `dpkg-deb` | — (already shipped; no maintainer scripts) |
-| `.rpm` | `rpmbuild` | `Requires:` written by hand or generated from the file list; `%{_bindir}` layout. RPM cannot express a floor the way `libc6 (>= 2.39)` does, so the build machine's glibc belongs in the release notes instead |
-| `.pkg.tar.zst` (Arch) | `bsdtar` + `zstd` | a `.PKGINFO` at the root with **Arch package names** (`vulkan-icd-loader`, not `libvulkan1`). `makepkg` is not on a non-Arch box, so the archive is assembled directly; the cheaper thing long-run is a `PKGBUILD` in the AUR, which gets rebuilt when glibc moves |
-| `.AppImage` | `appimagetool`, `mksquashfs` | a `.desktop` file and an icon inside the image. `linuxdeploy` to gather libraries is unnecessary here, because the payload already carries the .NET runtime. FUSE is not everywhere (WSL, minimal containers, most CI) — AppImage runs without it via `--appimage-extract-and-run`, which the notes should say |
+| `.deb` | `dpkg-deb` | nothing new — no maintainer scripts, glibc floor read from `ldd --version`, plus `libicu74 \| libicu-dev` |
+| `.rpm` | `rpmbuild` | `%global __requires_exclude ^liblttng-ust`: the ELF names the SONAME the *build* machine's LTTng had, and a dlopen is not a link, so left in it made the package uninstallable on Fedora 41 ("nothing provides `liblttng-ust.so.0`"). Plus `Requires: (icu or icu-libs)`, and `debug_package %{nil}` with `__strip /bin/true`, because rewriting a .NET apphost or `libcoreclr` with a toolchain that does not own them is how a payload stops starting |
+| `.pkg.tar.zst` (Arch) | `makepkg`, in an Arch container | nothing hand-assembled: pacman reads a package's own `.PKGINFO` and `.MTREE`, so an archive built without `makepkg` is not a package. The container is a base system and needs `fakeroot` (makepkg refuses to run as root) and `debugedit`; the recipe carries `options=('!debug' '!strip')`, because Arch's default is to split a `-debug` package out of those 4 000 binaries. Arch spells the dependencies differently — `vulkan-icd-loader`, not `libvulkan1` — which is the one part of `packaging/arch/PKGBUILD` that is not a translation of `packaging/debian/control` |
+| `.AppImage` | `appimagetool`, `mksquashfs` | `file` and a downloader (both absent from a bare image; the tool stops with "file command is missing but required"), `ARCH=x86_64` stated rather than guessed from an ELF, and `APPIMAGE_EXTRACT_AND_RUN=1` because the tool is itself an AppImage and a container has no FUSE. Payload at `usr/lib/<package>`, `AppRun` execs it, and **the three ICU libraries are bundled**: see below |
 
-Verifying any of them without a GUI is the trick already used on every platform: **install the package
-inside its own container, then run `engine-protocol-test.ps1` against the installed payload**. That
-proves files landed where the package said they would and that the engine really starts, with no window
-involved. Whether the window appears is the smoke checklist's job, on real hardware.
+**ICU is the dependency no package manager will find for you.** Nothing in the payload's ELF references
+it — .NET `dlopen()`s it by name at run time — so the automatic dependency generators miss it in both
+directions: no package asks for it, and no tool warns. Without it the engine aborts at startup ("Couldn't
+find a valid ICU package installed"), which is what a minimal Fedora does. Hence `libicu74 | libicu-dev`
+in the `.deb`, `(icu or icu-libs)` in the `.rpm`, `icu` in the Arch recipe, and for the AppImage — which
+has nobody to ask — the libraries themselves, copied into `usr/lib` under the SONAME .NET probes for, with
+`AppRun` putting that folder on `LD_LIBRARY_PATH`. Measured on a host with no ICU: the extracted engine
+core-dumps, the same engine with that path starts and answers the protocol.
+
+**Naming is the side-by-side mechanism**, on every format, from one file:
+[`packaging/flavor`](packaging/flavor.md). A package manager keys an install to the package name, so a Test
+build that keeps the name replaces the release whatever it was built from; `test` renames the package, the
+folder, the command, the desktop entry and the icon together.
+
+Verifying any of them without a GUI is the trick already used on every platform, and it is not optional:
+**install the package inside its own container with its own package manager, then run
+`engine-protocol-test.ps1` against the installed payload**. That proves files landed where the package said
+they would, that the dependency lines are satisfiable on a distribution that is not the build machine, and
+that the engine really starts. A package nobody installed is a build product, not a release artifact — the
+`.rpm`'s two dependency faults above were invisible until `dnf` tried to resolve it on Fedora.
 
 WSL has no part in *building* any of it: GitHub's Linux runners are real Linux, and a distro container
-gives the exact glibc and package-manager behaviour wanted. WSL distros are useful for hands-on testing
-from a Windows box, and the traps there are listed above (WSLg's compositor socket, `/dev/dri` group
-membership, and FUSE for an AppImage).
+gives the exact glibc and package-manager behaviour wanted. WSL distros are useful for the hands-on
+testing from a Windows box, and the traps there are listed above (WSLg's compositor socket, `/dev/dri`
+group membership, and FUSE for an AppImage — containers need `podman run --device /dev/fuse`, or the
+extract-and-run path).
 
 **macOS.** A `.dmg` with a drag-to-`Applications` target does **not** need an Apple Developer ID: a disk
 image is a container (`hdiutil create`) and a `.app` bundle is a directory layout with an `Info.plist`,

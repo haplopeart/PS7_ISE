@@ -3,36 +3,53 @@
 An open-source clone of the Windows PowerShell ISE (`powershell_ise.exe`) that runs
 **PowerShell 7** instead of Windows PowerShell 5.1.
 
-Version **2.0.0** rebuilds the front-end on [iced](https://github.com/iced-rs/iced) with
+The front-end is built on [iced](https://github.com/iced-rs/iced) with
 [`iced-code-editor`](https://crates.io/crates/iced-code-editor) as the script pane core, so the
-UI layer is no longer Win32-only. The engine is unchanged: a child .NET process hosting a real
-`PSHost` and runspace through `Microsoft.PowerShell.SDK`, speaking the same line-based protocol
-as the 1.x front-end.
+UI layer is not Win32-only — the same window builds for Windows, Linux (Wayland) and macOS. The
+engine is a child .NET process hosting a real `PSHost` and runspace through
+`Microsoft.PowerShell.SDK`, speaking a line-based protocol the 1.x front-end also used.
 
 [Support me on Patreon](https://patreon.com/haplopeart?utm_medium=unknown&utm_source=join_link&utm_campaign=creatorshare_creator&utm_content=copyLink)
 · [Buy me a coffee](https://buymeacoffee.com/haplopeart)
 
-![The 2.1 window in dark mode: menu bar, icon toolbar, tabs, script pane, console, status bar](docs/v2-window.png)
+![The 2.3 window in dark mode: menu bar, icon toolbar, tabs, script pane, console, status bar. The console's
+offer above the prompt is [the background-job gap](#background-jobs) naming its own fix](docs/v2-window.png)
 
 ![The same window in light mode](docs/v2-light.png)
 
+**File** keeps the five scripts you opened or saved last below a divider, and they are the same five when
+you start the application again:
+
+![The File menu, with the most recently used scripts under the divider](docs/v2-mru.png)
+
 ## Releases
 
-**[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** is the release for all three
-platforms. Every artifact is built on its own platform's runner — the .NET apphost and the Rust binary
-are not portable — and every one is self-contained, so nothing has to be installed first:
+**[v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1)** is the release for all three
+platforms, and the one to install. Every artifact is built on its own platform's runner — the .NET
+apphost and the Rust binary are not portable — and every one is self-contained, so nothing has to be
+installed first:
 
 | Platform | Artifact | How it lands |
 | --- | --- | --- |
-| Windows x64 | `PS7ISE-2.3.0-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
-| Windows x64 | `PS7ISE-2.3.0-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
-| Linux x64 | `ps7ise_2.3.0_amd64.deb` | `sudo apt install ./ps7ise_2.3.0_amd64.deb`. No maintainer scripts at all: it touches no accounts, groups or services |
-| Linux x64 | `PS7ISE-2.3.0-linux-x64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
-| macOS, Apple Silicon | `PS7ISE-2.3.0-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
+| Windows x64 | `PS7ISE-2.3.1-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.1-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Linux x64 | `ps7ise_2.3.1_amd64.deb` | `sudo apt install ./ps7ise_2.3.1_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
+| Linux x64 | `ps7ise-2.3.1-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.1-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
+| Linux x64 | `PS7ISE-2.3.1-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
+| Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that |
+| Linux x64 | `PS7ISE-2.3.1-linux-x64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| Arch Linux x64 | `ps7ise-bin-2.3.1-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
+| macOS, Apple Silicon | `PS7ISE-2.3.1-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
 
 ```sh
-gh release download v2.3.0 --pattern '*'      # or take just what you need by the names above
+gh release download v2.3.1 --pattern '*'       # or take just what you need by the names above
 ```
+
+Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmbuild`, `makepkg`,
+`appimagetool`) over the one staged payload, and each one has been installed in that distribution's
+container and driven through [the engine's protocol test](docs/testing/cross-platform.md) before being
+called a release artifact. None of them has a maintainer or post-install script: they put files down and
+do nothing else, so removing one removes the same files.
 
 Two things to know before the first run, both explained below: **`Start-Job` needs one extra step on
 every platform** ([Background jobs](#background-jobs)), because a background job is a second PowerShell
@@ -43,16 +60,22 @@ and this project ships no Microsoft application files; and **Windows and macOS a
 
 The release line stays on the LTS engine. The **[`Test`
 branch](https://github.com/haplopeart/PS7_ISE/tree/Test)** runs the same front end on **7.7.1**
-(.NET 11) as a pre-release, in its own install folder with its own Add/Remove Programs entry and
-shortcuts, so it goes in beside a release rather than on top of it:
+(.NET 11) as a pre-release, under its own package and command names, so it goes in beside a release
+rather than on top of it:
 
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
 | PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
-| Front end | 2.3.0 | 2.4.0 |
-| Release | [v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0) | [v2.4.0, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.0) |
-| Installs to | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
+| Front end | 2.3.1 | 2.4.1 |
+| Release | [v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
+| Windows folder | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
 | Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
+| Linux package / command | `ps7ise` / `ps7ise` | `ps7ise-test` / `ps7ise-test` |
+| Linux folder | `/opt/ps7ise` | `/opt/ps7ise-test` |
+
+Because the names differ, `apt` or `dnf` installs the test build *beside* the release and neither
+replacement touches the other; two versions of the engine can be open at once. See
+[`packaging/flavor.md`](packaging/flavor.md).
 
 7.7.1 is used there deliberately: it is not LTS. It reaches the release line when that pre-release has
 been run on all three platforms.
@@ -98,8 +121,8 @@ folder the exe sits in.
 | Platform | Status |
 | --- | --- |
 | Windows x64 | Shipped and tested: `PS7ISE-Setup.exe`, plus a tarball |
-| Linux x64, arm64 | Builds, installs and runs. `ps7ise_<version>_<arch>.deb` and a tarball |
-| macOS, Apple Silicon | Builds in CI. Not yet run on a Mac, so it is not a release |
+| Linux x64 | Shipped and tested on Ubuntu, Fedora and Arch: `.deb`, `.rpm`, `.AppImage`, an AUR recipe, plus a tarball |
+| macOS, Apple Silicon | Builds and runs by hand from the tarball. Unsigned, unnotarised, no `.app` bundle yet |
 
 The UI is [iced](https://github.com/iced-rs/iced), which draws itself with wgpu: no GTK, no Qt,
 no Electron. It opens its window through **Wayland** — an X11-only session is not a supported
@@ -128,17 +151,30 @@ be installed first: the installer carries the .NET runtime.
 
 ### Linux
 
+Install the package for your distribution. All of them install to `/opt/ps7ise` with the command
+`ps7ise`, and none of them has a maintainer or post-install script: they put files down, so removing one
+removes the same files and no other part of the system.
+
 ```sh
-sudo dpkg -i ps7ise_<version>_amd64.deb     # installs to /opt/ps7ise, command `ps7ise`
+sudo apt install ./ps7ise_<version>_amd64.deb        # Ubuntu, Debian, Mint: resolves its own dependencies
+sudo dnf install ./ps7ise-<version>-1.x86_64.rpm     # Fedora, CentOS Stream, RHEL and its rebuilds
+yay -S ps7ise-bin                                    # Arch, from the AUR (paru works too)
+chmod +x PS7ISE-<version>-x86_64.AppImage && ./PS7ISE-<version>-x86_64.AppImage    # anything else
 ```
 
-The release `.deb` is built against glibc 2.39, so it installs on Ubuntu 24.04 and later; the
-number is in the package's own `Depends`, not in prose, so it cannot drift from the binary.
+The `AppImage` carries its own ICU, because there is no package manager behind it to ask, and starts on a
+machine that has none of .NET's dependencies installed. It runs from where it is downloaded; extracting
+it (`--appimage-extract`) is how you get at the payload, which is also how you make a background-job host
+in it ([Background jobs](#background-jobs)).
 
-The package has no maintainer scripts: it puts files down and nothing else, so removing it
-removes the same files and no other part of the system. `Recommends` names a Vulkan driver
-(`libvulkan1`, and `mesa-vulkan-drivers` for a software one), `xdg-desktop-portal` for File → Open
-and `zenity`, which draws the confirm-and-warn boxes — there is no portal interface for those.
+The release `.deb` and `.rpm` are built against glibc 2.39, so they install on Ubuntu 24.04, Debian 12
+and Fedora 39 or later; the number is in each package's own dependency lines, not in prose, so it cannot
+drift from the binary.
+
+Each package `Recommends` what the application needs to draw and to ask for a filename but can run
+without: a Vulkan driver (`libvulkan1` / `vulkan-loader`, and `mesa-vulkan-drivers` for a software one),
+`xdg-desktop-portal` for File → Open, and `zenity`, which draws the confirm-and-warn boxes — there is no
+portal interface for those.
 
 Or unpack the tarball anywhere — it needs no root and installs nothing:
 
@@ -147,8 +183,9 @@ tar -xzf PS7ISE-<version>-linux-x64.tar.gz
 ./PS7ISE-<version>-linux-x64/PS7_ISE
 ```
 
-`Start-Job` needs one extra step here, because a background job is a second PowerShell: see
-[Background jobs](#background-jobs).
+The [Arch package](docs/aur.md) is the one artifact built from a recipe rather than shipped as a file:
+`packaging/arch/PKGBUILD` is the master copy, the AUR carries it, and CI also attaches the
+`.pkg.tar.zst` it built for the release, for anyone who would rather not compile anything.
 
 There is a [flatpak manifest](packaging/flatpak/README.md) too. It is a stretch goal rather than a
 release artifact: it is built by hand, it is not on Flathub (the filesystem grant an administration
@@ -209,7 +246,7 @@ number.
 | Rust | stable toolchain, MSVC builder on Windows | — |
 | .NET | SDK 10.0 or newer | — |
 | PowerShell | `pwsh` 7, because `build.ps1` is what builds it | — |
-| Other | `makensis` for `-Installer`, `dpkg-deb` for the `.deb` | a Wayland session, and a Vulkan driver — a software one works, just slowly |
+| Other | `makensis` for `-Installer`; `dpkg-deb`, `rpmbuild` and `appimagetool` for `-Package` on Linux | a Wayland session, and a Vulkan driver — a software one works, just slowly |
 
 The release artifacts are self-contained, which is why the right-hand column is empty: they
 carry the .NET runtime and PowerShell with them. A framework-dependent build needs
@@ -226,9 +263,13 @@ platforms one folder cannot serve all three. Build it, or take an artifact from 
 pwsh ./build.ps1                     # engine + front-end into ./dist, self-contained off Windows
 pwsh ./build.ps1 -SkipEngine         # front-end only (leaves the published engine alone)
 pwsh ./build.ps1 -SkipFrontEnd       # engine only (keeps the front end already in dist)
-pwsh ./build.ps1 -Package            # the above, plus artifacts/: a tarball, and a .deb on Linux
+pwsh ./build.ps1 -Package            # the above, plus artifacts/: a tarball, and on Linux the .deb,
+                                     # .rpm and .AppImage (the Arch recipe is packaging/arch/PKGBUILD)
 pwsh ./build.ps1 -SelfContained -OutDir dist-setup -Installer   # Windows: PS7ISE-Setup.exe
 ```
+
+`-Package` prints the tarball's sha256, which is the number
+[`packaging/arch/PKGBUILD`](docs/aur.md) and nothing else needs to be recomputed by hand.
 
 The same script runs on all three systems and reads everything platform-specific off the host:
 the RID, the executable names, which of the SDK's two `Modules` folders to flatten
@@ -317,7 +358,7 @@ embedded at compile time, so there is nothing to download and it works offline.
 The repository tests without a window where a window would be flaky:
 
 ```
-cargo test                                  # 60 unit tests (editor, files, tabs, debug wire, spell, settings)
+cargo test                                  # 61 unit tests (editor, files, tabs, debug wire, spell, settings)
 cargo test --test debug_flow -- --ignored   # real engine: breakpoint stop + variables, step over, continue, step into/out
 cargo test --bin PS7_ISE -- engine_tabexpansion --ignored   # real engine: TabExpansion2 extends a verb prefix
 ```
@@ -329,14 +370,13 @@ protocol with no window involved, and runs on every platform:
 pwsh ./engine-protocol-test.ps1 -dist ./dist
 ```
 
-73 checks on Windows, 68 elsewhere (one check appears or not depending on the data the engine
-returns, so 69 is also a passing count). The five that read `Get-Service` are skipped where there
-is no such cmdlet, and the two that count commands measure what the platform's modules contain
-(a few hundred on Linux, several thousand on Windows) rather than a Windows-shaped constant. It
-is a gate worth keeping honest — three of its checks used to fail on every machine for reasons
-that were not the engine (a completion asked while the runspace was busy, a prompt compared
-against the literal `PS C:\>` on a box with a themed prompt, and a spaced path that assumed `C:`
-existed).
+81 checks on Windows, a few fewer elsewhere (the five that read `Get-Service` are skipped where there is
+no such cmdlet, one check appears or not depending on the data the engine returns, and the two that count
+commands measure what the platform's modules contain — a few hundred on Linux, several thousand on
+Windows — rather than a Windows-shaped constant). It is a gate worth keeping honest — three of its checks
+used to fail on every machine for reasons that were not the engine (a completion asked while the runspace
+was busy, a prompt compared against the literal `PS C:\>` on a box with a themed prompt, and a spaced path
+that assumed `C:` existed).
 
 The engine's stderr goes to `ps7ise-engine.log` in the temporary directory: `%TEMP%` on Windows,
 `$TMPDIR` or `/tmp` elsewhere.
@@ -352,8 +392,8 @@ The engine's stderr goes to `ps7ise-engine.log` in the temporary directory: `%TE
 | `data/` | the embedded spell dictionary (wooorm en_US) |
 | `tests/debug_flow.rs` | ignored end-to-end tests against the published engine |
 | `PowerShellEngineHost/` | the .NET engine |
-| `build.ps1` | publishes the engine for the host, flattens its modules, builds the front-end. `-Package` writes a tarball and, on Linux, a `.deb`; `-Installer` packages `PS7ISE-Setup.exe` with this build's version |
-| `packaging/` | the `.deb`'s control file, the `/usr/bin/ps7ise` launcher, the `.desktop` entry, the icon |
+| `build.ps1` | publishes the engine for the host, flattens its modules, builds the front-end. `-Package` writes `artifacts/`: a tarball on every platform and, on Linux, a `.deb`, `.rpm` and `.AppImage`; `-Installer` packages `PS7ISE-Setup.exe` with this build's version |
+| `packaging/` | the `.deb`'s control file, the `.rpm` spec, the AUR `PKGBUILD`, the `/usr/bin/ps7ise` launcher, the AppImage `AppRun`, the `.desktop` entry, the icon, and `flavor` - the one line that names a Test build apart from a release |
 | `engine-protocol-test.ps1` | the engine's protocol gate, per platform |
 | `scripts/linux-toolchain-setup.sh` | sets up a Linux box to build and run this, and `verify` reports what a window needs |
 | `scripts/enable-jobs.ps1`, `.sh` | copied into the payload: fills in a background-job host from the user's own PowerShell install, proves it with a job, and undoes itself |
@@ -379,11 +419,27 @@ depends on redistributing it:
 ./enable-jobs.sh --check    # Linux, macOS
 ```
 
-The check prints the plan: it fills in the job host's own files that this folder does not already
+You do not have to find that script: when jobs cannot run, the console says so above the prompt, and the
+reason it gives is the one the engine measured rather than a guess.
+
+![The offer above the prompt: the reason the engine measured, and the three things that can be done about
+it](docs/v2-jobs.png)
+
+* **Run enable-jobs** — offered when the engine's own folder is writable, which is the case for a tarball
+   or an installed copy you own. It runs the script's own installer path, in the console, so you watch it
+   work. `/opt/ps7ise` is root-owned, so an installed copy does not offer this: it says to re-run with
+   `sudo`, because a program that quietly escalated to fix itself is not a program to trust with scripts.
+* **Copy command** — offered when the folder cannot be written, which includes an AppImage: its payload is
+   a read-only squashfs, so the sentence names `--appimage-extract` instead of promising anything.
+* **Dismiss** — for someone who has decided not to use jobs. It stays out of the way until the next
+   launch; the absence of `pwsh` is the engine's state, not a problem to nag about.
+
+Nothing is installed by the application itself. The command is the user's, and the script behind it is
+the one that has always shipped: it fills in the job host's own files that this folder does not already
 have — about 420 files, 29 MB — and never overwrites anything, so the engine keeps the assemblies this
-build was published against. Run it without the flag and it finishes by **starting a real background
-job**; if that fails, everything it copied is deleted again, so a folder where jobs do not work is
-never left looking as though they do. Undo is `-Disable` / `--disable`.
+build was published against. Run by hand, it finishes by **starting a real background job**; if that
+fails, everything it copied is deleted again, so a folder where jobs do not work is never left looking as
+though they do. Undo is `-Disable` / `--disable`.
 
 ```powershell
 $j = Start-Job { 6 * 7 }; Receive-Job $j -Wait -AutoRemoveJob     # 42
@@ -439,6 +495,36 @@ its payload is read-only at `/app/lib/ps7ise`.
 MIT.
 
 ## Changelog
+
+### 2.3.1
+Every Linux format, and the background-job gap now offers its own fix.
+
+- **Packaging**: a release is now a `.deb`, an `.rpm`, an `.AppImage`, a `.pkg.tar.zst` recipe for the
+  AUR, and a tarball. Each is built by its own distribution's tool (`dpkg-deb`, `rpmbuild`,
+  `appimagetool`, `makepkg`) over the one staged payload, and each was installed with the real package
+  manager of that distribution — Ubuntu 24.04, Fedora 41, Arch — and driven through the engine's
+  protocol test before it counted as an artifact: 71 checks each, against the installed payload rather
+  than a build folder. The `.rpm` had two problems that only installing it found: it asked for
+  `liblttng-ust.so.0`, which Fedora 41 does not have (the runtime `dlopen()`s LTTng's probes and runs
+  without them, so the requirement is filtered out the way .NET's own packaging filters it), and it said
+  nothing about ICU, which .NET loads by name and without which the engine aborts at startup. So the
+  `.deb` depends on `libicu74 | libicu-dev`, the `.rpm` on `(icu or icu-libs)`, the Arch recipe on `icu`,
+  and the AppImage — which has no package manager to ask — carries the three ICU libraries inside it,
+  which AppRun puts on `LD_LIBRARY_PATH`. Measured: on a host with no ICU the extracted engine core-dumps
+  and the same engine with that path starts.
+- **Side by side on Linux**: a Test build installs as `ps7ise-test` in `/opt/ps7ise-test`, with its own
+  command, desktop entry and icon, so `apt` or `dnf` no longer replaces the release with it. One line,
+  [`packaging/flavor`](packaging/flavor.md), decides the names on every format, Windows included.
+- **The background-job gap now offers what it cannot do**: the console says why jobs will not start
+  there, and offers **Run enable-jobs** when the folder can be written to, **Copy command** when it
+  cannot (an AppImage's payload is read-only, so the copy has to be made by hand after extraction), and
+  **Dismiss**. Nothing is installed by the application itself: the command is the user's, and the script
+  behind it is the one that has always shipped. This is one new record on the wire, `J`, which the engine
+  emits once at startup only when jobs cannot run — it says nothing where a `pwsh` is already present.
+- **The engine's protocol gate** grew a check for that offer: that it appears before the first prompt,
+  that reason and command arrive as two parts, that the command names `enable-jobs.ps1` in the engine's
+  own folder, and that no offer at all means a `pwsh` is present.
+- 61 unit tests, and the release build is still warning-free.
 
 ### 2.3.0
 The File menu remembers the last five scripts.
