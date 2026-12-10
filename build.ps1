@@ -340,6 +340,10 @@ function Write-PackageBrand {
             $text = $text.Replace('Exec=ps7ise ', "Exec=$PkgName ").
                           Replace('Icon=ps7ise', "Icon=$PkgName").
                           Replace('/opt/ps7ise/', "/opt/$PkgName/")
+            # A launcher shows the Name and nothing else, so a tester who has both installed is choosing
+            # between two entries that read the same. Windows says which is which in Add/Remove Programs;
+            # this is that sentence in the menu.
+            $text = $text -replace '(?m)^Name=.*$', "Name=PS7 ISE (PowerShell $PowerShellVersion engine)"
         }
         [IO.File]::WriteAllText((Join-Path $Dest $name), $text.Replace("`r`n", "`n"), $enc)
     }

@@ -15,7 +15,7 @@
 
 _pkgname=ps7ise
 pkgname=$_pkgname-bin
-pkgver=2.3.0
+pkgver=2.3.1
 pkgrel=1
 pkgdesc='PowerShell 7 console and script editor in one window'
 arch=('x86_64')
@@ -44,7 +44,7 @@ optdepends=('xdg-desktop-portal: the file dialogs File > Open asks for'
 source=("PS7ISE-${pkgver}-linux-x64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-x64.tar.gz"
         "${url}/raw/v${pkgver}/packaging/ps7ise.desktop"
         "${url}/raw/v${pkgver}/packaging/icons/ps7ise.png")
-sha256sums=('41426f5599c9557a2bb9362e4ec32ca8e201082cb69c4fdd3af7e8ce6a91e675'
+sha256sums=('990fa0d8f23eeae027bd43f399bd4aaaa5a07dc0b7050b6205fa53038f2b4556'
             '7deb3a33e92fafc2a6c6da0fccc6a22de72b3c25a615931861a87c23350fbc14'
             '34e6f0d93bd71f1b49354644a11acef249b8efaa4a3f061308e8a6cbae445bc5')
 
