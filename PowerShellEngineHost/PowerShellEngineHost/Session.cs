@@ -197,7 +197,13 @@ public sealed class Session
         EnsureModulePath();
 
         var iss = InitialSessionState.CreateDefault2();
-        iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+        if (OperatingSystem.IsWindows())
+        {
+            // Only Windows has an execution policy to satisfy: the setter itself is answered with
+            // "operation is not supported on this platform" from inside Runspace.Open anywhere
+            // else, where nothing blocks a script - which is the outcome this was after.
+            iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+        }
         iss.ApartmentState = ApartmentState.STA;
 
         _runspace = RunspaceFactory.CreateRunspace(_host = new ISEHost(this), iss);
@@ -465,6 +471,14 @@ if ($null -ne $p -and $p.CurrentUserCurrentHost) {
     /// </summary>
     private static void EnsureCurrentPath()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // The registry is where a PATH change actually lands on Windows. There is no second
+            // source of it here: what the launcher supplied is what a child inherits, so there is
+            // nothing to merge and no key to open.
+            return;
+        }
+
         var entries = new List<string>(
             (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));

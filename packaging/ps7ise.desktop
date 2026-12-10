@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=PowerShell 7 ISE
+GenericName=Scripting environment
+Comment=PowerShell 7 console and script editor
+# %F because the app really does take a path: the first argument is read at startup and opened in
+# a tab. application/x-powershell is what the distribution's MIME database gives *.ps1, so this
+# entry is offered for a script rather than for every text file.
+Exec=ps7ise %F
+MimeType=application/x-powershell;
+Terminal=false
+Icon=ps7ise
+# No GTK in Categories either - the UI is iced drawing through wgpu, not a GTK application.
+Categories=Development;TextEditor;
+Keywords=powershell;pwsh;ise;script;shell;
+# false on purpose: iced never sends the startup-notification "done" hint, so a true here leaves
+# the launcher spinning for the whole session.
+StartupNotify=false

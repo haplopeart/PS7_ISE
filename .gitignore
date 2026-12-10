@@ -1,14 +1,20 @@
-# Rust build output. dist\ is the published app and is committed on purpose.
+# Rust build output.
 /target
 
-# The self-contained payload the installer packages, and the installer itself. Built by
-# build.ps1 -SelfContained -OutDir dist-setup -Installer. Kept out of the repository: the payload
-# is the committed dist plus a .NET runtime, and the setup program is that payload compressed.
-# A release attaches PS7ISE-Setup.exe to its GitHub release rather than carrying a new copy of a
-# 48 MB binary in every clone, in every version of this repository, forever.
+# The published app. It used to be committed so a clone was runnable; with three host platforms
+# one folder can only carry one of them, so every clone would ship a payload it cannot execute.
+# `build.ps1` makes it, and CI attaches one per OS to the release instead.
+/dist
 /dist-setup
 /PS7ISE-Setup.exe
 /PS7ISE-Test-Setup.exe
+
+# What -Package writes: the tarball per platform and the .deb. Release artifacts, not sources.
+/artifacts
+
+/packaging/flatpak/flatpak-build/
+/packaging/flatpak/.flatpak-builder/
+/packaging/flatpak/*.tar.gz
 
 # Scratch engine-only publish, for running engine-protocol-test.ps1 without touching the
 # committed dist\: build.ps1 -SkipFrontEnd -SkipVersionBump -OutDir .engine-test

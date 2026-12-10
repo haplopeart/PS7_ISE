@@ -1,0 +1,100 @@
+# PS7 ISE as a flatpak. The stretch goal, and the least certain artifact here: read
+# packaging/flatpak/README.md before shipping one, because the sandbox and a system-administration
+# tool disagree about who is in charge.
+#
+# The payload is not compiled here. `pwsh ./build.ps1 -Package` produces a self-contained linux
+# tarball - .NET runtime, PowerShell SDK libraries, the iced front end - and this manifest unpacks
+# it under /app/lib/ps7ise. Compiling inside flatpak-builder would mean a Rust toolchain, a .NET
+# SDK and a NuGet restore inside the sandbox for no benefit: the tarball already is the portable
+# artifact, and one fewer build path is one fewer way for a release to disagree with itself.
+app-id: com.haplopeart.PS7ISE
+runtime: org.freedesktop.Platform
+# The runtime carries the C library, so the runtime's glibc - not the host's - is the floor the
+# payload has to meet. Measured here: a payload built on Ubuntu 26.04 (glibc 2.43) refuses to exec
+# on the 24.08 runtime (glibc 2.40) with "libm.so.6: version `GLIBC_2.43' not found", which reads
+# like a broken app and is a build-machine problem. 26.08 is glibc 2.44 and runs it; it is also,
+# unlike 24.08, still supported.
+#
+# A payload from CI is built on ubuntu-24.04, so its floor is glibc 2.39 (visible as
+# `Depends: libc6 (>= 2.39)` in the .deb) and even the 24.08 runtime would take it. Lower the
+# runtime-version only if you also know where the payload came from.
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: ps7ise
+
+# The payload carries its own locales and PowerShell help files. Without this flatpak-builder tries
+# to sort them into /app/share/locale and complains about everything it does not recognise.
+separate-locales: false
+
+finish-args:
+  # ── Window ──────────────────────────────────────────────────────────────────────────────
+  # Wayland only, matching the .deb and the rest of the project. There is no fallback-x11 grant
+  # because no X11-only session has ever been tested here; if one is ever supported, add
+  # --socket=fallback-x11 rather than an X11 shim in the app.
+  - --socket=wayland
+  # wgpu needs the render node. Without this the app falls back to llvmpipe inside the sandbox -
+  # slow but not fatal - and `flatpak run` still prints something.
+  - --device=dri
+
+  # ── Dialogs ─────────────────────────────────────────────────────────────────────────────
+  # rfd talks to org.freedesktop.portal.Desktop over D-Bus for File → Open and Save As. Flatpak
+  # lets an app reach the portals without this line; it is spelled out because the dialog is the
+  # first thing that breaks when the grant or the host's portal service is missing, and a reader
+  # should not have to know the defaults to find that.
+  - --talk-name=org.freedesktop.portal.Desktop
+
+  # ── Files ───────────────────────────────────────────────────────────────────────────────
+  # A PowerShell ISE is useless if it cannot open the script it was pointed at, and an
+  # administration tool is useless if it can only see its own sandbox: PowerShell's own
+  # configuration lives in ~/.config/powershell, its modules in ~/.local/share/powershell, and
+  # both are inside the flatpak's private ~/.var/app/... otherwise.
+  #
+  # This is also the grant Flathub will not accept: --filesystem=host is barred from the app
+  # store, so this manifest describes a build you install yourself. See the README for the
+  # narrower set to use if you want a store-shaped sandbox.
+  - --filesystem=host
+
+  # ── Network ─────────────────────────────────────────────────────────────────────────────
+  # Invoke-WebRequest, Invoke-RestMethod, PowerShell Gallery, PSRP. A shell with no network is a
+  # text editor.
+  - --share=network
+
+  # What is deliberately NOT here, and cannot be:
+  #   --allow-devel / --unshare=pid    flatpak has no grant that gives a container host-wide
+  #                                    process visibility or ptrace of other users' processes.
+  #   a setuid path, CAP_SYS_ADMIN      a sandbox has no privileged root by design, so DISM, the
+  #                                    service controller and anything writing /etc stay out of
+  #                                    reach no matter how the manifest is edited. That is the
+  #                                    limit of "as a system administration tool" in flatpak form;
+  #                                    the .deb or the tarball is the answer for privileged work.
+
+modules:
+  - name: ps7ise
+    buildsystem: simple
+    build-commands:
+      # `payload` is where the archive source above is unpacked: always a real directory, so no
+      # glob can ever be empty here. That matters more than it looks - `cp -r "$SRC". /dest/` with
+      # SRC unset is `cp -r /. /dest/`.
+      - mkdir -p /app/lib/ps7ise
+      - cp -a payload/. /app/lib/ps7ise/
+      - install -Dm755 launcher.sh /app/bin/ps7ise
+      - install -Dm644 com.haplopeart.PS7ISE.desktop /app/share/applications/com.haplopeart.PS7ISE.desktop
+      # The icon's installed name has to be the app id, which is why it is renamed on the way in.
+      - install -Dm644 ps7ise.png /app/share/icons/hicolor/256x256/apps/com.haplopeart.PS7ISE.png
+    sources:
+      # `path` is relative to this file: copy the tarball `build.ps1 -Package` just wrote next to
+      # it, and put the new sha256 here. Both change every release, which is the honest cost of
+      # shipping a compiled payload rather than building one here.
+      - type: archive
+        path: PS7ISE-2.1.3-linux-x64.tar.gz
+        sha256: 8cfefd4cd46d6a94fab8cb05aebb90dfd49b4e90052b0b3d460bb099e5bf8d93
+        dest: payload
+      - type: script
+        dest-filename: launcher.sh
+        commands:
+          - exec /app/lib/ps7ise/PS7_ISE "$@"
+      - type: file
+        path: com.haplopeart.PS7ISE.desktop
+      - type: file
+        path: ../icons/ps7ise.png
+        dest-filename: ps7ise.png

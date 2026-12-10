@@ -72,8 +72,30 @@ public static class NativeConsole
     /// </summary>
     /// <param name="onOutputLine">One line a native program wrote to stdout.</param>
     /// <param name="onErrorLine">One line a native program wrote to stderr.</param>
-    public static void Start(Action<string> onOutputLine, Action<string> onErrorLine)
+    /// <returns>
+    /// The standard channels as they were before the move, for the protocol to keep. They come
+    /// from here rather than from <see cref="Console"/> afterwards, because afterwards is too
+    /// late: on POSIX descriptor 1 is the pipe meant for native commands by then, and
+    /// <see cref="Console.OpenStandardOutput"/> hands out descriptors rather than the stream it
+    /// started with.
+    /// </returns>
+    public static (Stream Input, Stream Output, Stream Error) Start(
+        Action<string> onOutputLine, Action<string> onErrorLine)
     {
+        return OperatingSystem.IsWindows()
+            ? StartWindows(onOutputLine, onErrorLine)
+            : StartPosix(onOutputLine, onErrorLine);
+    }
+
+    private static (Stream Input, Stream Output, Stream Error) StartWindows(
+        Action<string> onOutputLine, Action<string> onErrorLine)
+    {
+        // A handle is not a number a child can reuse: opening the protocol's channels here gives
+        // it streams that never notice what SetStdHandle does to the process defaults.
+        Stream input = Console.OpenStandardInput();
+        Stream output = Console.OpenStandardOutput();
+        Stream error = Console.OpenStandardError();
+
         IntPtr stdout = NewPipe(out IntPtr outRead);
         IntPtr stderr = NewPipe(out IntPtr errRead);
 
@@ -94,10 +116,99 @@ public static class NativeConsole
 
         Pump(outRead, onOutputLine, "PS7-ISE-NativeOut");
         Pump(errRead, onErrorLine, "PS7-ISE-NativeErr");
+        return (input, output, error);
+    }
+
+    /// <summary>
+    /// The same arrangement built from descriptors. Children inherit descriptors 0, 1 and 2 and
+    /// so does .NET's own Console, so the descriptors the process was born with are duplicated
+    /// first: that is what keeps the protocol apart from the pipes once the numbers are turned
+    /// against them. A child is started with everything above 2 closed, so only what now sits on
+    /// 0, 1 and 2 can reach a native command.
+    /// </summary>
+    private static (Stream Input, Stream Output, Stream Error) StartPosix(
+        Action<string> onOutputLine, Action<string> onErrorLine)
+    {
+        Stream input = FromDescriptor(Dup(0), FileAccess.Read);
+        Stream output = FromDescriptor(Dup(1), FileAccess.Write);
+        Stream error = FromDescriptor(Dup(2), FileAccess.Write);
+
+        int[] outPipe = NewPipe();
+        int[] errPipe = NewPipe();
+        int[] inPipe = NewPipe();
+
+        // Same trick as on Windows: the child inherits the read end of stdin and the write end is
+        // closed here, so a command that waits for the keyboard sees end-of-input and carries on.
+        Close(inPipe[1]);
+
+        Require(Dup2(outPipe[1], 1), "dup2 of stdout");
+        Require(Dup2(errPipe[1], 2), "dup2 of stderr");
+        Require(Dup2(inPipe[0], 0), "dup2 of stdin");
+
+        Pump(new IntPtr(outPipe[0]), onOutputLine, "PS7-ISE-NativeOut");
+        Pump(new IntPtr(errPipe[0]), onErrorLine, "PS7-ISE-NativeErr");
+        return (input, output, error);
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
+
+    // shortcut: macOS names its system library /usr/lib/libSystem.dylib rather than libc, so the
+    // POSIX path needs a second set of declarations before a Mac build can be tested against one.
+    [DllImport("libc", SetLastError = true)]
+    private static extern int pipe(int[] descriptors);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int dup(int oldDescriptor);
+
+    [DllImport("libc", EntryPoint = "dup2", SetLastError = true)]
+    private static extern int Dup2(int oldDescriptor, int newDescriptor);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int close(int descriptor);
+
+    /// <summary>
+    /// A pipe whose write end children can reach. The write end stays open in this process, so
+    /// the pump only sees end-of-input when the process does.
+    /// </summary>
+    private static int[] NewPipe()
+    {
+        int[] descriptors = new int[2];
+        if (pipe(descriptors) != 0)
+        {
+            throw new IOException("pipe() failed with errno " + Marshal.GetLastWin32Error());
+        }
+        return descriptors;
+    }
+
+    private static int Dup(int descriptor)
+    {
+        int copy = dup(descriptor);
+        if (copy < 0)
+        {
+            throw new IOException("dup(" + descriptor + ") failed with errno " +
+                                  Marshal.GetLastWin32Error());
+        }
+        return copy;
+    }
+
+    private static void Require(int result, string what)
+    {
+        if (result < 0)
+        {
+            throw new IOException(what + " failed with errno " + Marshal.GetLastWin32Error());
+        }
+    }
+
+    private static void Close(int descriptor)
+    {
+        _ = close(descriptor);
+    }
+
+    private static Stream FromDescriptor(int descriptor, FileAccess access)
+    {
+        return new FileStream(new SafeFileHandle((IntPtr)descriptor, ownsHandle: true), access);
+    }
 
     /// <summary>
     /// Drains one pipe on a thread of its own. A pump that throws must not take the shell with it:

@@ -16,25 +16,46 @@ as the 1.x front-end.
 
 ![The same window in light mode](docs/v2-light.png)
 
-## Test build: PowerShell 7.7.0 engine
+## Releases
 
-The release line stays on the LTS engine. A **test build on the [`Test`
-branch](https://github.com/haplopeart/PS7_ISE/tree/Test)** runs the same app on the newer
-PowerShell 7.7.0, for anyone who wants the 7.7 behaviour before it becomes the default.
+**[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** is the release for all three
+platforms. Every artifact is built on its own platform's runner — the .NET apphost and the Rust binary
+are not portable — and every one is self-contained, so nothing has to be installed first:
+
+| Platform | Artifact | How it lands |
+| --- | --- | --- |
+| Windows x64 | `PS7ISE-2.3.0-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.0-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Linux x64 | `ps7ise_2.3.0_amd64.deb` | `sudo apt install ./ps7ise_2.3.0_amd64.deb`. No maintainer scripts at all: it touches no accounts, groups or services |
+| Linux x64 | `PS7ISE-2.3.0-linux-x64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| macOS, Apple Silicon | `PS7ISE-2.3.0-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
+
+```sh
+gh release download v2.3.0 --pattern '*'      # or take just what you need by the names above
+```
+
+Two things to know before the first run, both explained below: **`Start-Job` needs one extra step on
+every platform** ([Background jobs](#background-jobs)), because a background job is a second PowerShell
+and this project ships no Microsoft application files; and **Windows and macOS are unsigned**
+([Signing](#signing)), so SmartScreen and Gatekeeper complain once.
+
+### Try the PowerShell 7.7 engine
+
+The release line stays on the LTS engine. The **[`Test`
+branch](https://github.com/haplopeart/PS7_ISE/tree/Test)** runs the same front end on **7.7.1**
+(.NET 11) as a pre-release, in its own install folder with its own Add/Remove Programs entry and
+shortcuts, so it goes in beside a release rather than on top of it:
 
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
-| PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.0** (on .NET 11) |
-| Source | [`main`](https://github.com/haplopeart/PS7_ISE/tree/main) | [`Test`](https://github.com/haplopeart/PS7_ISE/tree/Test) |
-| Installer | [`PS7ISE-Setup.exe` (v2.1.3)](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.1.3) | [`PS7ISE-Test-Setup.exe` (v2.1.3, pre-release)](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.1.3-ps7.7.0-test) |
+| PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
+| Front end | 2.3.0 | 2.4.0 |
+| Release | [v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0) | [v2.4.0, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.0) |
 | Installs to | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
-| Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.0 engine) |
+| Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
 
-Both are front-end version 2.1.3, so the windows look and behave the same; only the engine behind
-the console pane differs. The test installer is self-contained and carries the .NET 11 runtime, so
-nothing has to be installed first, and it installs into its own folder with its own shortcuts,
-alongside a normal install rather than over it. 7.7.0 is used here deliberately as a trial: it is
-not yet LTS and has had no patches, so `Test` is not merged into `main`.
+7.7.1 is used there deliberately: it is not LTS. It reaches the release line when that pre-release has
+been run on all three platforms.
 
 ## What the script pane does
 
@@ -42,7 +63,7 @@ not yet LTS and has had no patches, so `Test` is not merged into `main`.
 | --- | --- |
 | Toolbar and menus | Icon buttons with tooltips, and a File / Edit / Debug / View / Help menu bar with the v1 items; rows the current state refuses (a resume while running, say) are greyed |
 | Run Selection | `F8` or the toolbar: the selection goes to the prompt as typed lines, or the whole script when nothing is selected |
-| Tabs and files | **New / Open / Save** icons, `+` and `x` on the tab strip. Each tab keeps its own undo history. Closing a tab with unsaved changes asks first. `PS7_ISE.exe demo.ps1` opens that file at startup |
+| Tabs and files | **New / Open / Save** icons, `+` and `x` on the tab strip. Each tab keeps its own undo history. Closing a tab with unsaved changes asks first. `PS7_ISE.exe demo.ps1` opens that file at startup. Below a divider, **File** lists the five scripts you opened or saved most recently, newest first, and remembers them between runs ([settings](#settings)) |
 | Syntax highlighting | PowerShell grammar (two-face/syntect), recolored with the theme |
 | Copy / paste / undo | Standard keys (`Ctrl+C/X/V`, `Ctrl+Z/Y`, `Ctrl+A`), plus mouse selection and context-free drag |
 | Find and replace | `Ctrl+F` finds, `Ctrl+H` adds the replace field; `1/1`-style counter, `R→` replaces the current match, `R⇂` replaces all |
@@ -74,18 +95,71 @@ folder the exe sits in.
 
 ## Platform support
 
-2.0.0 rebuilt the front-end on a cross-platform toolkit, and the engine resolves portably (the
-native apphost next to the exe, or `dotnet PowerShellEngineHost.dll` where the apphost is not
-executable). **The shipped, tested build is still Windows x64.** The Linux and macOS paths are
-written but untested — nobody has run 2.0 on them yet, so no binaries are published for them.
+| Platform | Status |
+| --- | --- |
+| Windows x64 | Shipped and tested: `PS7ISE-Setup.exe`, plus a tarball |
+| Linux x64, arm64 | Builds, installs and runs. `ps7ise_<version>_<arch>.deb` and a tarball |
+| macOS, Apple Silicon | Builds in CI. Not yet run on a Mac, so it is not a release |
+
+The UI is [iced](https://github.com/iced-rs/iced), which draws itself with wgpu: no GTK, no Qt,
+no Electron. It opens its window through **Wayland** — an X11-only session is not a supported
+target — and takes its file dialogs from the XDG desktop portal. The engine is PowerShell 7,
+published self-contained, so no artifact needs .NET installed to run.
+
+The Linux build has been run under WSL2/WSLg on Ubuntu 26.04, where the Vulkan device is
+llvmpipe (software); a native desktop session with a real GPU driver has not been tested yet.
+
+What Linux does not get is a Linux PowerShell. The SDK's portable `Modules` folder carries four
+core modules rather than the several thousand commands a Windows install has, so the Commands
+panel lists a few hundred and cmdlets that exist only on Windows — `Get-Service`, the Cim and
+ScheduledJob ones — are absent. Tab completion works on both: it goes through
+`CommandCompletion.CompleteInput`, not through PSReadLine, which has no console to work with in
+a hosted runspace.
 
 ## Install
+
+### Windows
 
 Run `PS7ISE-Setup.exe` from the
 [latest release](https://github.com/haplopeart/PS7_ISE/releases/latest). It asks for
 elevation, installs to `C:\Program Files\HCW\PS7ISE`, puts `HCW\PS7 ISE` in the Start Menu
 with a desktop shortcut, and registers an uninstaller in Add/Remove Programs. Nothing has to
 be installed first: the installer carries the .NET runtime.
+
+### Linux
+
+```sh
+sudo dpkg -i ps7ise_<version>_amd64.deb     # installs to /opt/ps7ise, command `ps7ise`
+```
+
+The release `.deb` is built against glibc 2.39, so it installs on Ubuntu 24.04 and later; the
+number is in the package's own `Depends`, not in prose, so it cannot drift from the binary.
+
+The package has no maintainer scripts: it puts files down and nothing else, so removing it
+removes the same files and no other part of the system. `Recommends` names a Vulkan driver
+(`libvulkan1`, and `mesa-vulkan-drivers` for a software one), `xdg-desktop-portal` for File → Open
+and `zenity`, which draws the confirm-and-warn boxes — there is no portal interface for those.
+
+Or unpack the tarball anywhere — it needs no root and installs nothing:
+
+```sh
+tar -xzf PS7ISE-<version>-linux-x64.tar.gz
+./PS7ISE-<version>-linux-x64/PS7_ISE
+```
+
+`Start-Job` needs one extra step here, because a background job is a second PowerShell: see
+[Background jobs](#background-jobs).
+
+There is a [flatpak manifest](packaging/flatpak/README.md) too. It is a stretch goal rather than a
+release artifact: it is built by hand, it is not on Flathub (the filesystem grant an administration
+tool needs is the one the store refuses), and a sandbox cannot do privileged administration no
+matter how it is configured. That document lists what each permission buys and what stays out of
+reach.
+
+### macOS
+
+Unpack the tarball and run the binary inside it. See [Signing](#signing) for what Gatekeeper
+does to an unsigned build.
 
 ### Signing
 
@@ -94,6 +168,27 @@ installer from the browser. A code-signing certificate is being acquired so that
 `PS7ISE-Setup.exe` carries a digital signature and those warnings go away. Until then, the
 installer can be trusted by running it from a copy made locally rather than from a download,
 and the source is here for anyone who wants to build it themselves.
+
+### macOS
+
+The macOS build is unsigned and not notarised, so Gatekeeper stops it on first run: a browser
+download carries the quarantine flag, and an unnotarised binary gives Gatekeeper nothing to
+check. After unpacking:
+
+```sh
+xattr -dr com.apple.quarantine PS7ISE-2.3.0-osx-arm64
+```
+
+Then start it from this folder in a terminal - `./PS7_ISE` - because there is no `.app` bundle yet,
+so right-click → Open has nothing to act on and no icon appears in Launchpad. The build has been run
+on Apple Silicon since 2.3.0, so the two things standing between this and a drag-to-Applications
+install are a bundle plus a disk image, which needs no Apple account, and a Developer ID certificate
+with notarisation, which does: see [PLATFORMS.md](PLATFORMS.md).
+
+### Linux
+
+Nothing signs a `.deb` and nothing checks one on install, so there is no warning to work around.
+A signed APT repository is worth doing only if the project comes to depend on one.
 
 To build the installer yourself you need [NSIS](https://nsis.sourceforge.io/Main_Page). One
 command does the payload and the package:
@@ -108,27 +203,38 @@ number.
 
 ## Requirements
 
-| | To build | To run `dist` |
+| | To build | To run a release artifact |
 | --- | --- | --- |
-| Windows | x64 | x64 |
-| Rust | stable toolchain with the MSVC builder | — |
-| .NET | SDK 10.0 or newer | .NET runtime of the generation the pinned PowerShell targets (.NET 10 for PowerShell 7.6) |
+| System | Windows x64, Linux x64 or arm64, macOS on Apple Silicon | the same kind as the artifact: none of them run on another |
+| Rust | stable toolchain, MSVC builder on Windows | — |
+| .NET | SDK 10.0 or newer | — |
+| PowerShell | `pwsh` 7, because `build.ps1` is what builds it | — |
+| Other | `makensis` for `-Installer`, `dpkg-deb` for the `.deb` | a Wayland session, and a Vulkan driver — a software one works, just slowly |
 
-`build.ps1 -SelfContained` bundles the .NET runtime into the output folder, which removes the
-.NET requirement on the machine that runs it. The committed `dist` is the small build; the
-release installer packages a self-contained one, because `Start-Job` only works from a folder
-that carries the runtime.
+The release artifacts are self-contained, which is why the right-hand column is empty: they
+carry the .NET runtime and PowerShell with them. A framework-dependent build needs
+`Microsoft.NETCore.App` of the generation the pinned PowerShell targets (.NET 10 for 7.6) in a
+system location, and nothing rolls forward across a major version, so a machine with only .NET 11
+cannot start it. Off Windows, `-SelfContained` is what `build.ps1` does unless told otherwise.
 
 ## Build
 
-`dist\` is committed, so a fresh clone is runnable as it is: start `dist\PS7_ISE.exe`. To
-rebuild after changing anything:
+`dist/` is not committed: it holds the payload of the machine that built it, and with three
+platforms one folder cannot serve all three. Build it, or take an artifact from a release.
 
 ```powershell
-.\build.ps1                 # engine + front-end into .\dist
-.\build.ps1 -SkipEngine     # front-end only (leaves the published engine alone)
-.\build.ps1 -SkipFrontEnd   # engine only (keeps the PS7_ISE.exe already in dist)
+pwsh ./build.ps1                     # engine + front-end into ./dist, self-contained off Windows
+pwsh ./build.ps1 -SkipEngine         # front-end only (leaves the published engine alone)
+pwsh ./build.ps1 -SkipFrontEnd       # engine only (keeps the front end already in dist)
+pwsh ./build.ps1 -Package            # the above, plus artifacts/: a tarball, and a .deb on Linux
+pwsh ./build.ps1 -SelfContained -OutDir dist-setup -Installer   # Windows: PS7ISE-Setup.exe
 ```
+
+The same script runs on all three systems and reads everything platform-specific off the host:
+the RID, the executable names, which of the SDK's two `Modules` folders to flatten
+(`runtimes/win` has the Windows-only cmdlets, `runtimes/unix` the portable subset), and the host
+loader library names. It builds for the machine it is running on — a Linux payload has to be
+published on Linux.
 
 The engine files have to stay next to the exe: PowerShell derives `$PSHome`, and therefore
 `$PSModulePath`, from the folder containing `System.Management.Automation.dll`, so
@@ -149,6 +255,34 @@ installed `pwsh.exe`, so what you build is what you get. The goal is the newest 
 on the newest .NET it supports; a brand new minor is deliberately left alone until it has had
 a few patches (`7.7.0` is skipped for now, on the grounds that Microsoft finds bugs faster than
 anyone else does).
+
+## Settings
+
+The application keeps one small file, and it is XML, because a PowerShell user opens this file to
+look at it or fix it:
+
+| Platform | Path |
+| --- | --- |
+| Windows | `%APPDATA%\ps7ise\settings.xml` |
+| macOS | `~/Library/Application Support/ps7ise/settings.xml` |
+| Linux | `$XDG_CONFIG_HOME/ps7ise/settings.xml`, or `~/.config/ps7ise/settings.xml` |
+
+It holds the File menu's list of recently opened and saved scripts - the last five, newest first -
+and nothing else yet:
+
+```xml
+<PS7ISESettings version="1">
+    <MostRecentlyUsed>
+        <File path="M:\GitHub\PS7_ISE\build.ps1" />
+        <File path="M:\GitHub\PS7_ISE\engine-protocol-test.ps1" />
+    </MostRecentlyUsed>
+</PS7ISESettings>
+```
+
+Edit it while the application is closed, since a running one overwrites it. Deleting the file is
+safe: the next run starts with an empty list. A file that is not readable XML is treated the same
+way rather than refused at launch, and what a path cannot be is one that is not valid UTF-8, which
+no file dialog can hand over anyway.
 
 ## How it works
 
@@ -183,25 +317,97 @@ embedded at compile time, so there is nothing to download and it works offline.
 The repository tests without a window where a window would be flaky:
 
 ```
-cargo test                                  # 35 unit tests (editor, files, tabs, debug wire, spell)
+cargo test                                  # 60 unit tests (editor, files, tabs, debug wire, spell, settings)
 cargo test --test debug_flow -- --ignored   # real engine: breakpoint stop + variables, step over, continue, step into/out
 cargo test --bin PS7_ISE -- engine_tabexpansion --ignored   # real engine: TabExpansion2 extends a verb prefix
 ```
 
-The engine's stderr goes to `%TEMP%\ps7ise-engine.log`.
+The engine's protocol has its own gate, which drives the published engine over its real line
+protocol with no window involved, and runs on every platform:
+
+```powershell
+pwsh ./engine-protocol-test.ps1 -dist ./dist
+```
+
+73 checks on Windows, 68 elsewhere (one check appears or not depending on the data the engine
+returns, so 69 is also a passing count). The five that read `Get-Service` are skipped where there
+is no such cmdlet, and the two that count commands measure what the platform's modules contain
+(a few hundred on Linux, several thousand on Windows) rather than a Windows-shaped constant. It
+is a gate worth keeping honest — three of its checks used to fail on every machine for reasons
+that were not the engine (a completion asked while the runspace was busy, a prompt compared
+against the literal `PS C:\>` on a box with a themed prompt, and a spaced path that assumed `C:`
+existed).
+
+The engine's stderr goes to `ps7ise-engine.log` in the temporary directory: `%TEMP%` on Windows,
+`$TMPDIR` or `/tmp` elsewhere.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `src\main.rs` | the iced app: tabs, toolbar, panes, status bar, file I/O, completion wiring |
-| `src\spell.rs` | the Hunspell checker, string/comment span extraction, diagnostics |
-| `src\engine.rs` | the child process and its record protocol, portable engine resolution |
-| `src\debug.rs` | the `D` records: breakpoints, stop notifications, frames, variables |
-| `data\` | the embedded spell dictionary (wooorm en_US) |
-| `tests\debug_flow.rs` | ignored end-to-end tests against the published engine |
-| `PowerShellEngineHost\` | the .NET engine |
-| `build.ps1` | publishes the engine, flattens its modules, builds the front-end; `-Installer` packages `PS7ISE-Setup.exe` with this build's version |
+| `src/main.rs` | the iced app: tabs, toolbar, panes, status bar, file I/O, completion wiring |
+| `src/spell.rs` | the Hunspell checker, string/comment span extraction, diagnostics |
+| `src/engine.rs` | the child process and its record protocol, portable engine resolution |
+| `src/debug.rs` | the `D` records: breakpoints, stop notifications, frames, variables |
+| `data/` | the embedded spell dictionary (wooorm en_US) |
+| `tests/debug_flow.rs` | ignored end-to-end tests against the published engine |
+| `PowerShellEngineHost/` | the .NET engine |
+| `build.ps1` | publishes the engine for the host, flattens its modules, builds the front-end. `-Package` writes a tarball and, on Linux, a `.deb`; `-Installer` packages `PS7ISE-Setup.exe` with this build's version |
+| `packaging/` | the `.deb`'s control file, the `/usr/bin/ps7ise` launcher, the `.desktop` entry, the icon |
+| `engine-protocol-test.ps1` | the engine's protocol gate, per platform |
+| `scripts/linux-toolchain-setup.sh` | sets up a Linux box to build and run this, and `verify` reports what a window needs |
+| `scripts/enable-jobs.ps1`, `.sh` | copied into the payload: fills in a background-job host from the user's own PowerShell install, proves it with a job, and undoes itself |
+| `.github/workflows/build.yml` | builds the three platforms and drafts a release with one artifact set each |
+| `PLATFORMS.md` | what is Windows-only in this codebase, and how to tell on each platform whether a change worked |
+| `docs/testing/cross-platform.md` | the black-box procedure for testing a Linux or macOS artifact, and the prompt to hand an OpenCode instance on that machine |
+| `docs/backlog.md` | work worth doing that nobody has started, with what makes each item bigger than it looks |
+
+## Background jobs
+
+`Start-Job` starts a **second PowerShell**, and PowerShell looks for it at `$PSHome\pwsh` — where
+`$PSHome` is this application's own folder and cannot be redirected. The application ships the
+PowerShell SDK libraries it hosts and does not redistribute Microsoft's PowerShell application, so a
+fresh folder has no `pwsh` and the console says so every launch. A `pwsh` elsewhere on the machine,
+including one on `PATH`, cannot serve it.
+
+The payload therefore carries `enable-jobs`, which closes the gap from **your** installation of
+PowerShell — the copy is yours to run, under Microsoft's licence, and nothing in a release here
+depends on redistributing it:
+
+```powershell
+.\enable-jobs.ps1 -Check    # Windows
+./enable-jobs.sh --check    # Linux, macOS
+```
+
+The check prints the plan: it fills in the job host's own files that this folder does not already
+have — about 420 files, 29 MB — and never overwrites anything, so the engine keeps the assemblies this
+build was published against. Run it without the flag and it finishes by **starting a real background
+job**; if that fails, everything it copied is deleted again, so a folder where jobs do not work is
+never left looking as though they do. Undo is `-Disable` / `--disable`.
+
+```powershell
+$j = Start-Job { 6 * 7 }; Receive-Job $j -Wait -AutoRemoveJob     # 42
+```
+
+Three things it refuses, all of them correct:
+
+- **A self-contained PowerShell** — one carrying `coreclr`. Those files in the application's folder
+  redirect every .NET program in it away from the machine-wide runtime, which would stop the engine
+  itself from starting. Microsoft's `.deb`, `.rpm` and macOS `.pkg` are framework-dependent, and so is
+  `dotnet tool install --global PowerShell --version <version>`.
+- **A different PowerShell version** from the one the engine was built against, unless you say to try
+  anyway (`-AllowVersionMismatch`), in which case the test job decides.
+- **A folder it cannot write to.** `/opt/ps7ise` is root-owned, so re-run that one with `sudo`.
+
+A framework-dependent job host needs the shared .NET runtime it was built for. Where that runtime sits
+somewhere the system does not search by default — `~/.dotnet` from `dotnet-install.sh`, say — the
+engine points `DOTNET_ROOT` at the runtime it found, so jobs work whether the app came from a terminal
+or from a desktop launcher.
+
+If you would rather not install anything: **`ForEach-Object -Parallel` works as shipped.** It takes
+runspaces from this process instead of starting another PowerShell, and the engine's protocol test
+gates on it. A job is also the one feature the [flatpak](packaging/flatpak/README.md) cannot have:
+its payload is read-only at `/app/lib/ps7ise`.
 
 ## Known limitations
 
@@ -212,15 +418,20 @@ The engine's stderr goes to `%TEMP%\ps7ise-engine.log`.
   theme's *Follow the System* mode (light and dark are chosen by hand), and the Commands
   column's parameter-entry form - it lists commands, syntax and parameters, and inserts a
   skeleton, but does not build the line through a form.
-- Windows binaries are what is published; the portable engine path (`dotnet` fallback) has not
-  been run on Linux or macOS yet.
+- macOS has been run by hand since 2.3.0, on Apple Silicon, from the extracted tarball. It is not
+  signed or notarised, so Gatekeeper needs the quarantine flag cleared once, and there is no `.app`
+  bundle or `.dmg` yet - [backlog](docs/backlog.md).
 - The debugger sets line breakpoints and nothing else: no condition, no hit count, no
   run-to-cursor. Breakpoints live in the shell, not in this window.
 - An unsaved buffer runs from a temp file per tab position, so closing a tab shifts which file
   a stale breakpoint points at; save the script and reopen it to re-bind.
 - Panes split at a fixed ratio; there is no draggable splitter bar.
-- `Start-Job` needs a self-contained build (a background job is a second PowerShell started at
-  `$PSHome\pwsh.exe`, which looks for its runtime only in its own folder).
+- **`Start-Job` needs `enable-jobs` run once** — see
+  [Background jobs](#background-jobs). Nothing is missing if you have never used it, and
+  `ForEach-Object -Parallel` works without any of that.
+- Off Windows the SDK's portable modules mean a few hundred commands rather than the several
+  thousand a Windows install has, and no `Get-Service`, Cim or scheduled-job cmdlets. See
+  [Platform support](#platform-support).
 - Windows PowerShell 5.1 is deliberately not supported.
 
 ## License
@@ -228,6 +439,37 @@ The engine's stderr goes to `%TEMP%\ps7ise-engine.log`.
 MIT.
 
 ## Changelog
+
+### 2.3.0
+The File menu remembers the last five scripts.
+
+- **Most recently used**: below a divider, **File** lists the five scripts you opened or saved last,
+  newest first, with the whole path on each row, because two `Get-Data.ps1` files are only told apart
+  by their folder. Clicking a row opens it and moves it to the top. A script opened by double-clicking
+  it counts too.
+- **A settings file**: that list is kept in `settings.xml` ([Settings](#settings)) under the platform's
+  own configuration folder, in XML with comments so it can be read and fixed by hand. Nothing about it
+  can fail a launch - a missing, malformed or unwritable file is an empty list plus a line on stderr.
+
+### 2.2.0
+Linux and macOS, built and packaged by CI, and background jobs on every platform.
+
+- **Linux (Wayland) and macOS (Apple Silicon)**: the same iced front end builds and runs on both. No
+  X11 fallback is supported or tested. The macOS build is unsigned and unnotarised and has no `.app`
+  bundle yet, so it starts from a terminal after `xattr -dr com.apple.quarantine`.
+- **Packaging**: `build.ps1 -Package` writes a tarball on every platform and a `.deb` on Linux. The
+  `.deb` has no maintainer scripts at all - it touches no accounts, groups or services - and its
+  glibc floor is the build machine's, read from `ldd --version`. A flatpak manifest is in
+  `packaging/flatpak/`.
+- **CI**: `.github/workflows/build.yml` builds the three platforms on a tag push and attaches one
+  artifact set per OS to a release. The Linux job names `ubuntu-24.04` rather than following
+  `ubuntu-latest`, because the artifact's glibc floor is whatever built it.
+- **Background jobs**: `enable-jobs.ps1` / `.sh` ride inside the payload and fill a job host in from
+  the user's own PowerShell install - this ships no Microsoft application files - then prove it with
+  a real `Start-Job` and undo themselves. The engine now points `DOTNET_ROOT` at the shared runtime it
+  finds, so jobs work from a desktop launcher and not only from a terminal.
+- **`ForEach-Object -Parallel`**, the background mechanism that needs no second PowerShell, is covered
+  by three new checks in the engine's protocol gate (76 on Windows, 68 on Linux).
 
 ### 2.1.3
 Engine update and a clean first tab.

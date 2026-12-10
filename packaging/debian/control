@@ -1,0 +1,33 @@
+Package: ps7ise
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: haplopeart <haplopeart@users.noreply.github.com>
+Priority: optional
+Section: utils
+Installed-Size: @SIZE@
+Depends: @DEPENDS@
+Recommends: libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal, zenity
+Homepage: https://github.com/haplopeart/PS7_ISE
+Description: PowerShell 7 integrated scripting environment
+ A PowerShell 7 console and script editor in one window. The console pane runs the real
+ Microsoft.PowerShell.SDK engine in a process of its own, so a script that crashes takes the
+ console and not the editor, and the editor keeps the file you were writing.
+ .
+ The user interface is Rust and iced: it draws itself with wgpu, opens its window through
+ Wayland, and gets its file dialogs from the XDG desktop portal. It links neither GTK nor Qt,
+ which is why the dependency list is short. The engine is published self-contained, so the
+ package needs no .NET install.
+ .
+ Recommends: libvulkan1 and mesa-vulkan-drivers give wgpu a Vulkan device, hardware or the
+ software one; without either iced falls back to its software rasteriser, which is slower but
+ works. xdg-desktop-portal is what File > Open asks for a filename, and zenity is what the
+ confirm-and-warn boxes are drawn with - there is no portal interface for those, so rfd runs
+ zenity for them, and for file dialogs too when no portal answers. With neither installed,
+ Open does nothing and a dirty tab refuses to close - nothing is discarded, but nothing
+ explains it either.
+ .
+ Background jobs (Start-Job) do not work in this package. A job is a second PowerShell, which
+ PowerShell starts at $PSHome/pwsh - the engine's own folder, and $PSHome cannot be redirected -
+ so a pwsh installed elsewhere on the machine cannot serve it. The published engine carries the
+ SDK's libraries rather than a pwsh, so there is nothing for a job to start; the rest of the
+ application runs without one.

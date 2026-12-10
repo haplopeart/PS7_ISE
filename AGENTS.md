@@ -2,28 +2,36 @@
 
 ## PowerShell version policy
 
-- **This is the `Test` branch**: it carries `7.7.0` on `net11.0` and installs to
-  `C:\Program Files\HCW\PS7ISE-Test` beside a normal install. Do not merge it into `main`
-  and do not "correct" the version back - `main` is the release line on `7.6.11`.
-- Ship the **newest stable PowerShell 7 on its newest supported .NET**, currently
-  `7.6.11` on `net10.0` (.NET 10). Do not drop to an older framework to make a build
-  easier.
-- **Do not chase a release on the day it lands.** A fresh minor release stays unpicked
-  until it has had patches: `7.7.0` is deliberately deferred, it goes in a later build
-  once Microsoft has shipped fixes for it.
-- The single source of truth is `<PowerShellVersion>` in
-  `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it
-  means also setting `<TargetFramework>` to the framework that release is built for
-  (`net8.0` for 7.4, `net9.0` for 7.5, `net10.0` for 7.6, `net11.0` for 7.7 - the
-  7.7.0 SDK package targets net11.0 only) - a mismatch is a restore
-  error, not a warning. Nothing else in the app names a version: `build.ps1` finds the
-  module folder by pattern.
-- After a bump, `.\build.ps1` and re-commit `dist\`. It is tracked on purpose so a clone
-  is runnable, so a version change is not done until `dist\` matches the csproj.
-- The installer is **not** tracked: `PS7ISE-Setup.exe` is a 48 MB build product and a release
-  attaches one copy of it. Build it with
-  `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the current version to
-  `makensis` so Add/Remove Programs cannot disagree with the exe inside.
+- Ship the **newest stable PowerShell 7 on its newest supported .NET**. The release line (`main`) is
+  `7.6.11` on `net10.0` (.NET 10) - LTS - until the 7.7 pre-release has been run on all three
+  platforms. Do not drop to an older framework to make a build easier.
+- **Do not chase a release on the day it lands.** A fresh minor stays unpicked until it has had
+  patches. `7.7.0` had none when it appeared; `7.7.1` is the first patched build of that minor, so it
+  is the one worth adopting - and it goes to the `Test` branch first, which carries it as front end
+  `2.4.0` in a pre-release, before `main` takes it.
+- The engine's version is `<PowerShellVersion>` in
+  `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it means also
+  setting `<TargetFramework>` to the framework that release is built for (`net8.0` for 7.4, `net9.0`
+  for 7.5, `net10.0` for 7.6, `net11.0` for 7.7 - the 7.7 SDK package targets `net11.0` only, it will
+  not restore against `net10.0`) - a mismatch is a restore error, not a warning. Nothing else names a
+  PowerShell version: `build.ps1` finds the module folder by pattern, and the workflow reads the SDK
+  generation out of `<TargetFramework>` rather than naming one.
+- The **application's** version is `[package] version` in `Cargo.toml`, and that is what a release is
+  named by: CI refuses to build a tag whose number disagrees with it, so `v2.3.0` requires
+  `version = "2.3.0"`. The number must be plain digits - the comparison reads the numeric prefix only,
+  so `v2.3.1-rc1` fails the check rather than matching `2.3.1`. Mark a build pre-release on the
+  release itself, not in the version string. `build.ps1` raises the patch number unless
+  `-SkipVersionBump`, which is what a tagged build must use (and what CI passes).
+- After a bump, `.\build.ps1`. `dist\` is **not tracked** on this branch: it holds the payload
+  for the machine that built it, and the app now targets three platforms, so a committed copy
+  would be a payload two thirds of clones cannot run. CI builds one per OS and attaches each
+  to the release. Merging into a branch that still tracks `dist\` deletes it, which is the intent;
+  say so in the merge rather than restoring it.
+- `-Package` writes `artifacts\` (also untracked): a tarball on every platform, plus a `.deb`
+  on Linux. The Windows installer is a separate switch, `-Installer`, and is **not** tracked
+  either: `PS7ISE-Setup.exe` is a 48 MB build product and a release attaches one copy of it.
+  Build it with `.\build.ps1 -SelfContained -OutDir dist-setup -Installer`, which hands the
+  current version to `makensis` so Add/Remove Programs cannot disagree with the exe inside.
 
 ## Do not resurrect
 
@@ -32,16 +40,42 @@ Hosting .NET **in-process** through `hostfxr` was tried and abandoned: every
 resolve (`0x80131509`), and Native AOT is closed off because `System.Management.Automation`
 reflects over itself. The engine stays a child process.
 
-`EM_REPLACESEL`, `EM_SETTEXTEX`, `EM_STREAMIN`, `WM_PASTE` and friends are all no-ops on
-the console control in this environment. `WM_SETTEXT` is the only write that works, which
-is why the console document lives in memory and colour is replayed per run after every
-refresh.
+The 1.x front end was Win32, and its console was a RichEdit-style control where `EM_REPLACESEL`,
+`EM_SETTEXTEX`, `EM_STREAMIN` and `WM_PASTE` were all no-ops and only `WM_SETTEXT` wrote. That
+control is gone - 2.x is iced and draws its own text - so do not bring Win32 message plumbing
+back into the console pane to solve a rendering problem.
 
 ## Verifying by hand
 
-RichEdit content cannot be read reliably from another process - `GetWindowTextW`,
-`WM_GETTEXT` and `EM_GETTEXTLENGTHEX` all lie here. Use a `PrintWindow` screenshot, or the
-in-process log with `PS7ISE_DEBUG=1`.
+- **Engine changes need no window.** `pwsh .\engine-protocol-test.ps1 -dist .\dist` drives the
+  published engine over its real line protocol: 73 checks on Windows, 68-69 elsewhere (the count
+  moves a little with the data the engine returns). The engine's stderr goes to
+  `ps7ise-engine.log` in the temp directory. There is no `PS7ISE_DEBUG`.
+- **UI changes need a screenshot**, and which capture works depends on the platform - see
+  `PLATFORMS.md`. `GetWindowTextW` from another process is not evidence of what the window shows.
+- `cargo` is not on `PATH` in this shell; prefix with `C:\Users\haplo\.cargo\bin`. The
+  release build must stay warning-free.
 
-`cargo` is not on `PATH` in this shell; prefix with `C:\Users\haplo\.cargo\bin`. The
-release build must stay warning-free.
+## Cross-platform work
+
+**Read `PLATFORMS.md` first.** It holds what is Windows-only in the code and why, the smoke
+checklist, and the traps that cost the most time (WSLg's compositor socket, `/dev/dri` group
+membership, which screenshot tool works). The rules below are the ones that bind whoever edits
+next:
+
+- Off Windows, invoke the build as `pwsh ./build.ps1`. A script that crossed a filesystem
+  boundary has lost its executable bit, and `./build.ps1` says only `Permission denied`.
+- **Wayland only.** No X11 fallback is supported or tested, so do not add X11 shims.
+- **No installer or maintainer script may touch accounts, groups or services.** The `.deb` has
+  no maintainer scripts at all. Group membership is a dev-box step
+  (`scripts/linux-toolchain-setup.sh display`), never something a package does to a machine.
+- The `.deb`'s glibc floor is the build machine's, read from `ldd --version` into `Depends`. To
+  support older distributions, build on an older distro or runner image; nothing in
+  `packaging/debian/control` widens it. A flatpak runtime has the same relationship in reverse: its
+  glibc must be **at least** the build's, or the app fails at exec with a `GLIBC_2.xx not found`
+  message that does not mention glibc's role. The Linux CI job therefore names `ubuntu-24.04`
+  rather than following `ubuntu-latest`.
+- macOS artifacts are unsigned and unnotarised, so release notes must carry
+  `xattr -dr com.apple.quarantine`. A Developer ID waits until someone has run a macOS build.
+- Under WSL, `/tmp` is a tmpfs and `/mnt/c` and `/mnt/m` are writes across a boundary: build
+  payloads under `$HOME`, and never let a `cp`/`rm` source be empty.
