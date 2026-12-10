@@ -76,13 +76,24 @@ $pin = ([regex]::Match((Get-Content $depsPath -Raw), '"System\.Management\.Autom
 if (-not $pin) { throw "Could not read the PowerShell version from $depsPath" }
 
 if (-not $From) {
-    $candidates = @()
+    # Ask the pwsh a person already has where its own install is. $PSHome is the folder holding
+    # pwsh.dll on every platform, which is the only way to find the two common installs that are not
+    # folders: /usr/bin/pwsh, a symlink into Microsoft's, and dotnet tool install --global PowerShell,
+    # whose ~/.dotnet/tools holds a shim while the files sit under .store. Probing the parent of the
+    # PATH hit finds neither, and off Windows that meant this script reported no PowerShell installed.
     $onPath = (Get-Command pwsh, pwsh.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-    if ($onPath) { $candidates += Split-Path -Parent $onPath }
-    $candidates += "${env:ProgramFiles}\PowerShell\$pin", "${env:ProgramFiles}\PowerShell\7",
-                  "$env:USERPROFILE\.dotnet\tools"
-    foreach ($c in $candidates) {
-        if ($c -and (Test-Path (Join-Path $c 'pwsh.dll'))) { $From = $c; break }
+    if ($onPath) {
+        $From = ((& $onPath -NoProfile -NonInteractive -Command '$PSHome' 2>$null) | Select-Object -First 1)
+    }
+    if (-not $From) {
+        $candidates = @("${env:ProgramFiles}\PowerShell\$pin", "${env:ProgramFiles}\PowerShell\7",
+                        # Microsoft's own packages off Windows, the list enable-jobs.sh carries.
+                        '/opt/microsoft/powershell/' + $pin, '/opt/microsoft/powershell/7',
+                        '/usr/local/microsoft/powershell/7', '/opt/powershell',
+                        '/opt/homebrew/share/powershell/7', '/opt/homebrew/share/powershell')
+        foreach ($c in $candidates) {
+            if ($c -and (Test-Path (Join-Path $c 'pwsh.dll'))) { $From = $c; break }
+        }
     }
 }
 if (-not $From) {
@@ -118,14 +129,17 @@ and run this again, or point -From at one.
 # Ask the program rather than the file resource: pwsh.exe's ProductVersion carries the build SHA
 # appended to the number, which makes a comparison like this one read as nonsense. Warnings can
 # arrive alongside the number, so the version is picked out of the output rather than compared to it.
-$raw = & (Join-Path $From 'pwsh.exe') -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()' 2>&1
+# Named without an extension on purpose: the install is pwsh.exe on Windows and pwsh elsewhere, and
+# the call operator resolves the extension on Windows, so one spelling reaches both. (Microsoft's own
+# installs ship no pwsh.exe off Windows, so appending it there is a CommandNotFound.)
+$raw = & (Join-Path $From 'pwsh') -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()' 2>&1
 $found = ($raw | Where-Object { $_ -match '^\d+\.\d+' } | Select-Object -First 1)
 if (-not $found) {
     # Names what the install itself asks for, read from its runtimeconfig, rather than a table of
     # which PowerShell version needs which .NET - that table goes stale every release.
     $fw = ([regex]::Match((Get-Content $rcPath -Raw), '"version"\s*:\s*"([0-9.]+)"')).Groups[1].Value
     throw @"
-$From\pwsh.exe did not run: $(( $raw | Select-Object -First 2) -join ' ')
+$From\pwsh did not run: $(( $raw | Select-Object -First 2) -join ' ')
 
 A framework-dependent PowerShell needs the shared .NET runtime it was built for, and this one asks for
 .NET $fw. Install that runtime, or point -From at a PowerShell that does start.

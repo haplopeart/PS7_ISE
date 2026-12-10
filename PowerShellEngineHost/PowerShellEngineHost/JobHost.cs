@@ -92,21 +92,25 @@ internal static class JobHost
             if (!File.Exists(Path.Combine(home, exe)))
             {
                 // Names the folder rather than a search path: PowerShell starts the job at
-                // $PSHome/pwsh and $PSHome cannot be redirected, so a pwsh on PATH - or a distro
-                // pwsh - does not make jobs work here. enable-jobs is what puts one in this folder.
-                // The AppImage case gets its own sentence because it cannot be fixed in place at
-                // all: the payload is a squashfs the runtime mounts read-only, so there is no
-                // permission that lets this folder be written to.
+                // $PSHome/pwsh and $PSHome cannot be redirected - Start-Job has no parameter and
+                // $PSHome has no setter - so a pwsh on PATH, or a distro pwsh, does not make jobs
+                // work here. enable-jobs is what puts one in the folder the engine actually runs from.
                 string where = !writable && InsideAppImage()
-                    ? " This is an AppImage: its payload is mounted read-only, so run enable-jobs in "
-                        + "an extracted copy instead (run the AppImage with --appimage-extract, or "
-                        + "install the .deb or .rpm)."
-                    : "";
+                    ? " This is an AppImage: its payload is mounted read-only, so the command copies it "
+                        + "to " + PerUserCopyHint() + " and enables jobs there - run PS7 ISE from that "
+                        + "folder afterwards, or install the .deb or .rpm instead."
+                    : !writable
+                        ? OperatingSystem.IsWindows()
+                            ? " This folder is not writable by you, so copy the command and run it in a "
+                                + "PowerShell started as administrator."
+                            : " This folder is not writable by you, so copy the command and run it in a "
+                                + "terminal - it uses sudo to write."
+                        : "";
                 return new Status(
                     "Start-Job will not work here: there is no pwsh in the engine's own folder ("
                         + home + "). Run enable-jobs there, or install PowerShell from Microsoft first."
                         + where,
-                    EnableCommand(home), writable);
+                    EnableCommand(home, writable), writable);
             }
 
             // The copied pwsh brings its own runtimeconfig, which says what it needs.
@@ -117,7 +121,7 @@ internal static class JobHost
                     "Start-Job will not work here: pwsh is in " + home + " with no "
                         + "pwsh.runtimeconfig.json, so nothing can tell whether its runtime is present. "
                         + "Re-run enable-jobs there.",
-                    EnableCommand(home), writable);
+                    EnableCommand(home, writable), writable);
             }
 
             string json = File.ReadAllText(rc);
@@ -141,7 +145,7 @@ internal static class JobHost
                     "Start-Job will not work here: pwsh is in " + home + " but no .NET " + major
                         + " runtime can be resolved for it. Install the .NET " + major
                         + " runtime, or re-run enable-jobs from a PowerShell that came with one.",
-                    EnableCommand(home), writable);
+                    EnableCommand(home, writable), writable);
             }
 
             // The job host is a framework-dependent program, so its apphost looks for the runtime in
@@ -165,17 +169,44 @@ internal static class JobHost
     }
 
     /// <summary>
-    /// The script that fills in the job host, spelled as PowerShell path syntax with a single-quoted
-    /// path (folder names carry spaces and <c>&amp;</c> on every platform). Both variants ship in the
-    /// payload; this names the <c>.ps1</c> because it runs inside the engine's runspace and so needs
-    /// no <c>pwsh</c> to interpret it.
+    /// The command to offer. Three shapes, because who runs it differs. While the folder is writable the
+    /// offer runs in the engine's own runspace, so it is PowerShell calling the <c>.ps1</c> - which needs
+    /// no <c>pwsh</c>, and that is the only reason it can run at all given this payload carries none. The
+    /// same command is what a Windows user pastes into an elevated PowerShell, because the only thing
+    /// missing there is the permission, and an elevation prompt cannot be raised from a runspace that is
+    /// itself inside the application being fixed. Everywhere else a paste goes to a shell, so the command
+    /// is spelled for that shell: <c>sudo</c> and the <c>.sh</c>. An AppImage can take neither, because its
+    /// payload is a squashfs that no permission writes to, so its command moves it somewhere it can.
     /// </summary>
-    private static string EnableCommand(string home)
+    private static string EnableCommand(string home, bool writable)
     {
         string dir = home.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         string sep = OperatingSystem.IsWindows() ? "\\" : "/";
-        return "& '" + dir + sep + "enable-jobs.ps1'";
+
+        if (writable || OperatingSystem.IsWindows())
+        {
+            return "& '" + dir + sep + "enable-jobs.ps1'";
+        }
+
+        if (InsideAppImage())
+        {
+            // The folder's own name, so a test build's copy is named apart from a release's, the same way
+            // the packages are.
+            string name = new DirectoryInfo(home).Name;
+            return "cp -a '" + dir + "' \"$HOME/.local/share/" + name + "\" && "
+                + "\"$HOME/.local/share/" + name + sep + "enable-jobs.sh\"";
+        }
+
+        return "sudo '" + dir + sep + "enable-jobs.sh'";
     }
+
+    /// <summary>
+    /// Where an AppImage's copy-out command puts the payload. <c>.local/share</c> rather than a dot folder
+    /// because it is a real install the user runs from, and it is where the XDG rules say a per-user
+    /// program belongs.
+    /// </summary>
+    private static string PerUserCopyHint() =>
+        "$HOME/.local/share/" + new DirectoryInfo(AppContext.BaseDirectory).Name;
 
     /// <summary>
     /// Whether a file can actually be created and removed in <paramref name="dir"/>. A probe rather

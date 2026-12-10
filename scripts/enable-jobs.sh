@@ -54,7 +54,15 @@ pin=$(grep -o '"System\.Management\.Automation/[0-9.]*"' "$deps" | head -1 | cut
 [ -n "$pin" ] || { echo "Could not read the PowerShell version from $deps" >&2; exit 1; }
 
 if [ -z "$from" ]; then
-  for candidate in "$(command -v pwsh 2>/dev/null || true)" \
+  # Ask the pwsh on PATH where its own install is: $PSHome is the folder with pwsh.dll, which is how a
+  # dotnet tool install (a shim in ~/.dotnet/tools, files under .store) is found at all.
+  onpath=$(command -v pwsh 2>/dev/null || true)
+  if [ -n "$onpath" ]; then
+    from=$("$onpath" -NoProfile -NonInteractive -Command '$PSHome' 2>/dev/null | head -1)
+  fi
+fi
+if [ -z "$from" ]; then
+  for candidate in \
                    "/opt/microsoft/powershell/$pin" /opt/microsoft/powershell/7 \
                    /usr/local/microsoft/powershell/7 /opt/powershell \
                    /opt/homebrew/share/powershell/7 /opt/homebrew/share/powershell; do
