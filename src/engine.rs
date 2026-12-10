@@ -117,10 +117,30 @@ fn rgb(mut value: i64) -> [u8; 3] {
 }
 
 /// Everything the reader thread learns about the engine, shared with the UI thread.
+/// What the engine says about background jobs when they will not run: the reason, the command
+/// that fixes it, and whether this application is allowed to run that command itself. The engine
+/// decides the last one by trying to write in its own folder, which is the difference between a
+/// payload in a user's home and one installed under `C:\Program Files`, `/opt/ps7ise`, or an
+/// AppImage's read-only mount.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JobsOffer {
+    /// Why `Start-Job` will not work here, in the user's terms.
+    pub notice: String,
+    /// The command that fills in the job host, spelled for this folder.
+    pub command: String,
+    /// False when the folder cannot be written to, so the command belongs in a terminal that
+    /// has the permissions rather than in a button.
+    pub can_run: bool,
+}
+
 #[derive(Default)]
 struct EngineState {
     /// Output waiting for the next timer tick.
     events: VecDeque<PsEvent>,
+    /// The engine's job-host offer, sent once before the first prompt. `None` means either
+    /// that jobs work or that the engine has not spoken yet, and the window draws nothing in
+    /// both cases.
+    jobs_offer: Option<JobsOffer>,
     /// Reply to the pending `T` request, if one has arrived.
     completions: Option<Vec<String>>,
     /// The `M` answer being stitched together as its chunks arrive. Nothing else can do
@@ -312,6 +332,16 @@ impl Engine {
             return Vec::new();
         };
         (0..limit).filter_map(|_| state.events.pop_front()).collect()
+    }
+
+    /// Takes the engine's job-host offer. The engine sends it once, before the first prompt, so
+    /// this answers `Some` at most once per session; the window holds onto it until the user runs
+    /// the command, copies it, or dismisses it.
+    pub fn take_jobs_offer(&mut self) -> Option<JobsOffer> {
+        let Ok(mut state) = self.state.0.lock() else {
+            return None;
+        };
+        state.jobs_offer.take()
     }
 
     /// Asks for every command the session can see (`M i`). The answer is not waited for: it is
@@ -507,6 +537,27 @@ fn read_loop(stdout: std::process::ChildStdout, state: Arc<(Mutex<EngineState>, 
                     fg: rgb(fg),
                     bg: rgb(bg),
                     text: decode(text),
+                });
+            }
+
+            Some("J") => {
+                // Three fields, with the payload last, for the reason the `C` arm gives: the reason
+                // and the command both contain spaces - a folder name does on every platform - so
+                // they travel as one escaped field, split on U+001F the way a debugger row is.
+                let mut j = record.splitn(3, ' ');
+                j.next();
+                let writable = j.next().unwrap_or("r") == "w";
+                let text = decode(j.next().unwrap_or(""));
+                let (notice, command) = match text.split_once('\u{1f}') {
+                    Some((why, cmd)) => (why.to_string(), cmd.to_string()),
+                    // A record with no separator is an engine newer than this reader's format or a
+                    // truncated line: keep the reason, offer nothing to click.
+                    None => (text, String::new()),
+                };
+                guard.jobs_offer = Some(JobsOffer {
+                    notice,
+                    command,
+                    can_run: writable,
                 });
             }
 

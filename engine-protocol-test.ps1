@@ -74,6 +74,10 @@ $script:HOST_EXE = if ($env:OS -eq 'Windows_NT') { 'PowerShellEngineHost.exe' } 
 if (-not (Test-Path (Join-Path $dist $HOST_EXE))) {
     throw "no engine in $dist"
 }
+# Absolute from here on. The engine answers with paths of its own - $PSHome in the job offer, the folder
+# a secure read reports - and a relative -dist like .\dist would not match what it says, so the check
+# that ought to prove the engine named the right folder would fail on the way the gate was typed.
+$dist = (Resolve-Path $dist).Path
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $dist $HOST_EXE
@@ -215,15 +219,50 @@ function Request-Index([int] $budgetMs) {
 # ---------------------------------------------------------------- boot
 Send 'L "engine-up=1"'
 $up = $null
+$jobOffer = $null
 $sw0 = [Diagnostics.Stopwatch]::StartNew()
 while ($sw0.ElapsedMilliseconds -lt 60000 -and -not $up) {
     $l = Read-Line 1000
+    # The job-host offer, if there is one, is the engine's first record: it is made before the
+    # runspace opens so it is on screen with the first prompt. Caught here because this loop is
+    # already reading, and everything after it would have thrown the record away.
+    if ($l -like 'J *' -and -not $jobOffer) { $jobOffer = $l }
     if ($l -and $l -match 'engine-up') { $up = $l }
 }
 Assert ($null -ne $up) 'engine answers L before any M request' 'no reply within 60s'
 if (-not $up) {
     Write-Host 'cannot continue without a booted engine' -ForegroundColor Red
     exit 1
+}
+
+# ---------------------------------------------------------------- job host
+# A background job is a second PowerShell, started at $PSHome\pwsh, and $PSHome cannot be redirected,
+# so a pwsh on PATH does not make jobs work. This payload ships none - Microsoft's application files
+# are not redistributed here - which leaves the engine exactly two honest answers: offer to have that
+# filled in (a J record naming the script and this folder), or say nothing because a job host is
+# already present. Silence *and* no pwsh is the bug this checks: it is how a user ends up with a
+# Start-Job that fails and no hint why. The flag is the other half of the honesty: it is the engine's
+# own write test, and the installed layouts (C:\Program Files, /opt/ps7ise, an AppImage's mount) say
+# the command belongs in a terminal rather than in a button.
+Write-Host '-- job host offer' -ForegroundColor Cyan
+$pwshHere = Join-Path $dist $(if ($OnWindows) { 'pwsh.exe' } else { 'pwsh' })
+if ($jobOffer) {
+    $jf = @($jobOffer -split ' ', 3)
+    $jb = Decode $jf[2]
+    $bits = @($jb -split $script:SEP_FIELD, 2)
+    Assert ($jf[1] -eq 'w' -or $jf[1] -eq 'r') 'job offer says whether the folder is writable' ('flag=' + $jf[1])
+    Assert ($bits.Length -eq 2 -and $bits[0]) 'job offer carries a reason and a command' ('fields=' + $bits.Length)
+    Assert ($bits[1] -like '*enable-jobs.ps1*') 'job offer names the script that fills in the job host' ($bits[1])
+    # $PSHome is this folder, so the command has to name it: a relative or PATH-based one would
+    # copy into wherever the shell happened to be standing.
+    $want = ($dist.TrimEnd('\', '/') -replace '\\', '/')
+    Assert (($bits[1] -replace '\\', '/') -like ('*' + $want + '*')) 'job offer names the engine folder itself' ($bits[1])
+    Assert (-not (Test-Path $pwshHere)) 'an offer means no job host is here yet' "$pwshHere exists, so nothing should be offered"
+    Note ('offer (' + $jf[1] + ', writable=' + ($jf[1] -eq 'w') + '): ' + $bits[0])
+    Note ('command: ' + $bits[1])
+} else {
+    Assert (Test-Path $pwshHere) 'a quiet engine means a job host is already in the folder' 'no J record and no pwsh either'
+    Note 'no offer: this folder already has a job host'
 }
 
 # ---------------------------------------------------------------- index

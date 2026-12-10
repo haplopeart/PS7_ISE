@@ -36,7 +36,7 @@ use iced_code_editor::{
 };
 
 use debug::{DebugKind, Model as DebugModel, VariableRow};
-use engine::{Engine, EventKind};
+use engine::{Engine, EventKind, JobsOffer};
 
 fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
@@ -65,6 +65,9 @@ struct App {
     /// -AsSecureString`): the console input draws dots and the answer skips
     /// both the history and the echo.
     masked: bool,
+    /// The engine's offer to enable background jobs, taken from it once at startup. `None` means
+    /// jobs work here - or the engine has not spoken yet, which draws the same nothing.
+    jobs_offer: Option<JobsOffer>,
     engine: Arc<Mutex<Option<Engine>>>,
     status: String,
     dark_mode: bool,
@@ -234,6 +237,14 @@ enum Message {
     /// Right-click in the console pane: paste the clipboard into the prompt.
     ConsoleRightPaste,
     ConsoleClipboard(Option<String>),
+    /// The job offer's button: run the engine's own `enable-jobs` script in this session. Only
+    /// offered when the engine said its folder is writable, which it found out by writing a file.
+    JobsEnable,
+    /// Put that command on the clipboard, for a terminal that has the permissions the folder needs.
+    JobsCopy,
+    /// Stop showing the offer. Nothing remembers it: the engine re-derives the state from the
+    /// folder at every start, so a dismissal lasts until the next one.
+    JobsDismiss,
     RunScript,
     RunSelection,
     /// F5: Run Script normally, Continue while the debugger holds the shell
@@ -376,6 +387,7 @@ impl App {
                 history_pos: 0,
                 history_draft: String::new(),
                 masked: false,
+                jobs_offer: None,
                 engine: engine_slot,
                 status: "Starting PowerShell engine...".into(),
                 dark_mode: true,
@@ -646,6 +658,36 @@ impl App {
             }
 
             Message::ConsoleClipboard(None) => Task::none(),
+
+            Message::JobsEnable => {
+                // The command goes through the path a typed line takes, which is what puts it in the
+                // transcript and the history like any other command. It is a PowerShell script run in
+                // the engine's own runspace, so it needs no `pwsh` - the payload has none, on purpose.
+                match self.jobs_offer.take() {
+                    Some(offer) if !offer.command.is_empty() => {
+                        self.console_input = offer.command;
+                        self.update(Message::ConsoleSubmitted)
+                    }
+                    _ => Task::none(),
+                }
+            }
+
+            Message::JobsCopy => {
+                match self.jobs_offer.as_ref() {
+                    Some(offer) => {
+                        self.status = "Copied the enable-jobs command - run it in a terminal that \
+                                       can write to the application's folder"
+                            .into();
+                        iced::clipboard::write(offer.command.clone())
+                    }
+                    None => Task::none(),
+                }
+            }
+
+            Message::JobsDismiss => {
+                self.jobs_offer = None;
+                Task::none()
+            }
 
             Message::FileNew => {
                 self.tabs.push(Tab::new("", None));
@@ -1246,6 +1288,12 @@ impl App {
             None => return,
         };
 
+        // The engine offers the job-host fix once, before its first prompt. The window keeps it
+        // until the user runs the command, copies it or dismisses it, so there is nothing to poll.
+        if self.jobs_offer.is_none() {
+            self.jobs_offer = eng.take_jobs_offer();
+        }
+
         self.poll_completions(eng);
 
         // Drain output events.
@@ -1810,7 +1858,55 @@ impl App {
             .spacing(4)
             .align_y(iced::Alignment::Center);
 
-        let pane = container(column![output, input_row].spacing(2))
+        // The engine's offer to enable background jobs: this folder cannot start a second
+        // PowerShell, and here is what to do about it. Run it, or copy it for a terminal that has
+        // the permissions the folder needs - an installed copy under `C:\Program Files`,
+        // `/opt/ps7ise`, or an AppImage's read-only mount is not writable by this process.
+        // Dismissing it lasts until the next start, because the state is re-derived from the folder
+        // rather than stored.
+        let offer: Option<Element<Message>> = self.jobs_offer.as_ref().map(|offer| {
+            let dark = self.dark_mode;
+            let mut actions = row![].spacing(6);
+            if offer.can_run {
+                actions = actions.push(
+                    button("Run enable-jobs")
+                        .on_press(Message::JobsEnable)
+                        .padding([2, 8]),
+                );
+            }
+            if !offer.command.is_empty() {
+                actions = actions.push(
+                    button("Copy command")
+                        .on_press(Message::JobsCopy)
+                        .padding([2, 8]),
+                );
+            }
+            actions = actions.push(
+                button("Dismiss")
+                    .on_press(Message::JobsDismiss)
+                    .padding([2, 8]),
+            );
+            container(
+                column![
+                    text(offer.notice.clone())
+                        .size(12)
+                        .wrapping(text::Wrapping::Word)
+                        .style(move |_| text::Style {
+                            color: Some(pane_color([0xdc, 0xaa, 0x5f], dark)),
+                        }),
+                    actions
+                ]
+                .spacing(3),
+            )
+            .padding([3, 6])
+            .into()
+        });
+
+        let mut parts: Vec<Element<Message>> = vec![output.into()];
+        parts.extend(offer);
+        parts.push(input_row.into());
+
+        let pane = container(column(parts).spacing(2))
             .height(Length::FillPortion(60))
             .padding([4, 8]);
 
@@ -2652,6 +2748,33 @@ mod tests {
         );
         assert!(app.console_history.is_empty());
         assert!(!app.masked, "one prompt, one masked line");
+    }
+
+    #[test]
+    fn the_job_offer_runs_the_engines_command_once_and_dismisses() {
+        // The engine's offer, as the wire record leaves it. There is no engine in a test, so what
+        // is observable is what the window does with it: hand the command to the same path a typed
+        // line takes, and stop offering once it has been spoken.
+        let (mut app, _) = App::new();
+        let command = "& '/opt/ps7ise/enable-jobs.ps1'";
+        app.jobs_offer = Some(JobsOffer {
+            notice: "Start-Job will not work here.".into(),
+            command: command.into(),
+            can_run: true,
+        });
+
+        let _ = app.update(Message::JobsEnable);
+        assert_eq!(app.console_lines.last().unwrap().text, format!("PS> {command}"));
+        assert_eq!(app.console_history.last().unwrap(), command);
+        assert!(app.jobs_offer.is_none(), "running it must clear the offer");
+
+        // Nothing left to offer, so a second click cannot put a phantom line in the pane.
+        let before = app.console_lines.len();
+        let _ = app.update(Message::JobsEnable);
+        assert_eq!(app.console_lines.len(), before);
+
+        let _ = app.update(Message::JobsDismiss);
+        assert!(app.jobs_offer.is_none(), "dismissing is idempotent");
     }
 
     #[test]

@@ -37,6 +37,15 @@ namespace PowerShellEngineHost;
 ///           a password - so the window stars over the typing, keeps the line out of its command
 ///           history, and echoes stars into the scroll-back rather than the words. The text field
 ///           of both is the current location, and both close the same way.
+///   J &lt;w|r&gt; &lt;text&gt;  background jobs will not run here, and what to do about it. Sent once, before
+///           the first prompt, and never when jobs do work: a folder that has a job host says nothing.
+///           &lt;w&gt; means the engine's own folder is writable, so the front end may run the command for
+///           the user; &lt;r&gt; means it is not - an installed copy under <c>C:\Program Files</c> or
+///           <c>/opt/ps7ise</c>, or an AppImage's read-only mount - and the command belongs in a
+///           terminal that has the permissions, so the window offers it rather than running it.
+///           &lt;text&gt; is the reason and the command, separated by U+001F. The state is re-derived
+///           from the folder at every launch rather than remembered, so enabling or disabling jobs
+///           from a terminal is reflected the next time the window opens.
 ///   C &lt;count&gt; &lt;text&gt;        completions, separated by U+001E
 ///   M &lt;what&gt; &lt;part&gt; &lt;of&gt; &lt;reply&gt; &lt;text&gt;  one chunk of a metadata reply. &lt;what&gt; is "i" for
 ///           the index, "d" for one command, "e" for a request that could not be answered;
@@ -161,15 +170,17 @@ public static class Program
         };
         pump.Start();
 
-        // Asked before the runspace opens so the notice lands above the first prompt.
+        // Asked before the runspace opens so the offer is on screen with the first prompt.
         // $PSHome cannot be redirected from here - PowerShell keeps it read-only and points it
-        // at this engine's own folder - so all this can do is tell the user whether jobs will
-        // run rather than try to arrange it.
-        string jobNotice = JobHost.Ensure();
-        if (!string.IsNullOrEmpty(jobNotice))
+        // at this engine's own folder - so all this can do is say whether jobs will run, name the
+        // command that fixes it, and say whether the front end may run that command itself.
+        JobHost.Status? jobs = JobHost.Ensure();
+        if (jobs != null)
         {
-            WriteEvent(new OutputEvent(EventKinds.Output, ConsoleColor.Gray,
-                ConsoleColor.Black, jobNotice + Environment.NewLine));
+            // Both texts carry spaces of their own - a folder name does on every platform - so they
+            // travel as one escaped field, split on U+001F the way a debugger row is.
+            WriteRaw(string.Concat("J ", jobs.Value.CanRun ? "w " : "r ",
+                Encode(jobs.Value.Notice + '\u001f' + jobs.Value.Command)));
         }
 
         try
