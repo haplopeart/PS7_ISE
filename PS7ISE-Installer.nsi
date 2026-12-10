@@ -135,6 +135,11 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\Modules"
     RMDir /r "$INSTDIR\runtimes"
     RMDir "$INSTDIR"
+    ; The leftovers sentence is for a person standing at the machine. Silent mode has to stay silent:
+    ; winget's and Chocolatey's verification both run `uninstall.exe /S` and wait, and a dialog they
+    ; cannot answer is a submission that times out. Leftovers are the normal case once enable-jobs has
+    ; copied a job host in, so this is not a corner.
+    IfSilent +3
     IfFileExists "$INSTDIR\*.*" 0 +2
         MessageBox MB_OK "PS7 ISE has been uninstalled.$\r$\n$\r$\nSome files were left in $INSTDIR, so the folder was kept. Delete it if you do not need what is in it."
 
