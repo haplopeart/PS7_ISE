@@ -49,7 +49,22 @@ Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmb
 `appimagetool`) over the one staged payload, and each one has been installed in that distribution's
 container and driven through [the engine's protocol test](docs/testing/cross-platform.md) before being
 called a release artifact. None of them has a maintainer or post-install script: they put files down and
-do nothing else, so removing one removes the same files.
+do nothing else, so removing one removes the same files. Want it from a package manager instead of a
+download? [docs/packaging-channels.md](docs/packaging-channels.md) maps winget, Chocolatey, an apt/rpm
+repository, the AUR and the rest against what each one actually asks for.
+
+From the release after 2.3.1 every Linux format is built for **both `x86_64` and `aarch64`** — the file
+names say which (`ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`,
+`PS7ISE-<version>-aarch64.AppImage`, `…-linux-arm64.tar.gz`), because CI runs the same build on an ARM
+runner rather than cross-compiling it. The Arch package is the one exception, and the `aarch64` answer there
+is the AUR (`PLATFORMS.md`, *Packaging, per platform*). The release page above lists 2.3.1, which predates
+all of this.
+
+The glibc floor is 2.39, which is what Ubuntu 24.04 and Debian 12 carry, and that is the support window:
+**Ubuntu 22.04 is not supported** and neither is anything older. Standard support for 22.04 runs out in
+2027, so anyone on it is being asked to move anyway, and a package cannot widen a glibc floor - only
+building on an older distribution could. If a real bug report arrives from an older release, that is when
+the question gets reopened.
 
 Two things to know before the first run, both explained below: **`Start-Job` needs one extra step on
 every platform** ([Background jobs](#background-jobs)), because a background job is a second PowerShell
@@ -122,6 +137,7 @@ folder the exe sits in.
 | --- | --- |
 | Windows x64 | Shipped and tested: `PS7ISE-Setup.exe`, plus a tarball |
 | Linux x64 | Shipped and tested on Ubuntu, Fedora and Arch: `.deb`, `.rpm`, `.AppImage`, an AUR recipe, plus a tarball |
+| Linux arm64 | Built for every format on an ARM runner. Installed and gated on `x86_64`; an arm64 install report is welcome |
 | macOS, Apple Silicon | Builds and runs by hand from the tarball. Unsigned, unnotarised, no `.app` bundle yet |
 
 The UI is [iced](https://github.com/iced-rs/iced), which draws itself with wgpu: no GTK, no Qt,

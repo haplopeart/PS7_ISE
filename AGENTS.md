@@ -43,6 +43,13 @@
   references it, no automatic dependency generator sees it, and without it the engine aborts at startup.
   The `.deb` and `.rpm` say it explicitly, and the AppImage carries the libraries. Do not remove any of
   that because `ldd` says the payload is complete - it is not (`PLATFORMS.md`, *Packaging, per platform*).
+- **Linux ships two architectures**, `x86_64` and `aarch64`, from two CI legs on the same Ubuntu each: the
+  app is built *on* the architecture it is named for, never cross-compiled, so `build.ps1` asks the host and
+  needs no `-Target`. Every format carries the arch in its file name, so nothing renames; what differs per
+  format is spelling (`arm64` for dpkg, `aarch64` for rpm and appimagetool) and, for the Arch recipe, the
+  `arch=()` line and `_rid`. The Arch package itself is **x86_64 only**: the official `archlinux` image has
+  no arm64 manifest and there is no trustworthy arm64 Arch image to pull, so aarch64 Arch users build the
+  same recipe from the AUR (`PLATFORMS.md`, *Packaging, per platform*).
 - A new package format is not done when it builds. **Install it in that distribution's own container and
   run `engine-protocol-test.ps1` against the installed payload.** Two `.rpm` dependency faults were
   invisible until `dnf` tried to resolve the package on Fedora.
@@ -88,6 +95,12 @@ back into the console pane to solve a rendering problem.
   `ps7ise-engine.log` in the temp directory. There is no `PS7ISE_DEBUG`.
 - **UI changes need a screenshot**, and which capture works depends on the platform - see
   `PLATFORMS.md`. `GetWindowTextW` from another process is not evidence of what the window shows.
+- **A workflow change gets checked before it is pushed**: `pwsh scripts/check-workflow-blocks.ps1`. A line
+  inside a `run: |` block that is indented less than the block's first line closes the block, GitHub rejects
+  the workflow, and the run reports failure with no jobs and no log - which is how a flush-left heredoc body
+  lost a build cycle. CI cannot catch this for you: a rejected workflow runs nothing at all. The other
+  recurring shape is quoting: never put a shell script inside `bash -c '...'`, because one apostrophe in a
+  comment runs the rest of it on the runner.
 - `cargo` is not on `PATH` in this shell; prefix with `C:\Users\haplo\.cargo\bin`. The
   release build must stay warning-free.
 

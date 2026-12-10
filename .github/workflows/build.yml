@@ -15,6 +15,11 @@
 # packaging/flatpak/README.md for the runtime side of the same number.
 # The macOS runner is Apple Silicon, so the macOS artifact is osx-arm64; an osx-x64 build needs an
 # Intel runner or a -Target in build.ps1, and both are open.
+#
+# Linux has two architectures because GitHub gives public repositories arm64 runners at no cost: the
+# same ubuntu-24.04 image exists for aarch64, so both Linux legs share one glibc floor and the payload
+# is built - not cross-compiled - on the architecture it is named for. Windows on arm64 is not open
+# this way: there is no generally available Windows arm64 hosted runner (docs/backlog.md).
 name: build
 
 on:
@@ -39,6 +44,13 @@ jobs:
             runner: windows-latest
           - os: linux
             runner: ubuntu-24.04
+          # Free on public repositories, and the same Ubuntu, so the arm64 payload has the same glibc
+          # floor as the x86_64 one. The build needs no -Target: build.ps1 publishes for the machine it
+          # runs on, which here is aarch64, and every packager reads the architecture off that
+          # (dpkg's arm64, rpm's aarch64, appimagetool's aarch64; the Arch package is x86_64 only, for the
+          # reason given in its step).
+          - os: linux-arm64
+            runner: ubuntu-24.04-arm
           - os: macos
             # macos-14 came back "The configuration 'macos-14-arm64-us-default' is not supported"
             # from the first run of this workflow - the image is gone, not mis-typed.
@@ -128,9 +140,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The tool's own architecture, not the payload's: this machine runs it. appimagetool publishes
+          # one AppImage per architecture, aarch64 included, and the payload's architecture is stated to
+          # it separately through ARCH, which build.ps1 sets.
+          machine=$(uname -m)
           mkdir -p "$GITHUB_WORKSPACE/.packagers"
           curl -sSL -o "$GITHUB_WORKSPACE/.packagers/appimagetool" \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${machine}.AppImage"
           chmod +x "$GITHUB_WORKSPACE/.packagers/appimagetool"
           echo "APPIMAGETOOL=$GITHUB_WORKSPACE/.packagers/appimagetool" >> "$GITHUB_ENV"
           # appimagetool is itself an AppImage, so running it needs FUSE - which a container never has and
@@ -162,8 +178,19 @@ jobs:
           # architecture the file is, the way the tarballs and the .deb already do.
           Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe")
 
-      - name: Arch package (Linux)
-        if: runner.os == 'Linux'
+      - name: Arch package (x86_64)
+        # x86_64 only, and the reason is upstream's: Arch publishes one container image and it is
+        # amd64-only - measured here, the Docker Hub API for library/archlinux:latest lists amd64 and
+        # nothing else, so the pull on an ARM runner exits 125. The alternatives were measured and refused:
+        # Arch Linux ARM publishes no image, only rootfs tarballs, and its download host fails certificate
+        # validation on three independent TLS stacks (its own downloads page links them over plain http://),
+        # while the multi-arch Arch images on ghcr.io belong to a third party. And an aarch64 package
+        # nothing can install would break the rule this file follows for every format: install it with that
+        # distribution's own package manager before calling it a release artifact. aarch64 Arch users get
+        # the same PKGBUILD from the AUR, built by their own up-to-date makepkg, which is the better build
+        # anyway - docs/aur.md has the per-arch source arrays that make that work once a release carries an
+        # arm64 tarball.
+        if: matrix.os == 'linux'
         # The .pkg.tar.zst is built by makepkg inside an Arch container: pacman reads a package's own
         # metadata (.PKGINFO, .MTREE) when it installs one, and an archive assembled without makepkg is
         # not that, however correct the files inside it are. This is the same PKGBUILD the AUR carries,
@@ -181,33 +208,52 @@ jobs:
           # pacman -U of it replaces the release. See packaging/flavor.md.
           pkg=ps7ise
           if grep -qx test packaging/flavor; then pkg=ps7ise-test; fi
+          # This runner's architecture, in the two spellings the file needs: makepkg's arch and the
+          # payload's (Rust calls aarch64 arm64 and x86_64 x64).
+          machine=$(uname -m)
+          case "$machine" in
+            x86_64) rid=x64 ;;
+            aarch64) rid=arm64 ;;
+            *) echo "no release payload name for $machine" >&2; exit 1 ;;
+          esac
           work="$RUNNER_TEMP/arch"
           mkdir -p "$work"
           cp packaging/arch/PKGBUILD packaging/ps7ise.desktop packaging/icons/ps7ise.png "$work/"
           # makepkg uses a file already in its build directory instead of downloading it, which is how a
           # package of this build's payload can be made before the release that payload is published to.
-          cp "artifacts/PS7ISE-$v-linux-x64.tar.gz" "$work/"
-          sed -i "s/^pkgver=.*/pkgver=$v/; s/^_pkgname=.*/_pkgname=$pkg/" "$work/PKGBUILD"
+          cp "artifacts/PS7ISE-$v-linux-$rid.tar.gz" "$work/"
+          sed -i "s/^pkgver=.*/pkgver=$v/; s/^_pkgname=.*/_pkgname=$pkg/; s/^_rid=.*/_rid=$rid/; s/^arch=.*/arch=('$machine')/" "$work/PKGBUILD"
+          if [ "$pkg" != ps7ise ]; then
+            # The launcher shows only Name, and the Arch route fetches the entry from the tag, where it
+            # says PowerShell 7 ISE. A tester with both installed would see two identical entries; the
+            # .deb and .rpm get this sentence from build.ps1, so here it comes from the csproj.
+            engine=$(sed -n 's|.*<PowerShellVersion>\([0-9.]*\).*|\1|p' PowerShellEngineHost/PowerShellEngineHost/PowerShellEngineHost.csproj | head -1)
+            sed -i "s|^Name=.*$|Name=PS7 ISE (PowerShell $engine engine)|" "$work/ps7ise.desktop"
+          fi
+          # What the installed menu entry will say and run, printed for the build log: a test build that
+          # still exec'd `ps7ise` would launch the release, and that is invisible from a file list.
+          grep -E '^(Name|Exec|Icon)=' "$work/ps7ise.desktop"
           echo 'sha256sums for packaging/arch/PKGBUILD (see docs/aur.md):'
-          ( cd "$work" && sha256sum "PS7ISE-$v-linux-x64.tar.gz" ps7ise.desktop ps7ise.png )
-          # Note for whoever edits the container script below: it is inside single quotes, so an
-          # apostrophe in a comment there ends the string early and the rest of it runs on the runner.
-          # Measured: a comment about "the distribution's own tools" made the runner try to run pacman.
-          docker run --rm -v "$work:/pkg" docker.io/library/archlinux:latest bash -c '
-            set -euo pipefail
-            # The Arch container image is a base system, and makepkg needs two tools the image does not
-            # carry: fakeroot, because makepkg refuses to run as root, and debugedit, which it uses to
-            # record sources in debug packages. A package built without the tools of the distribution
-            # that owns the format is not a package pacman will accept, so install them.
-            pacman -Sy --noconfirm --needed fakeroot debugedit > /dev/null
-            useradd -m builder
-            chown -R builder /pkg
-            su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps --skipchecksums"
-            # The runner user is not the uid builder has inside here, so hand the result back in a mode
-            # the step can move: a rootless mv of a file in a directory owned by someone else is a
-            # permission error, and the artifact would silently not exist.
-            chmod -R a+rwX /pkg
-          '
+          ( cd "$work" && sha256sum "PS7ISE-$v-linux-$rid.tar.gz" ps7ise.desktop ps7ise.png )
+          # The container's script is a file in the mounted folder, not a bash -c '...' string: an
+          # apostrophe in a comment inside single quotes closes the string early and the rest of it runs on
+          # the runner - measured twice, and once it made the runner try to run pacman. A quoted heredoc
+          # does no quoting at all, so the footgun is gone rather than merely documented.
+          cat > "$work/container.sh" <<'CONTAINER'
+          set -euo pipefail
+          # makepkg needs two things a base system does not carry: fakeroot, because makepkg refuses to run
+          # as root, and debugedit, which it uses to record sources. A package built without the tools of
+          # the distribution that owns the format is not a package pacman will accept, so install them.
+          pacman -Sy --noconfirm --needed fakeroot debugedit > /dev/null
+          useradd -m builder
+          chown -R builder /pkg
+          su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps --skipchecksums"
+          # The runner user is not the uid builder has inside here, so hand the result back in a mode the
+          # step can move: a rootless mv of a file in a directory owned by someone else is a permission
+          # error, and the artifact would silently not exist.
+          chmod -R a+rwX /pkg
+          CONTAINER
+          docker run --rm -v "$work:/pkg" -w /pkg docker.io/library/archlinux:latest bash /pkg/container.sh
           mv "$work"/*.pkg.tar.zst artifacts/
           ls -l artifacts/
 

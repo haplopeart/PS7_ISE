@@ -9,8 +9,14 @@ raised again until it is actually dealt with:
 - [The command pane is a line prompt, not a terminal](#the-command-pane-is-a-line-prompt-not-a-terminal)
   - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
 - [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - deferred to a later round.
-- [Build for Windows ARM64 (and Linux aarch64)](#build-for-windows-arm64-and-linux-aarch64) - deferred;
-  every artifact is x64 today.
+- [Build for Windows ARM64](#build-for-windows-arm64) - deferred. Linux `aarch64` was done in its place and
+  is built for every format; the Windows half needs an arm64 machine, not a switch.
+- [Other people's package managers](#other-peoples-package-managers) - the map is drawn
+  (`docs/packaging-channels.md`); the submissions need accounts and, for the Store, a signature.
+- [Code signing, and what it unlocks](#code-signing-and-what-it-unlocks) - held for funding, and several
+  other things wait on it.
+- [A filming script for the launch video](#a-filming-script-for-the-launch-video) - YouTube and Floatplane,
+  with the Patreon and Buy Me a Coffee links it would carry.
 
 ## The command pane is a line prompt, not a terminal
 
@@ -65,39 +71,52 @@ it can be built by whoever gets there first. The three things to decide are alre
 ID, which is the only thing that removes Gatekeeper's first-run refusal - notarisation, not the disk
 image, is what Apple's $99 buys.
 
-## Build for Windows ARM64 (and Linux aarch64)
+## Build for Windows ARM64
 
-**Tabled by decision, not yet started** - raised after 2.3.0 shipped, deferred so it does not hold up the
-2.3.1 packaging round. It is still owed: every artifact for Windows is `win-x64` today, and the release
-notes say so.
+**Still tabled. Linux `aarch64` is done; this half is not.** From the round after 2.3.1 the Linux job is a
+two-architecture matrix - GitHub gives public repositories `ubuntu-24.04-arm` at no cost, and both legs
+run the same Ubuntu, so both share one glibc floor - and it produces the tarball, `.deb` (`arm64`),
+`.rpm` (`aarch64`), `.AppImage` (`aarch64`, whose packager is fetched per machine architecture) and the Arch
+package for both. `build.ps1` needed no change: it already publishes for the host.
 
-What it actually takes, in the order the risk sits:
+Windows is the remaining half, and it is still an arm64 machine rather than a config:
 
-- **A runner.** `windows-latest` is x64; there is no hosted Windows ARM64 image, so either a Windows-on-ARM
-  machine added as a [self-hosted runner](https://docs.github.com/actions/self-hosted-runners), or cross
-  compilation. Cross-compiling the .NET side is easy (`dotnet publish -r win-arm64`); the Rust side needs
-  `rustup target add aarch64-pc-windows-msvc` and the ARM64 MSVC linker from the same VS workload. A
-  cross-built payload cannot be *run* here to prove it works, which is the whole objection: an ARM64
-  artifact nobody has booted is a claim, not a test result.
+- **A runner.** `windows-latest` is x64 and there is no hosted Windows ARM64 image, so either a
+  Windows-on-ARM box added as a [self-hosted runner](https://docs.github.com/actions/self-hosted-runners),
+  or cross compilation. The .NET side cross-builds easily (`dotnet publish -r win-arm64`); the Rust side
+  needs `rustup target add aarch64-pc-windows-msvc` and the ARM64 MSVC linker from the same VS workload. A
+  cross-built payload cannot be *run* here, which is the whole objection: an ARM64 artifact nobody has
+  booted is a claim, not a test result.
 - **The build already supports it in principle.** `build.ps1` derives `$Arch`/`$Rid` from the host, so an
   ARM64 build means naming the RID instead of asking the host - a small change, and worth making even
   before a runner exists so the cross-build is at least reproducible from a script.
 - **What is likely to break, unmeasured:** the NSIS installer (`makensis` builds an x64 setup that would
-  run under the x64 emulator on ARM64 Windows - workable, but the install directory and `Registry` view
-  need checking); the copied job host from `enable-jobs`, which must come from an ARM64 PowerShell
-  install (Microsoft ships one), and `JobHost.TryFindSharedRuntime`, whose candidate list would need the
-  ARM64 runtime path if it differs.
+  run under the x64 emulator on ARM64 Windows - workable, but the install directory and registry view need
+  checking); the copied job host from `enable-jobs`, which must come from an ARM64 PowerShell install
+  (Microsoft ships one), and `JobHost.TryFindSharedRuntime`, whose candidate list would need the ARM64
+  runtime path if it differs.
 - **Naming:** the artifacts carry the architecture in their names already (`*-win-x64-*`), so an ARM64
   pair drops in beside them without renaming, and the release table gains a row rather than a fork.
 
 Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
 this entry should stay unbuilt rather than ship untested.
 
-**Linux `aarch64` is the same question in a different costume**, and it is the one blocking the AUR
-package's second arch: `build.ps1` already names `-r linux-arm64`, so the payload is a publish away, but
-`packaging/arch/PKGBUILD` says `arch=('x86_64')` and the `.rpm`'s `%{_arch}` comes from the build host, so
-each would need an `aarch64` runner - and a container in which to install and gate the result. Same rule
-as Windows: untested is not shipped.
+**The AUR is the one thing the Linux half still owes.** `packaging/arch/PKGBUILD` names the payload's
+architecture through `_rid`, and CI rewrites `_rid` and `arch=()` for the package it attaches, so the recipe
+already carries what an `aarch64` build needs. What CI does **not** do is build an `aarch64`
+`.pkg.tar.zst`: Arch's only container image is amd64-only, Arch Linux ARM publishes no image (and its rootfs
+download fails TLS on three stacks), and an unverified arm64 package would break the rule in `AGENTS.md`
+that every format gets installed with its own package manager before it is called a release artifact. Two
+ways out exist if that artifact is ever wanted: an `aarch64` build root on OBS (`docs/packaging-channels.md`)
+or a self-hosted ARM box running Arch.
+
+The copy the AUR carries stays `arch=('x86_64')` until a release actually contains
+`PS7ISE-<version>-linux-arm64.tar.gz`, because a recipe whose second arch 404s is worse than one arch. The
+change when it comes is to move the payload line out of the shared arrays into per-architecture ones -
+`source_x86_64` / `source_aarch64` with `sha256sums_x86_64` / `sha256sums_aarch64`, since one tarball name
+holds different bytes per arch - keep the desktop entry and icon shared, and add `aarch64` to `arch=()`
+(`docs/aur.md`). That gives every Arch user on every architecture a package built by their own current
+`makepkg`, which needs nothing from this repository's runners.
 
 ## Offer `enable-jobs` on first run instead of telling the user to find it
 
@@ -132,3 +151,56 @@ needs in order to find where the script went.
 Not in scope unless asked: a per-file cursor or scroll position, a theme or window size in the
 settings file (the format has room, nobody has asked), or a dialog to edit the list - the file
 carries comments for exactly that.
+
+## Other people's package managers
+
+**The map is done, and the two Windows channels are authored.** `docs/packaging-channels.md` compares
+winget, Chocolatey, NuGet, the Microsoft Store, OBS, COPR, PPAs, the official Debian/Fedora/Arch archives,
+the AUR, Gentoo, Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order
+worth doing them. The short version: **winget and OBS are the two that matter** and neither needs money -
+winget takes a manifest PR per release and does not require a signature, and one OBS project yields an apt
+repo and an rpm repo for both architectures. NuGet itself is not a route for a GUI application, and the
+official distribution archives want an offline build from source, which NuGet dependencies make impractical
+- which is also why Microsoft ships its own `.deb` and `.rpm`.
+
+Ready to submit, in the tree, needing only an account:
+
+- `packaging/winget/2.3.1/` - the three manifests, validated against winget's current schema (1.31.0). A
+  submission copies the folder into `winget-pkgs` and opens the PR.
+- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`.
+
+Not authored, because each needs something outside this repository first: an OBS project (an account, and
+its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (wants the
+macOS `.dmg` below), the Store (wants MSIX and a signature), snap and Flathub (Flathub's generative-AI
+policy applies to manifests and to who may open the submission - read that row before starting), and a
+Gentoo overlay (anyone can publish one; the main tree wants a source build and a Gentoo dev).
+
+What each first submission needs is an account that only the project owner can create: GitHub for the AUR
+and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
+
+## Code signing, and what it unlocks
+
+**Held pending funding, raised again because several things wait on it.** A Windows certificate and an
+Apple Developer ID are the two purchases. Without them: SmartScreen warns on the Setup.exe, the macOS
+artifact needs `xattr -dr com.apple.quarantine` before it will run (every release note says so), a
+Homebrew cask is technically fine but still hits Gatekeeper, and the Microsoft Store is closed to us
+outright. With them: a quieter first run on both platforms, the Store as a channel, and a notarised macOS
+`.dmg` worth building in the first place.
+
+Not measured, and it matters for the plan: whether winget's Defender scan flags an unsigned Rust +
+self-contained .NET payload. If it does, the fix is a submission to Microsoft's Defender analyser rather
+than a certificate, but it is the sort of thing to discover on a throwaway PR rather than on the one that
+matters.
+
+## A filming script for the launch video
+
+**Noted as future work, worth doing before a wide promotion rather than after.** A script for a YouTube and
+Floatplane video: what to show, in what order, and the sentences that go with it - the console and editor
+in one window, tabs and the most-recently-used list, background jobs and what `enable-jobs` does about the
+gap, the Linux packages installing side by side, the three platforms from one release. It should carry the
+Patreon and Buy Me a Coffee links, which do not exist yet either, and the release it points at.
+
+The screenshots in `docs/` (window, light theme, MRU, the jobs offer) are already the shots a script needs,
+so the work is the narration and the running order, plus a screen recording on each platform - which needs
+a Wayland capture tool on Linux and a Mac.
+

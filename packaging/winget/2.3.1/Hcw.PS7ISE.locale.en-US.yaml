@@ -1,0 +1,30 @@
+# The default locale. Only en-US exists today: a winget locale file per language is optional, and an extra
+# one that repeats en-US is what the review bot flags.
+PackageIdentifier: Hcw.PS7ISE
+PackageVersion: 2.3.1
+PackageLocale: en-US
+Publisher: HCW
+PublisherUrl: https://github.com/haplopeart
+PublisherSupportUrl: https://github.com/haplopeart/PS7_ISE/issues
+Author: haplopeart
+PackageName: PS7 ISE
+PackageUrl: https://github.com/haplopeart/PS7_ISE
+License: MIT
+LicenseUrl: https://raw.githubusercontent.com/haplopeart/PS7_ISE/main/LICENSE
+Copyright: Copyright (c) 2026 haplopeart
+ShortDescription: An open-source PowerShell ISE that hosts PowerShell 7
+Description: |
+  PS7 ISE is a script editor and console for PowerShell 7, on Windows, Linux and macOS. It hosts the
+  PowerShell 7 engine rather than embedding Microsoft's PowerShell application, so it needs PowerShell 7
+  installed (or its own enable-jobs script run once) and nothing else. Scripts, a debugger-free run and
+  step, a console that behaves like a terminal, and the recent-files list of the old Windows ISE.
+Tags:
+  - powershell
+  - pwsh
+  - ise
+  - ide
+  - editor
+  - console
+  - cross-platform
+ManifestType: defaultLocale
+ManifestVersion: 1.31.0

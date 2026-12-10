@@ -123,6 +123,10 @@ the same recipe with the same contents; the only difference is which release's t
   ever appears, `-bin` is also the name that can coexist with it.
 - **A `.SRCINFO` committed here.** Not needed for CI (it generates what it needs) but convenient for a
   reader, and it goes stale silently, so it is not committed. The AUR's copy is generated at push time.
-- **`aarch64`.** Would take an `aarch64` payload first: the AUR package would add the arch and a second
-  source entry, and nothing else. Tracked with the Windows ARM64 question in
-  [the backlog](backlog.md), which is also unaddressed.
+- **`aarch64`.** CI now builds an `aarch64` payload on an ARM runner, so the tarball is the only thing that
+  was missing — but the recipe cannot simply add the arch: one tarball name holds different bytes per
+  architecture, so the payload line has to move into `source_x86_64` / `source_aarch64` with
+  `sha256sums_x86_64` / `sha256sums_aarch64`, keeping the desktop entry and icon in the shared arrays. It
+  waits for a release that actually carries `PS7ISE-<version>-linux-arm64.tar.gz`, because a second arch
+  whose source 404s is worse than one arch that works. Tracked with the Windows ARM64 half of
+  [the backlog](backlog.md).

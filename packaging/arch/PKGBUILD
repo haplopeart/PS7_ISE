@@ -19,6 +19,11 @@ pkgver=2.3.1
 pkgrel=1
 pkgdesc='PowerShell 7 console and script editor in one window'
 arch=('x86_64')
+# The release payload's name carries the architecture the way Rust spells it - x64, not x86_64 - so the
+# URL cannot be built out of CARCH. CI builds this file for the machine it is on and rewrites both
+# numbers; the AUR copy stays as committed, x86_64, until a release carries an aarch64 payload too
+# (docs/aur.md).
+_rid=x64
 url='https://github.com/haplopeart/PS7_ISE'
 license=('MIT')
 # !debug: Arch's default is to split every file with debug symbols into a second package, which for this
@@ -41,7 +46,7 @@ optdepends=('xdg-desktop-portal: the file dialogs File > Open asks for'
             'zenity: the dialog the XDG desktop portal shows'
             'mesa-vulkan-drivers: a software Vulkan device where there is no hardware one')
 
-source=("PS7ISE-${pkgver}-linux-x64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-x64.tar.gz"
+source=("PS7ISE-${pkgver}-linux-${_rid}.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-${_rid}.tar.gz"
         "${url}/raw/v${pkgver}/packaging/ps7ise.desktop"
         "${url}/raw/v${pkgver}/packaging/icons/ps7ise.png")
 sha256sums=('990fa0d8f23eeae027bd43f399bd4aaaa5a07dc0b7050b6205fa53038f2b4556'
@@ -55,14 +60,20 @@ package() {
 
   # cp -a, so the payload's own executable bits come with it: those bits are what make PS7_ISE and
   # PowerShellEngineHost run, and pacman will not set them for files it was handed without them.
-  cp -a "$srcdir/PS7ISE-$pkgver-linux-x64/." "$pkgdir/opt/$_pkgname/"
+  cp -a "$srcdir/PS7ISE-$pkgver-linux-${_rid}/." "$pkgdir/opt/$_pkgname/"
 
   # A symlink rather than the shell wrapper the .deb installs: /proc/self/exe resolves to the real
   # binary, so the front end still finds the engine beside it, and there is no shell in front of the
   # application to swallow a signal.
   ln -s "/opt/$_pkgname/PS7_ISE" "$pkgdir/usr/bin/$_pkgname"
 
-  install -m 644 "$srcdir/ps7ise.desktop" "$pkgdir/usr/share/applications/$_pkgname.desktop"
+  # The desktop entry comes from the tag, where it names the release's command. A test build installs
+  # as ps7ise-test, and an entry that still exec'd `ps7ise` would launch the release instead of the
+  # build it was installed for - and find no icon, which is installed under $_pkgname. For the release
+  # flavour these substitutions match nothing. Written with a redirect rather than install -m: makepkg
+  # runs package() with umask 022, so the result is the same 644 the other files get.
+  sed "s|^Exec=ps7ise |Exec=$_pkgname |; s|^Icon=ps7ise\$|Icon=$_pkgname|" \
+    "$srcdir/ps7ise.desktop" > "$pkgdir/usr/share/applications/$_pkgname.desktop"
   install -m 644 "$srcdir/ps7ise.png" \
                  "$pkgdir/usr/share/icons/hicolor/256x256/apps/$_pkgname.png"
 }
