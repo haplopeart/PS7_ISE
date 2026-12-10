@@ -24,25 +24,28 @@ you start the application again:
 
 ## Releases
 
-**[v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1)** is the release for all three
-platforms, and the one to install. Every artifact is built on its own platform's runner — the .NET
-apphost and the Rust binary are not portable — and every one is self-contained, so nothing has to be
-installed first:
+**[v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2)** is the release for all three
+platforms, and the one to install. Every artifact is built on its own platform's runner — the .NET apphost
+and the Rust binary are not portable — and every one is self-contained, so nothing has to be installed
+first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say:
 
 | Platform | Artifact | How it lands |
 | --- | --- | --- |
-| Windows x64 | `PS7ISE-2.3.1-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
-| Windows x64 | `PS7ISE-2.3.1-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
-| Linux x64 | `ps7ise_2.3.1_amd64.deb` | `sudo apt install ./ps7ise_2.3.1_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
-| Linux x64 | `ps7ise-2.3.1-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.1-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
-| Linux x64 | `PS7ISE-2.3.1-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
-| Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that |
-| Linux x64 | `PS7ISE-2.3.1-linux-x64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
-| Arch Linux x64 | `ps7ise-bin-2.3.1-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
-| macOS, Apple Silicon | `PS7ISE-2.3.1-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
+| Windows x64 | `PS7ISE-2.3.2-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.2-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Linux x64 | `ps7ise_2.3.2_amd64.deb` | `sudo apt install ./ps7ise_2.3.2_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
+| Linux arm64 | `ps7ise_2.3.2_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
+| Linux x64 | `ps7ise-2.3.2-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.2-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
+| Linux arm64 | `ps7ise-2.3.2-1.aarch64.rpm` | the same, on `aarch64` |
+| Linux x64 | `PS7ISE-2.3.2-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
+| Linux arm64 | `PS7ISE-2.3.2-aarch64.AppImage` | the same, on `aarch64` |
+| Linux, either arch | `PS7ISE-2.3.2-linux-x64.tar.gz`, `PS7ISE-2.3.2-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that — and on `aarch64` this is the way, since the recipe is built by your own `makepkg` |
+| Arch Linux x64 | `ps7ise-bin-2.3.2-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
+| macOS, Apple Silicon | `PS7ISE-2.3.2-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
 
 ```sh
-gh release download v2.3.1 --pattern '*'       # or take just what you need by the names above
+gh release download v2.3.2 --pattern '*'       # or take just what you need by the names above
 ```
 
 Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmbuild`, `makepkg`,
@@ -53,12 +56,9 @@ do nothing else, so removing one removes the same files. Want it from a package 
 download? [docs/packaging-channels.md](docs/packaging-channels.md) maps winget, Chocolatey, an apt/rpm
 repository, the AUR and the rest against what each one actually asks for.
 
-From the release after 2.3.1 every Linux format is built for **both `x86_64` and `aarch64`** — the file
-names say which (`ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`,
-`PS7ISE-<version>-aarch64.AppImage`, `…-linux-arm64.tar.gz`), because CI runs the same build on an ARM
-runner rather than cross-compiling it. The Arch package is the one exception, and the `aarch64` answer there
-is the AUR (`PLATFORMS.md`, *Packaging, per platform*). The release page above lists 2.3.1, which predates
-all of this.
+**2.3.2 is the first release built for `aarch64` Linux**, on an ARM runner rather than cross-compiled, so an
+ARM package has the same glibc floor as the `x86_64` one. The Arch package is the one format that stays
+`x86_64`, and the `aarch64` answer there is the AUR (`PLATFORMS.md`, *Packaging, per platform*).
 
 The glibc floor is 2.39, which is what Ubuntu 24.04 and Debian 12 carry, and that is the support window:
 **Ubuntu 22.04 is not supported** and neither is anything older. Standard support for 22.04 runs out in
@@ -81,8 +81,8 @@ rather than on top of it:
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
 | PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
-| Front end | 2.3.1 | 2.4.1 |
-| Release | [v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
+| Front end | 2.3.2 | 2.4.1 |
+| Release | [v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
 | Windows folder | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
 | Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
 | Linux package / command | `ps7ise` / `ps7ise` | `ps7ise-test` / `ps7ise-test` |
@@ -443,10 +443,12 @@ it](docs/v2-jobs.png)
 
 * **Run enable-jobs** — offered when the engine's own folder is writable, which is the case for a tarball
    or an installed copy you own. It runs the script's own installer path, in the console, so you watch it
-   work. `/opt/ps7ise` is root-owned, so an installed copy does not offer this: it says to re-run with
-   `sudo`, because a program that quietly escalated to fix itself is not a program to trust with scripts.
-* **Copy command** — offered when the folder cannot be written, which includes an AppImage: its payload is
-   a read-only squashfs, so the sentence names `--appimage-extract` instead of promising anything.
+   work.
+* **Copy command** — offered when the folder is not yours, which is every installed copy off Windows. The
+   line it hands over already has the privilege in it — `sudo '/opt/ps7ise/enable-jobs.sh'` — so becoming
+   root stays your decision at a terminal instead of something the application did to fix itself. Inside an
+   AppImage not even `sudo` writes, because the payload is a squashfs mount, so there the sentence says to
+   copy the payload to `~/.local/share` and run it there.
 * **Dismiss** — for someone who has decided not to use jobs. It stays out of the way until the next
    launch; the absence of `pwsh` is the engine's state, not a problem to nag about.
 
@@ -511,6 +513,33 @@ its payload is read-only at `/app/lib/ps7ise`.
 MIT.
 
 ## Changelog
+
+### 2.3.2
+Linux on 64-bit ARM, and a job host that fills itself in wherever the application was installed.
+
+- **Linux `aarch64`**: the tarball, `.deb`, `.rpm` and `.AppImage` are built for `aarch64` as well as
+  `x86_64`, each built *on* an ARM runner rather than cross-compiled, both on the same Ubuntu so both carry
+  the same glibc 2.39 floor. The Arch package is the one format that stays `x86_64`: Arch publishes a single
+  container image and it is amd64-only, and the two ways round that were measured and refused (a
+  third-party multi-arch image, and Arch Linux ARM's rootfs from a host whose certificate does not match its
+  own name), so an `aarch64` Arch machine builds the same recipe from the AUR — which is the better build,
+  being made by that machine's own current `makepkg`.
+- **`enable-jobs` on Linux and macOS**: the script looked in the parent folder of the `pwsh` on `PATH`,
+  which is `/usr/bin` for Microsoft's `.deb` and a shim directory for `dotnet tool install --global
+  PowerShell`, so it reported no PowerShell installed on the two platforms where that is the normal install.
+  It now asks that `pwsh` where its own install is. Measured on Ubuntu: 414 files copied, a job that returns
+  42, `--disable` removing the 414 again, and a *self-contained* tarball install refused with nothing left
+  behind.
+- **An install you do not own**: off Windows the console hands over `sudo '<folder>/enable-jobs.sh'` rather
+  than a command that cannot write, and inside an AppImage — where no privilege writes to a squashfs mount —
+  it says to copy the payload to `~/.local/share` first. The engine's protocol test asserts which shape
+  arrives, and installing the `.deb` as an ordinary user is now part of how that is checked.
+- **Package managers**: `packaging/winget/<version>/` (three manifests, validated against winget's current
+  schema, 1.31.0) and `packaging/chocolatey/` (a `.nuspec` and its two scripts) are in the tree, so those two
+  submissions need an account and a PR rather than authoring. The installer's one dialog moved behind
+  `IfSilent`, because both services verify by running `uninstall.exe /S` and waiting.
+- **Support window**: Ubuntu 22.04 and anything older are outside it — the floor is the glibc the payload is
+  built against, and a package cannot widen it. A bug report from an older release is what reopens it.
 
 ### 2.3.1
 Every Linux format, and the background-job gap now offers its own fix.

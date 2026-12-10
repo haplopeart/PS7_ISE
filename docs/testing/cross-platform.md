@@ -15,17 +15,18 @@ get and how to tell whether a change worked.
 
 ## 1. Get the artifact
 
-The build under test is **[v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1)** — the
-release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), and the
-first with a package for every Linux packaging family. Take the one that matches the machine:
+The build under test is **[v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2)** — the
+release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), and the first
+with an `aarch64` Linux payload as well as a package for every Linux packaging family. Take the one that
+matches the machine:
 
 ```sh
-gh release download v2.3.1 --pattern '*.deb'          # Ubuntu, Debian, Mint
-gh release download v2.3.1 --pattern '*.rpm'          # Fedora, RHEL and rebuilds
-gh release download v2.3.1 --pattern '*.pkg.tar.zst'  # Arch
-gh release download v2.3.1 --pattern '*.AppImage'     # anything else x86_64
-gh release download v2.3.1 --pattern '*linux-x64*'    # no package manager at all
-gh release download v2.3.1 --pattern '*osx-arm64*'    # macOS
+gh release download v2.3.2 --pattern '*.deb'          # Ubuntu, Debian, Mint - both architectures
+gh release download v2.3.2 --pattern '*.rpm'          # Fedora, RHEL and rebuilds, both architectures
+gh release download v2.3.2 --pattern '*.pkg.tar.zst'  # Arch (x86_64; aarch64 builds it from the AUR)
+gh release download v2.3.2 --pattern '*.AppImage'     # anything else, no package manager
+gh release download v2.3.2 --pattern '*linux-x64*'    # the tarball, x86_64
+gh release download v2.3.2 --pattern '*osx-arm64*'    # macOS
 ```
 
 | Platform | File | Built against |

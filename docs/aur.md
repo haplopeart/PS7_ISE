@@ -30,7 +30,7 @@ git clone ssh://aur@aur.archlinux.org/ps7ise-bin.git
 cd ps7ise-bin
 
 # 2. Take the PKGBUILD from this project, at the release you are publishing.
-git -C /path/to/PS7_ISE show v2.3.1:packaging/arch/PKGBUILD > PKGBUILD
+git -C /path/to/PS7_ISE show v2.3.2:packaging/arch/PKGBUILD > PKGBUILD
 
 # 3. Generate the metadata the AUR reads. This is not optional and not hand-written: .SRCINFO is what
 #    the web UI and the helpers parse, and a push whose .SRCINFO disagrees with its PKGBUILD is the one
@@ -42,7 +42,7 @@ makepkg -si                       # builds, installs, runs pacman's own integrit
 
 # 5. Push. The package appears on aur.archlinux.org within a few minutes.
 git add PKGBUILD .SRCINFO
-git commit -m "ps7ise-bin 2.3.1"
+git commit -m "ps7ise-bin 2.3.2"
 git push origin master
 ```
 
