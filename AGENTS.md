@@ -8,7 +8,7 @@
 - **Do not chase a release on the day it lands.** A fresh minor stays unpicked until it has had
   patches. `7.7.0` had none when it appeared; `7.7.1` is the first patched build of that minor, so it
   is the one worth adopting - and it goes to the `Test` branch first, which carries it as front end
-  `2.4.0` in a pre-release, before `main` takes it.
+  `2.4.1` in a pre-release, before `main` takes it.
 - The engine's version is `<PowerShellVersion>` in
   `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it means also
   setting `<TargetFramework>` to the framework that release is built for (`net8.0` for 7.4, `net9.0`
