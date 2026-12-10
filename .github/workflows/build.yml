@@ -142,4 +142,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # A draft, so nothing reaches a user until a person has looked at the three artifacts.
-        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes artifacts/*
+        # -R: this job has no checkout, and `gh` finds the repository through git, so without it the
+        # step dies with "failed to run git: fatal: not a git repository" (measured on the first run
+        # of this workflow, where all three builds had already passed). --target: with no git to ask,
+        # the release would otherwise be pointed at the default branch rather than the tagged commit.
+        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" artifacts/*
