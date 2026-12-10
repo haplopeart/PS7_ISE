@@ -3,26 +3,18 @@
 Things worth doing that nobody has started. Each entry says enough to decide whether to pick it up,
 not enough to implement it.
 
-## Most-recently-used list in the File menu
+## Restore the session, not just the names
 
-**Asked for:** the last 5 scripts opened or saved, reachable from **File**.
+The File menu's history shipped in 2.3.0, so the storage this needs exists: `src/settings.rs` writes
+`settings.xml`, and `App` already carries the path so a test can point it somewhere else. What a
+session restore adds on top is the set of open paths, which tab was active, and - the hard part - the
+buffer text of tabs that were never saved. That last one is what turns a convenience into a feature
+with data in it, which is why it is its own entry rather than an extra element in the settings file.
 
-The obvious version is small — a `Vec<PathBuf>` in the app state, push on open and on save, dedupe,
-truncate to 5, render as menu items that open the file. Two things make it bigger than that, and both
-are worth knowing before it is scheduled:
+A row whose file has been deleted or moved stays in the menu and says `Could not open ...` on the
+status bar when clicked. That is deliberate: pruning on click would quietly lose the path someone
+needs in order to find where the script went.
 
-- **Nothing in this application persists between runs today.** There is no settings file, no config
-  directory, no `XDG_CONFIG_HOME`/`%APPDATA%` write anywhere in `src/` — the theme is chosen by hand
-  every session for the same reason. So this feature is also the first user of a persistence layer:
-  where the file goes, what format (a plain text line-per-path file is enough and needs no new
-  dependency), what happens when it is unwritable or contains a path from another OS, and whether a
-  corrupt file is silently reset. Choosing "just the MRU" now means choosing the same things again for
-  the next setting, so it is worth deciding the shape once.
-- **Where the entries come from.** Open and Save-As both go through `rfd`, which has no MRU of its
-  own; the app records the paths it has successfully opened and saved (`src/main.rs`, the `File`
-  menu and its handlers). Deleted or moved files should stay listed but say so on hover rather than
-  vanish, or the list looks broken the first time a script is renamed.
-
-Not in scope unless asked: remembering the last cursor position or per-file scroll, restoring the tab
-set from the previous session (that is a session-restore feature, and it subsumes this one), or a
-config dialog to edit the list.
+Not in scope unless asked: a per-file cursor or scroll position, a theme or window size in the
+settings file (the format has room, nobody has asked), or a dialog to edit the list - the file
+carries comments for exactly that.
