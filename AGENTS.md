@@ -57,6 +57,27 @@ test branch's commits. Everything else in this file applies to both.
   run `engine-protocol-test.ps1` against the installed payload.** Two `.rpm` dependency faults were
   invisible until `dnf` tried to resolve the package on Fedora.
 
+## Cutting a release
+
+The tag is the whole request: push `vX.Y.Z` at a commit whose `Cargo.toml` says `X.Y.Z` and CI builds one
+artifact set per OS, then opens a **draft** release. Publishing is a person's act, never CI's:
+
+```
+gh release edit vX.Y.Z --draft=false --notes-file <notes>          # the release line
+gh release edit vX.Y.Z --draft=false --prerelease --notes-file …   # a Test build
+```
+
+- `main`'s tag is the release, `Test`'s is the pre-release. A non-prerelease publication becomes
+  *Latest* on its own - that is what "publicly recommended" means here, and `gh api
+  repos/<repo>/releases/latest` is how to confirm it.
+- **Retagging is allowed and no longer duplicates the release**, but a moved tag still leaves the release
+  pointing at the old commit (`target_commitish`); check it if the difference matters.
+- **The `.pkg.tar.zst` is not a downloadable artifact of the build step**: CI builds it from
+  `packaging\arch\PKGBUILD`, whose `pkgver` and sums are what the AUR carries. The three `sha256sums` a
+  release needs are printed by the Arch step and are also readable off the published release with
+  `gh api repos/<repo>/releases/tags/<tag> --jq '.assets[] | "\(.name) \(.digest)"'` - no download
+  (`docs\aur.md`).
+
 ## Do not resurrect
 
 Hosting .NET **in-process** through `hostfxr` was tried and abandoned: every
