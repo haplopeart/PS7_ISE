@@ -77,21 +77,35 @@ sha256sum "PS7ISE-$v-linux-x64.tar.gz" packaging/ps7ise.desktop packaging/icons/
 ```
 
 Put those three sums, in that order, into `packaging/arch/PKGBUILD`'s `sha256sums` and set its
-`pkgver`, then re-verify without an Arch machine — the same container check CI runs:
+`pkgver`, then re-verify in an Arch container that downloads from the release the way the AUR will. The
+sums are the release's own, so this needs no local payload:
 
 ```sh
-podman run --rm -v "$PWD/packaging/arch:/pkg" -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash -c '
+w=$(mktemp -d) && cp packaging/arch/PKGBUILD "$w/"
+podman run --rm -v "$w:/pkg" docker.io/library/archlinux:latest bash -c '
   set -euo pipefail
+  pacman -Sy --noconfirm --needed fakeroot debugedit icu vulkan-icd-loader > /dev/null
   useradd -m builder && chown -R builder /pkg
-  cp "/src/PS7ISE-'"$v"'-linux-x64.tar.gz" /pkg/'            # the payload, so makepkg need not download
-  su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps"  # verifies all three checksums
-  pacman -U --noconfirm /pkg/ps7ise-bin-*.pkg.tar.zst
-  pwsh -NoProfile -File /src/engine-protocol-test.ps1 -dist /opt/ps7ise'
+  su builder -c "cd /pkg && makepkg -f --noconfirm"     # downloads and verifies all three checksums
+  pacman -U --noconfirm /pkg/ps7ise-bin-*.pkg.tar.zst   # installs, resolving its own dependencies
+  ps7ise --help >/dev/null 2>&1; command -v ps7ise
+'
 ```
 
+Do not put an apostrophe inside that single-quoted block, not even in a comment: it closes the string, the
+rest of the script runs on the host, and the failure looks like a missing `pacman`. This cost CI both v2.3.1
+and v2.4.1 builds before it was written down here and in the workflow.
+
+Measured on 2.3.1 this way: all three sources downloaded from the published release and `Validating source
+files with sha256sums` reported Passed, `pacman -U` installed the package with `glibc`, `gcc-libs`, `icu` and
+`vulkan-icd-loader` resolved from the Arch database, `/usr/bin/ps7ise` symlinked to `/opt/ps7ise/PS7_ISE`,
+the engine protocol test passed all 76 checks against that folder, and `pacman -R ps7ise-bin` left nothing
+behind. The gate needs PowerShell, which the Arch container has none of, so that part ran with a `pwsh`
+bind-mounted from outside — see `docs/testing/cross-platform.md` for the gate itself.
+
 Then commit the `PKGBUILD` here (so the tag and the file agree) and repeat steps 2–5 above in the AUR
-clone. The sums are the release's own: never `SKIP`, which the AUR does not accept and which would make
-the checksum meaningless for the one class of file that needs it, a download.
+clone. The sums are never `SKIP`, which the AUR does not accept and which would make the checksum
+meaningless for the one class of file that needs it, a download.
 
 ## Why the AUR copy and this repository's CI build give the same package
 
