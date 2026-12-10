@@ -309,7 +309,7 @@ embedded at compile time, so there is nothing to download and it works offline.
 The repository tests without a window where a window would be flaky:
 
 ```
-cargo test                                  # 35 unit tests (editor, files, tabs, debug wire, spell)
+cargo test                                  # 60 unit tests (editor, files, tabs, debug wire, spell, settings)
 cargo test --test debug_flow -- --ignored   # real engine: breakpoint stop + variables, step over, continue, step into/out
 cargo test --bin PS7_ISE -- engine_tabexpansion --ignored   # real engine: TabExpansion2 extends a verb prefix
 ```
