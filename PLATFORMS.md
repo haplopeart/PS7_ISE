@@ -149,6 +149,20 @@ builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Fedora 39+, RHE
 and current Arch, and refuses to start on anything older. Widening a format's reach means building
 that format on an older base image, not widening a `Depends:`.
 
+**Linux is built for two architectures**, `x86_64` and `aarch64`, on the same Ubuntu for each — GitHub
+gives public repositories `ubuntu-24.04-arm` free, and building on the target instead of cross-compiling
+means `build.ps1` changes nothing and both artifacts carry the same floor. Support for Ubuntu 22.04 and
+anything older is explicitly out of the window (see `README.md`); a report from an older release is when
+that is revisited. Per-format, the arm64 difference is only ever the *name*: `arm64` for dpkg, `aarch64`
+for rpm and appimagetool — whose own packager is downloaded per machine architecture — and `arch=()` plus
+the payload's `x64`-versus-`arm64` spelling for the Arch recipe, which CI rewrites.
+
+The Arch container needs a note: **the official `archlinux` image is amd64-only** (measured: the Docker Hub
+API for `library/archlinux:latest` lists `amd64` and nothing else, so a pull on an ARM runner exits 125).
+`aarch64` therefore imports **Arch Linux ARM's** published rootfs, which is Arch's own port for the
+architecture and carries `archlinuxarm-keyring`; the container script initialises whichever keyring the
+image ships, because populating the wrong one leaves pacman refusing every mirror.
+
 | Format | Tool | What it wanted that the `.deb` does not (all measured, all in the tree) |
 | --- | --- | --- |
 | `.deb` | `dpkg-deb` | nothing new — no maintainer scripts, glibc floor read from `ldd --version`, plus `libicu74 \| libicu-dev` |

@@ -49,7 +49,9 @@ Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmb
 `appimagetool`) over the one staged payload, and each one has been installed in that distribution's
 container and driven through [the engine's protocol test](docs/testing/cross-platform.md) before being
 called a release artifact. None of them has a maintainer or post-install script: they put files down and
-do nothing else, so removing one removes the same files.
+do nothing else, so removing one removes the same files. Want it from a package manager instead of a
+download? [docs/packaging-channels.md](docs/packaging-channels.md) maps winget, Chocolatey, an apt/rpm
+repository, the AUR and the rest against what each one actually asks for.
 
 From the release after 2.3.1 every Linux format is built for **both `x86_64` and `aarch64`** — the file
 names say which (`ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`,

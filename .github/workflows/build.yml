@@ -239,29 +239,29 @@ jobs:
           # the runner - measured twice, and once it made the runner try to run pacman. A quoted heredoc
           # does no quoting at all, so the footgun is gone rather than merely documented.
           cat > "$work/container.sh" <<'CONTAINER'
-set -euo pipefail
-# An imported rootfs has no pacman trust database, and populating the wrong keyring leaves pacman refusing
-# every mirror: Arch and Arch Linux ARM sign with different keys.
-if [ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]; then
-  pacman-key --init
-  if [ -f /usr/share/pacman/keyrings/archlinuxarm.gpg ]; then
-    pacman-key --populate archlinuxarm
-  else
-    pacman-key --populate archlinux
-  fi
-fi
-# makepkg needs two things a base system does not carry: fakeroot, because makepkg refuses to run as root,
-# and debugedit, which it uses to record sources. A package built without the tools of the distribution
-# that owns the format is not a package pacman will accept, so install them.
-pacman -Sy --noconfirm --needed fakeroot debugedit > /dev/null
-useradd -m builder
-chown -R builder /pkg
-su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps --skipchecksums"
-# The runner user is not the uid builder has inside here, so hand the result back in a mode the step can
-# move: a rootless mv of a file in a directory owned by someone else is a permission error, and the
-# artifact would silently not exist.
-chmod -R a+rwX /pkg
-CONTAINER
+          set -euo pipefail
+          # An imported rootfs has no pacman trust database, and populating the wrong keyring leaves
+          # pacman refusing every mirror: Arch and Arch Linux ARM sign with different keys.
+          if [ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]; then
+            pacman-key --init
+            if [ -f /usr/share/pacman/keyrings/archlinuxarm.gpg ]; then
+              pacman-key --populate archlinuxarm
+            else
+              pacman-key --populate archlinux
+            fi
+          fi
+          # makepkg needs two things a base system does not carry: fakeroot, because makepkg refuses to run
+          # as root, and debugedit, which it uses to record sources. A package built without the tools of
+          # the distribution that owns the format is not a package pacman will accept, so install them.
+          pacman -Sy --noconfirm --needed fakeroot debugedit > /dev/null
+          useradd -m builder
+          chown -R builder /pkg
+          su builder -c "cd /pkg && makepkg -f --noconfirm --nodeps --skipchecksums"
+          # The runner user is not the uid builder has inside here, so hand the result back in a mode the
+          # step can move: a rootless mv of a file in a directory owned by someone else is a permission
+          # error, and the artifact would silently not exist.
+          chmod -R a+rwX /pkg
+          CONTAINER
           docker run --rm -v "$work:/pkg" -w /pkg "$image" bash /pkg/container.sh
           mv "$work"/*.pkg.tar.zst artifacts/
           ls -l artifacts/
