@@ -15,17 +15,18 @@ get and how to tell whether a change worked.
 
 ## 1. Get the artifact
 
-From the [releases page](https://github.com/haplopeart/PS7_ISE/releases), or:
+The build under test is **[v2.2.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)**. From
+the [releases page](https://github.com/haplopeart/PS7_ISE/releases), or:
 
 ```sh
-gh release download <version> --pattern '*linux-x64*' --pattern '*.deb'   # Linux
-gh release download <version> --pattern '*macos-arm64*'                   # macOS
+gh release download v2.2.0 --pattern '*linux-x64*' --pattern '*.deb'   # Linux
+gh release download v2.2.0 --pattern '*osx-arm64*'                     # macOS
 ```
 
 | Platform | File | Built against |
 | --- | --- | --- |
 | Linux x64 | `ps7ise_<version>_amd64.deb`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
-| macOS Apple Silicon | `PS7ISE-<version>-macos-arm64.tar.gz` | the `macos-15` runner; **has never been run by anyone** |
+| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; **has never been run by anyone** |
 
 If a job shows `cancelled` in the Actions tab with no log at all, it never got a runner: re-run the
 job rather than changing anything. That is queue capacity, not a broken build.
@@ -69,8 +70,8 @@ The artifact is a folder with a bare executable: there is no `.app` bundle yet, 
 Terminal, and the download carries a quarantine flag that stops it running:
 
 ```sh
-tar -xzf PS7ISE-<version>-macos-arm64.tar.gz
-cd PS7ISE-<version>-macos-arm64
+tar -xzf PS7ISE-<version>-osx-arm64.tar.gz
+cd PS7ISE-<version>-osx-arm64
 xattr -dr com.apple.quarantine .
 ./PS7_ISE
 ```

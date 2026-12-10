@@ -169,12 +169,13 @@ download carries the quarantine flag, and an unnotarised binary gives Gatekeeper
 check. After unpacking:
 
 ```sh
-xattr -dr com.apple.quarantine PS7ISE-<version>-macos-arm64
+xattr -dr com.apple.quarantine PS7ISE-<version>-osx-arm64
 ```
 
-or right-click the program and choose Open, which records the same one-off approval. A Developer
+Then start it from this folder in a terminal - `./PS7_ISE` - because there is no `.app` bundle yet,
+so right-click → Open has nothing to act on and no icon appears in Launchpad. A Developer
 ID certificate plus notarisation is the real fix; it is waiting until there is a macOS build
-someone has actually run, which is the same position Windows is in above.
+someone has actually run.
 
 ### Linux
 
