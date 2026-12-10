@@ -37,6 +37,19 @@ its own folder, uninstall entry and shortcuts, so it never replaces a normal ins
 used there deliberately as a trial: it is not LTS and has had no patches, so `Test` is not merged
 into `main`.
 
+## Linux and macOS: 2.2.0 pre-release
+
+The same front end now builds and runs on Linux (Wayland) and macOS (Apple Silicon). The
+**[v2.2.0 pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** carries a `.deb`
+and a tarball for Linux, a tarball for macOS, and the Windows installer, each built on that
+platform's own runner.
+
+Neither new build is signed or notarised: on macOS, run `xattr -dr com.apple.quarantine` on the
+extracted folder before the first launch, and start it from a terminal — there is no `.app` bundle
+yet. Both are looking for testers: [`docs/testing/cross-platform.md`](docs/testing/cross-platform.md)
+is the checklist, and [`PLATFORMS.md`](PLATFORMS.md) lists what is still Windows-only in the code and
+why.
+
 ## What the script pane does
 
 | Feature | How |
@@ -388,6 +401,26 @@ its payload is read-only at `/app/lib/ps7ise`.
 MIT.
 
 ## Changelog
+
+### 2.2.0
+Linux and macOS, built and packaged by CI, and background jobs on every platform.
+
+- **Linux (Wayland) and macOS (Apple Silicon)**: the same iced front end builds and runs on both. No
+  X11 fallback is supported or tested. The macOS build is unsigned and unnotarised and has no `.app`
+  bundle yet, so it starts from a terminal after `xattr -dr com.apple.quarantine`.
+- **Packaging**: `build.ps1 -Package` writes a tarball on every platform and a `.deb` on Linux. The
+  `.deb` has no maintainer scripts at all - it touches no accounts, groups or services - and its
+  glibc floor is the build machine's, read from `ldd --version`. A flatpak manifest is in
+  `packaging/flatpak/`.
+- **CI**: `.github/workflows/build.yml` builds the three platforms on a tag push and attaches one
+  artifact set per OS to a release. The Linux job names `ubuntu-24.04` rather than following
+  `ubuntu-latest`, because the artifact's glibc floor is whatever built it.
+- **Background jobs**: `enable-jobs.ps1` / `.sh` ride inside the payload and fill a job host in from
+  the user's own PowerShell install - this ships no Microsoft application files - then prove it with
+  a real `Start-Job` and undo themselves. The engine now points `DOTNET_ROOT` at the shared runtime it
+  finds, so jobs work from a desktop launcher and not only from a terminal.
+- **`ForEach-Object -Parallel`**, the background mechanism that needs no second PowerShell, is covered
+  by three new checks in the engine's protocol gate (76 on Windows, 68 on Linux).
 
 ### 2.1.3
 Engine update and a clean first tab.
