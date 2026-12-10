@@ -1,11 +1,11 @@
 [package]
 name = "powershell_ise_clone"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/haplopeart/PS7_ISE"
 authors = ["haplopeart"]
-description = "An open-source PowerShell ISE that hosts PowerShell 7 — cross-platform"
+description = "An open-source PowerShell ISE that hosts PowerShell 7 - cross-platform"
 
 [[bin]]
 name = "PS7_ISE"
@@ -18,6 +18,10 @@ syntect = { version = "5", default-features = false, features = ["default-onig"]
 two-face = { version = "0.5", features = ["syntect-onig"] }
 spellbook = "0.4"
 rfd = "0.18.0"
+# The settings file's reader. It is not a dependency this application carries: iced's `svg` feature
+# already pulls it in through usvg, so reading XML costs nothing to ship. The writing is done by hand
+# in src/settings.rs, for the reason recorded there.
+roxmltree = "0.20"
 
 [profile.release]
 opt-level = 2

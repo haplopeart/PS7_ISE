@@ -56,7 +56,7 @@ why.
 | --- | --- |
 | Toolbar and menus | Icon buttons with tooltips, and a File / Edit / Debug / View / Help menu bar with the v1 items; rows the current state refuses (a resume while running, say) are greyed |
 | Run Selection | `F8` or the toolbar: the selection goes to the prompt as typed lines, or the whole script when nothing is selected |
-| Tabs and files | **New / Open / Save** icons, `+` and `x` on the tab strip. Each tab keeps its own undo history. Closing a tab with unsaved changes asks first. `PS7_ISE.exe demo.ps1` opens that file at startup |
+| Tabs and files | **New / Open / Save** icons, `+` and `x` on the tab strip. Each tab keeps its own undo history. Closing a tab with unsaved changes asks first. `PS7_ISE.exe demo.ps1` opens that file at startup. Below a divider, **File** lists the five scripts you opened or saved most recently, newest first, and remembers them between runs ([settings](#settings)) |
 | Syntax highlighting | PowerShell grammar (two-face/syntect), recolored with the theme |
 | Copy / paste / undo | Standard keys (`Ctrl+C/X/V`, `Ctrl+Z/Y`, `Ctrl+A`), plus mouse selection and context-free drag |
 | Find and replace | `Ctrl+F` finds, `Ctrl+H` adds the replace field; `1/1`-style counter, `R→` replaces the current match, `R⇂` replaces all |
@@ -248,6 +248,34 @@ on the newest .NET it supports; a brand new minor is deliberately left alone unt
 a few patches (`7.7.0` is skipped for now, on the grounds that Microsoft finds bugs faster than
 anyone else does).
 
+## Settings
+
+The application keeps one small file, and it is XML, because a PowerShell user opens this file to
+look at it or fix it:
+
+| Platform | Path |
+| --- | --- |
+| Windows | `%APPDATA%\ps7ise\settings.xml` |
+| macOS | `~/Library/Application Support/ps7ise/settings.xml` |
+| Linux | `$XDG_CONFIG_HOME/ps7ise/settings.xml`, or `~/.config/ps7ise/settings.xml` |
+
+It holds the File menu's list of recently opened and saved scripts - the last five, newest first -
+and nothing else yet:
+
+```xml
+<PS7ISESettings version="1">
+    <MostRecentlyUsed>
+        <File path="M:\GitHub\PS7_ISE\build.ps1" />
+        <File path="M:\GitHub\PS7_ISE\engine-protocol-test.ps1" />
+    </MostRecentlyUsed>
+</PS7ISESettings>
+```
+
+Edit it while the application is closed, since a running one overwrites it. Deleting the file is
+safe: the next run starts with an empty list. A file that is not readable XML is treated the same
+way rather than refused at launch, and what a path cannot be is one that is not valid UTF-8, which
+no file dialog can hand over anyway.
+
 ## How it works
 
 ```
@@ -402,6 +430,17 @@ its payload is read-only at `/app/lib/ps7ise`.
 MIT.
 
 ## Changelog
+
+### 2.3.0
+The File menu remembers the last five scripts.
+
+- **Most recently used**: below a divider, **File** lists the five scripts you opened or saved last,
+  newest first, with the whole path on each row, because two `Get-Data.ps1` files are only told apart
+  by their folder. Clicking a row opens it and moves it to the top. A script opened by double-clicking
+  it counts too.
+- **A settings file**: that list is kept in `settings.xml` ([Settings](#settings)) under the platform's
+  own configuration folder, in XML with comments so it can be read and fixed by hand. Nothing about it
+  can fail a launch - a missing, malformed or unwritable file is an empty list plus a line on stderr.
 
 ### 2.2.0
 Linux and macOS, built and packaged by CI, and background jobs on every platform.

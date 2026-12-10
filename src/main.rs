@@ -17,9 +17,10 @@ mod debug;
 mod engine;
 mod icons;
 mod menu;
+mod settings;
 mod spell;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -81,6 +82,11 @@ struct App {
     theme: Theme,
     // Menus and panes (the v1 menu bar, rebuilt on iced widgets).
     open_menu: Option<usize>,
+    /// The File menu's history, newest first, kept between runs.
+    mru: Vec<String>,
+    /// Where that history is written. A field rather than `settings::file()` at every call, so a test
+    /// can point it at its own folder instead of editing the developer's settings.
+    settings_file: Option<PathBuf>,
     show_script: bool,
     show_console: bool,
     // Commands column: the v1 right-hand pane over the `commands` store.
@@ -242,6 +248,9 @@ enum Message {
     FileOpen,
     FileSave,
     FileSaveAs,
+    /// A path from the File menu's most-recently-used list. The path is carried with the row rather
+    /// than indexed, so a menu rebuilt between opening and clicking cannot open the wrong file.
+    MruOpen(String),
     TabSelected(usize),
     TabClose(usize),
     // The native dialogs run off the update thread (see dialog_* handlers):
@@ -309,6 +318,7 @@ impl App {
             .nth(1)
             .map(PathBuf::from)
             .and_then(|p| std::fs::read_to_string(&p).ok().map(|text| (p, text)));
+        let startup_path = startup.as_ref().map(|(path, _)| path.clone());
         let tabs = vec![match startup {
             Some((path, text)) => Tab::new(&text, Some(path)),
             None => Tab::new("", None),
@@ -342,6 +352,20 @@ impl App {
             tab.editor.set_theme(from_iced_theme(&theme));
         }
 
+        // The File menu's history, with this run's startup file already at the top: opening a script
+        // by double-clicking it is exactly the thing worth remembering.
+        let settings_file = settings::file();
+        let mut mru = settings_file
+            .as_ref()
+            .map(|path| settings::load(path))
+            .unwrap_or_default();
+        if let Some(path) = startup_path {
+            settings::remember(&mut mru, &path);
+            if let Some(file) = &settings_file {
+                settings::save(file, &mru);
+            }
+        }
+
         (
             Self {
                 tabs,
@@ -365,6 +389,8 @@ impl App {
                 completion_retry: 0,
                 theme,
                 open_menu: None,
+                mru,
+                settings_file,
                 show_script: true,
                 show_console: true,
                 show_commands: false,
@@ -435,20 +461,30 @@ impl App {
     /// the two can never disagree. Rows with `None` are shown greyed - the
     /// action exists but the current state refuses it, which is what v1's
     /// enabled/disabled menu items said.
-    fn menu_table(&self) -> Vec<(&'static str, Vec<(&'static str, Option<Message>)>)> {
+    fn menu_table(&self) -> Vec<(&str, Vec<(&str, Option<Message>)>)> {
         let paused = self.debug.stop.is_some();
+        let mut file: Vec<(&str, Option<Message>)> = vec![
+            ("New Script\tCtrl+N", Some(Message::FileNew)),
+            ("Open Script...\tCtrl+O", Some(Message::FileOpen)),
+            ("Save Script\tCtrl+S", Some(Message::FileSave)),
+            ("Save Script As...\tCtrl+Shift+S", Some(Message::FileSaveAs)),
+            ("Close Script\tCtrl+W", Some(Message::TabClose(self.current))),
+            ("Exit", Some(Message::Exit)),
+        ];
+        if !self.mru.is_empty() {
+            // The scripts from the last runs, newest first, under a row with no action: an item with
+            // nothing to do is drawn greyed and inert, which reads as the divider without the
+            // dropdown growing a concept for one. The label is the whole path, because two scripts
+            // called `Get-Data.ps1` are only told apart by the folder they live in.
+            file.push(("", None));
+            file.extend(
+                self.mru
+                    .iter()
+                    .map(|path| (path.as_str(), Some(Message::MruOpen(path.clone())))),
+            );
+        }
         vec![
-            (
-                "File",
-                vec![
-                    ("New Script\tCtrl+N", Some(Message::FileNew)),
-                    ("Open Script...\tCtrl+O", Some(Message::FileOpen)),
-                    ("Save Script\tCtrl+S", Some(Message::FileSave)),
-                    ("Save Script As...\tCtrl+Shift+S", Some(Message::FileSaveAs)),
-                    ("Close Script\tCtrl+W", Some(Message::TabClose(self.current))),
-                    ("Exit", Some(Message::Exit)),
-                ],
-            ),
+            ("File", file),
             (
                 "Edit",
                 vec![
@@ -621,7 +657,9 @@ impl App {
             Message::FileOpen => dialog_open(),
 
             Message::DialogOpened(Some(path)) => {
-                self.open_path(path);
+                if self.open_path(path.clone()) {
+                    self.note_path(&path);
+                }
                 Task::none()
             }
 
@@ -629,7 +667,9 @@ impl App {
 
             Message::FileSave => match self.tab().path.clone() {
                 Some(path) => {
-                    self.save_current(&path);
+                    if self.save_current(&path) {
+                        self.note_path(&path);
+                    }
                     Task::none()
                 }
                 None => self.save_as(),
@@ -638,11 +678,23 @@ impl App {
             Message::FileSaveAs => self.save_as(),
 
             Message::DialogSaveAs(Some(path)) => {
-                self.save_current(&path);
+                if self.save_current(&path) {
+                    self.note_path(&path);
+                }
                 Task::none()
             }
 
             Message::DialogSaveAs(None) => Task::none(),
+
+            Message::MruOpen(path) => {
+                // Clicking the top row again is the ordinary case: open_path focuses the tab that is
+                // already showing the file, and note_path puts the row back at the top of the menu.
+                let path = PathBuf::from(path);
+                if self.open_path(path.clone()) {
+                    self.note_path(&path);
+                }
+                Task::none()
+            }
 
             Message::TabSelected(i) => {
                 if i < self.tabs.len() {
@@ -1357,8 +1409,10 @@ impl App {
         self.completion_retry = 0;
     }
 
-    /// Show `path` in a tab, focusing the existing tab if it is open already.
-    fn open_path(&mut self, path: PathBuf) {
+    /// Show `path` in a tab, focusing the existing tab if it is open already. True when the file is
+    /// in a tab afterwards - which is what decides whether it belongs in the File menu's history: a
+    /// name that could not be read should not become a row the user has to explain.
+    fn open_path(&mut self, path: PathBuf) -> bool {
         if let Some(i) = self
             .tabs
             .iter()
@@ -1366,7 +1420,7 @@ impl App {
         {
             self.current = i;
             self.on_tab_switch();
-            return;
+            return true;
         }
         match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -1374,12 +1428,17 @@ impl App {
                 self.current = self.tabs.len() - 1;
                 self.on_tab_switch();
                 self.status = format!("Opened {}", path.display());
+                true
             }
-            Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
+            Err(e) => {
+                self.status = format!("Could not open {}: {e}", path.display());
+                false
+            }
         }
     }
 
-    fn save_current(&mut self, path: &PathBuf) {
+    /// Write the current buffer to `path`. True when it is on disk, for the same reason.
+    fn save_current(&mut self, path: &PathBuf) -> bool {
         let text = self.tab().editor.content();
         match std::fs::write(path, &text) {
             Ok(()) => {
@@ -1387,8 +1446,22 @@ impl App {
                 tab.path = Some(path.clone());
                 tab.saved_hash = content_hash(&text);
                 self.status = format!("Saved {}", path.display());
+                true
             }
-            Err(e) => self.status = format!("Could not save {}: {e}", path.display()),
+            Err(e) => {
+                self.status = format!("Could not save {}: {e}", path.display());
+                false
+            }
+        }
+    }
+
+    /// Add a script the user has just opened or saved to the File menu's history and write the list
+    /// out. Deliberately not inside `open_path` and `save_current`: those are driven directly by
+    /// tests, which have no business editing the developer's own settings file.
+    fn note_path(&mut self, path: &Path) {
+        settings::remember(&mut self.mru, path);
+        if let Some(file) = &self.settings_file {
+            settings::save(file, &self.mru);
         }
     }
 
@@ -2390,6 +2463,50 @@ mod tests {
         assert_eq!(app.tabs.len(), 2, "the open file must not duplicate");
         assert_eq!(app.current, 1, "reopening focuses the existing tab");
         std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn the_file_menu_offers_the_last_five_scripts_and_opens_the_one_you_click() {
+        let (mut app, _) = App::new();
+        // The app writes its history to this file rather than to %APPDATA%, which is why the path is
+        // a field on App and not a call at each use.
+        let settings = test_path("mru-settings.xml");
+        app.settings_file = Some(settings.clone());
+        app.mru.clear();
+
+        let mut paths = Vec::new();
+        for i in 0..6 {
+            let path = test_path(&format!("mru{i}.ps1"));
+            std::fs::write(&path, "# one\n").unwrap();
+            app.note_path(&path);
+            paths.push(path);
+        }
+
+        let rows: Vec<String> = app.menu_table()[0]
+            .1
+            .iter()
+            .filter_map(|(_, action)| match action {
+                Some(Message::MruOpen(path)) => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows.len(), settings::LIMIT, "five rows, no more");
+        assert_eq!(rows[0], paths[5].to_str().unwrap(), "newest first");
+
+        let _ = app.update(Message::MruOpen(
+            paths[2].to_string_lossy().into_owned(),
+        ));
+        assert_eq!(app.tab().path.as_deref(), Some(paths[2].as_path()));
+        assert_eq!(
+            settings::load(&settings)[0],
+            paths[2].to_str().unwrap(),
+            "the row that was clicked is the newest when the menu is next built"
+        );
+
+        for path in paths {
+            std::fs::remove_file(path).ok();
+        }
+        std::fs::remove_file(&settings).ok();
     }
 
     #[test]
