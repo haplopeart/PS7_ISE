@@ -2,6 +2,13 @@
 
 ## PowerShell version policy
 
+**This is the `Test` branch.** It runs `7.7.1` on `net11.0` as front end `2.4.0`, in a pre-release that
+installs to `C:\Program Files\HCW\PS7ISE-Test` with its own Add/Remove Programs entry and shortcuts,
+beside a release rather than on top of it. Do not "correct" these versions back to what `main` carries,
+and do not merge this branch into `main`: 7.7 reaches the release line by `main` raising its own
+`<PowerShellVersion>` once this pre-release has been run on all three platforms, which keeps the
+release line's history free of a test branch's commits. Everything else in this file applies to both.
+
 - Ship the **newest stable PowerShell 7 on its newest supported .NET**. The release line (`main`) is
   `7.6.11` on `net10.0` (.NET 10) - LTS - until the 7.7 pre-release has been run on all three
   platforms. Do not drop to an older framework to make a build easier.

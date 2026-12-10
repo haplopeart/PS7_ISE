@@ -1,4 +1,4 @@
-; PS7 ISE installer - TEST BUILD (Test branch): packages the PowerShell 7.7.0 engine
+; PS7 ISE installer - TEST BUILD (Test branch): packages the PowerShell 7.7.1 engine
 ; Build with: .\build.ps1 -SelfContained -OutDir dist-setup -Installer -SkipVersionBump
 ; Target: C:\Program Files\HCW\PS7ISE-Test
 ;
@@ -7,7 +7,7 @@
 ; in beside a 7.6.11 install instead of on top of it.
 
 ; General settings
-Name "PS7 ISE (PowerShell 7.7.0 engine)"
+Name "PS7 ISE (PowerShell 7.7.1 engine)"
 OutFile "PS7ISE-Test-Setup.exe"
 InstallDir "$PROGRAMFILES64\HCW\PS7ISE-Test"
 RequestExecutionLevel admin
@@ -41,9 +41,9 @@ RequestExecutionLevel admin
 !define FILEVERSION "${VERSION}.0"
 VIProductVersion "${FILEVERSION}"
 VIAddVersionKey /LANG=1033 "CompanyName" "HCW"
-VIAddVersionKey /LANG=1033 "FileDescription" "PS7 ISE test installer - PowerShell 7.7.0 engine"
+VIAddVersionKey /LANG=1033 "FileDescription" "PS7 ISE test installer - PowerShell 7.7.1 engine"
 VIAddVersionKey /LANG=1033 "FileVersion" "${FILEVERSION}"
-VIAddVersionKey /LANG=1033 "ProductName" "PS7 ISE (PowerShell 7.7.0 engine)"
+VIAddVersionKey /LANG=1033 "ProductName" "PS7 ISE (PowerShell 7.7.1 engine)"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT"
 
@@ -82,10 +82,10 @@ Section "Install"
 
     ; Create a start menu shortcut
     CreateDirectory "$SMPROGRAMS\HCW"
-    CreateShortCut "$SMPROGRAMS\HCW\PS7 ISE (PS 7.7.0 Test).lnk" "$INSTDIR\PS7_ISE.exe"
+    CreateShortCut "$SMPROGRAMS\HCW\PS7 ISE (PS 7.7.1 Test).lnk" "$INSTDIR\PS7_ISE.exe"
 
     ; Create a desktop shortcut (optional)
-    CreateShortCut "$DESKTOP\PS7 ISE (PS 7.7.0 Test).lnk" "$INSTDIR\PS7_ISE.exe"
+    CreateShortCut "$DESKTOP\PS7 ISE (PS 7.7.1 Test).lnk" "$INSTDIR\PS7_ISE.exe"
 
     ; Add to PATH so PS7_ISE.exe can be run from anywhere
     ; Only if the user wants it — not adding by default.
@@ -107,7 +107,7 @@ Section "Install"
     SetRegView 64
 
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PS7ISE-Test" \
-        "DisplayName" "PS7 ISE (PowerShell 7.7.0 engine)"
+        "DisplayName" "PS7 ISE (PowerShell 7.7.1 engine)"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PS7ISE-Test" \
         "UninstallString" '"$INSTDIR\uninstall.exe"'
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PS7ISE-Test" \
@@ -140,12 +140,12 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\runtimes"
     RMDir "$INSTDIR"
     IfFileExists "$INSTDIR\*.*" 0 +2
-        MessageBox MB_OK "PS7 ISE (PowerShell 7.7.0 engine) has been uninstalled.$\r$\n$\r$\nSome files were left in $INSTDIR, so the folder was kept. Delete it if you do not need what is in it."
+        MessageBox MB_OK "PS7 ISE (PowerShell 7.7.1 engine) has been uninstalled.$\r$\n$\r$\nSome files were left in $INSTDIR, so the folder was kept. Delete it if you do not need what is in it."
 
     ; Remove shortcuts
-    Delete "$SMPROGRAMS\HCW\PS7 ISE (PS 7.7.0 Test).lnk"
+    Delete "$SMPROGRAMS\HCW\PS7 ISE (PS 7.7.1 Test).lnk"
     RMDir "$SMPROGRAMS\HCW"
-    Delete "$DESKTOP\PS7 ISE (PS 7.7.0 Test).lnk"
+    Delete "$DESKTOP\PS7 ISE (PS 7.7.1 Test).lnk"
 
     ; Remove registry entries. Both views: an install by an older build put the entry in
     ; WOW6432Node, a current one puts it in the native 64-bit key, and whichever this machine

@@ -132,7 +132,9 @@ jobs:
           $v = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
           # makensis writes to the repository root; the release should say which version and
           # architecture the file is, the way the tarballs and the .deb already do.
-          Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe")
+          # Test's installer is named PS7ISE-Test-Setup.exe by design: it installs beside a release
+          # rather than on top of it (PS7ISE-Installer.nsi). The artifact says the same thing.
+          Move-Item PS7ISE-Test-Setup.exe (Join-Path artifacts "PS7ISE-$v-test-win-x64-Setup.exe")
 
       - uses: actions/upload-artifact@v4
         with:
