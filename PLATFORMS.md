@@ -20,7 +20,7 @@ verification.
 | File dialogs | the shell's own | XDG portal, zenity fallback | `NSOpenPanel` |
 | Confirm/warn dialogs | the shell's own | **zenity** — there is no portal API for these | native |
 | Elevation (the shield button) | UAC via `runas` | says it is a Windows feature | same |
-| Status | shipped, installed, run | builds, installs, runs (tested under WSLg) | builds in CI, never run |
+| Status | shipped, installed, run | shipped, installed, run — under WSLg first, then on real hardware since 2.2.0 | shipped since 2.3.0, run by hand on Apple Silicon; unsigned |
 
 `pwsh ./build.ps1`, not `./build.ps1`, off Windows: a copy that crosses a filesystem boundary
 loses its executable bit, and `bash` will say *Permission denied* about a script that is fine.
@@ -137,6 +137,49 @@ short because everything above already covers the engine.
    fail-safe (nothing is discarded) and equally silent.
 7. F1 opens a browser (`xdg-open` / `open` off Windows).
 8. Debug: a line breakpoint stops, variables show, step over and continue work.
+9. File → lists the five scripts opened or saved most recently, newest first, and clicking a row opens
+   it and moves it to the top. The list survives a restart; it lives in `settings.xml` (README:
+   *Settings*), so deleting that file is how you get back to an empty menu.
+
+## Packaging, per platform
+
+One rule covers every Linux format, and it is the glibc floor: a binary linked against a newer glibc
+references symbols an older one does not have, and no package format can widen that. Everything CI
+builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Fedora 38+, RHEL 9, openSUSE Leap 16
+and current Arch, and refuses to start on anything older. Widening a format's reach means building
+that format on an older base, which is why each one belongs in its **own distro container** rather
+than on the shared runner with extra tools bolted on:
+
+| Format | Tool | What it wants that the `.deb` does not |
+| --- | --- | --- |
+| `.deb` | `dpkg-deb` | — (already shipped; no maintainer scripts) |
+| `.rpm` | `rpmbuild` | `Requires:` written by hand or generated from the file list; `%{_bindir}` layout. RPM cannot express a floor the way `libc6 (>= 2.39)` does, so the build machine's glibc belongs in the release notes instead |
+| `.pkg.tar.zst` (Arch) | `bsdtar` + `zstd` | a `.PKGINFO` at the root with **Arch package names** (`vulkan-icd-loader`, not `libvulkan1`). `makepkg` is not on a non-Arch box, so the archive is assembled directly; the cheaper thing long-run is a `PKGBUILD` in the AUR, which gets rebuilt when glibc moves |
+| `.AppImage` | `appimagetool`, `mksquashfs` | a `.desktop` file and an icon inside the image. `linuxdeploy` to gather libraries is unnecessary here, because the payload already carries the .NET runtime. FUSE is not everywhere (WSL, minimal containers, most CI) — AppImage runs without it via `--appimage-extract-and-run`, which the notes should say |
+
+Verifying any of them without a GUI is the trick already used on every platform: **install the package
+inside its own container, then run `engine-protocol-test.ps1` against the installed payload**. That
+proves files landed where the package said they would and that the engine really starts, with no window
+involved. Whether the window appears is the smoke checklist's job, on real hardware.
+
+WSL has no part in *building* any of it: GitHub's Linux runners are real Linux, and a distro container
+gives the exact glibc and package-manager behaviour wanted. WSL distros are useful for hands-on testing
+from a Windows box, and the traps there are listed above (WSLg's compositor socket, `/dev/dri` group
+membership, and FUSE for an AppImage).
+
+**macOS.** A `.dmg` with a drag-to-`Applications` target does **not** need an Apple Developer ID: a disk
+image is a container (`hdiutil create`) and a `.app` bundle is a directory layout with an `Info.plist`,
+so both are free and could ship today. What a Developer ID ($99/yr) plus notarisation buys is the
+removal of one step - without it Gatekeeper still blocks a first launch of anything that arrived with
+the quarantine flag. Two things make a bundle more than a rename of the tarball:
+
+- The front end looks for the engine at `current_exe().parent()` (`src/main.rs`), so a bundle must
+  either carry the engine inside `Contents/MacOS/` beside the executable, or teach that lookup to look
+  in `Contents/Resources/`.
+- `enable-jobs.sh` writes into the payload folder. `/Applications` is not writable by a normal user, so
+  a bundled install there cannot enable background jobs without `sudo`, while the same app in
+  `~/Applications` - which macOS honours, and which appears in Launchpad - can. That is a packaging
+  decision, not a bug, and it should be made before a `.dmg` is offered.
 
 ## Rules for this work
 

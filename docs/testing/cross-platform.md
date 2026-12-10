@@ -15,18 +15,23 @@ get and how to tell whether a change worked.
 
 ## 1. Get the artifact
 
-The build under test is **[v2.2.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)**. From
-the [releases page](https://github.com/haplopeart/PS7_ISE/releases), or:
+The build under test is **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** — the
+first release that exists for all three platforms at once. From the
+[releases page](https://github.com/haplopeart/PS7_ISE/releases), or:
 
 ```sh
-gh release download v2.2.0 --pattern '*linux-x64*' --pattern '*.deb'   # Linux
-gh release download v2.2.0 --pattern '*osx-arm64*'                     # macOS
+gh release download v2.3.0 --pattern '*linux-x64*' --pattern '*.deb'   # Linux
+gh release download v2.3.0 --pattern '*osx-arm64*'                     # macOS
 ```
 
 | Platform | File | Built against |
 | --- | --- | --- |
 | Linux x64 | `ps7ise_<version>_amd64.deb`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
-| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; **has never been run by anyone** |
+| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; run by hand on Apple Silicon since 2.3.0, unsigned |
+
+The **[v2.2.0 pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** is the build
+those first macOS and Linux reports were made against. It is superseded: install 2.3.0, which adds the
+File menu's list of recent scripts and changes nothing else on those platforms.
 
 If a job shows `cancelled` in the Actions tab with no log at all, it never got a runner: re-run the
 job rather than changing anything. That is queue capacity, not a broken build.
@@ -103,6 +108,7 @@ Do it from a **terminal** so any output the app writes on stderr is in front of 
 | 8 | F1 | Opens a browser. |
 | 9 | Debug: click a gutter, `F5` | The breakpoint stops, variables show, step over and continue work. |
 | 10 | Theme: View menu | Dark and light both render legibly, including the console colours. |
+| 11 | File → recent scripts | The scripts you opened or saved are listed below the divider, newest first, and clicking one opens it. Restart the app: the list is still there. It is kept in `settings.xml` — `%APPDATA%\ps7ise\` on Windows, `~/Library/Application Support/ps7ise/` on macOS, `~/.config/ps7ise/` (or `$XDG_CONFIG_HOME`) on Linux — and a package install does not touch it, so an upgrade keeps it and a removal leaves it behind. |
 
 Steps 1–4 are the showstoppers. 5–8 are Beta-blockers on the platform you are on if the prerequisite
 (a portal, zenity, `xdg-open`) is installed and it still fails. 9–10 are defects to record, not

@@ -2,23 +2,31 @@
 
 ## PowerShell version policy
 
-- Ship the **newest stable PowerShell 7 on its newest supported .NET**, currently
-  `7.6.11` on `net10.0` (.NET 10). Do not drop to an older framework to make a build
-  easier.
-- **Do not chase a release on the day it lands.** A fresh minor release stays unpicked
-  until it has had patches: `7.7.0` is deliberately deferred, it goes in a later build
-  once Microsoft has shipped fixes for it.
-- The single source of truth is `<PowerShellVersion>` in
-  `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it
-  means also setting `<TargetFramework>` to the framework that release is built for
-  (`net8.0` for 7.4, `net9.0` for 7.5, `net10.0` for 7.6, `net11.0` for 7.7 - the 7.7.0
-  SDK package targets `net11.0` only, it will not restore against `net10.0`) - a mismatch
-  is a restore error, not a warning. Nothing else in the app names a version: `build.ps1`
-  finds the module folder by pattern.
+- Ship the **newest stable PowerShell 7 on its newest supported .NET**. The release line (`main`) is
+  `7.6.11` on `net10.0` (.NET 10) - LTS - until the 7.7 pre-release has been run on all three
+  platforms. Do not drop to an older framework to make a build easier.
+- **Do not chase a release on the day it lands.** A fresh minor stays unpicked until it has had
+  patches. `7.7.0` had none when it appeared; `7.7.1` is the first patched build of that minor, so it
+  is the one worth adopting - and it goes to the `Test` branch first, which carries it as front end
+  `2.4.0` in a pre-release, before `main` takes it.
+- The engine's version is `<PowerShellVersion>` in
+  `PowerShellEngineHost\PowerShellEngineHost\PowerShellEngineHost.csproj`. Bumping it means also
+  setting `<TargetFramework>` to the framework that release is built for (`net8.0` for 7.4, `net9.0`
+  for 7.5, `net10.0` for 7.6, `net11.0` for 7.7 - the 7.7 SDK package targets `net11.0` only, it will
+  not restore against `net10.0`) - a mismatch is a restore error, not a warning. Nothing else names a
+  PowerShell version: `build.ps1` finds the module folder by pattern, and the workflow reads the SDK
+  generation out of `<TargetFramework>` rather than naming one.
+- The **application's** version is `[package] version` in `Cargo.toml`, and that is what a release is
+  named by: CI refuses to build a tag whose number disagrees with it, so `v2.3.0` requires
+  `version = "2.3.0"`. The number must be plain digits - the comparison reads the numeric prefix only,
+  so `v2.3.1-rc1` fails the check rather than matching `2.3.1`. Mark a build pre-release on the
+  release itself, not in the version string. `build.ps1` raises the patch number unless
+  `-SkipVersionBump`, which is what a tagged build must use (and what CI passes).
 - After a bump, `.\build.ps1`. `dist\` is **not tracked** on this branch: it holds the payload
   for the machine that built it, and the app now targets three platforms, so a committed copy
   would be a payload two thirds of clones cannot run. CI builds one per OS and attaches each
-  to the release.
+  to the release. Merging into a branch that still tracks `dist\` deletes it, which is the intent;
+  say so in the merge rather than restoring it.
 - `-Package` writes `artifacts\` (also untracked): a tarball on every platform, plus a `.deb`
   on Linux. The Windows installer is a separate switch, `-Installer`, and is **not** tracked
   either: `PS7ISE-Setup.exe` is a 48 MB build product and a release attaches one copy of it.

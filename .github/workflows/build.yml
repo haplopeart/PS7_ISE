@@ -61,12 +61,26 @@ jobs:
           }
           "Version $declared matches $env:GITHUB_REF_NAME"
 
+      - name: Which .NET the engine needs
+        shell: pwsh
+        id: tfm
+        # The engine's <TargetFramework> decides which SDK can build it - a mismatch is a restore
+        # error, not a warning - and the branches disagree on purpose (main is net10.0 with PowerShell
+        # 7.6.x, Test is net11.0 with 7.7.x). Reading it here keeps the number in one file instead of
+        # two that must never drift.
+        run: |
+          $csproj = 'PowerShellEngineHost/PowerShellEngineHost/PowerShellEngineHost.csproj'
+          $tfm = ([regex]::Match((Get-Content $csproj -Raw), '<TargetFramework>(net\d+\.\d+)</TargetFramework>')).Groups[1].Value
+          if (-not $tfm) { throw "no <TargetFramework> found in $csproj" }
+          "version=$($tfm.Substring(3)).x" >> $env:GITHUB_OUTPUT
+          "Engine targets $tfm, so installing the $(($tfm.Substring(3))) SDK"
+
       - uses: actions/setup-dotnet@v4
         with:
-          # The engine targets net10.0 (PowerShell 7.6.x), so it needs an SDK of that generation
-          # whichever others happen to be preinstalled. Before the toolchain steps below, because
-          # linux-toolchain-setup.sh verify reports what is missing and dotnet is not meant to be.
-          dotnet-version: '10.0.x'
+          # Whatever generation the engine targets, whichever others happen to be preinstalled.
+          # Before the toolchain steps below, because linux-toolchain-setup.sh verify reports what is
+          # missing and dotnet is not meant to be.
+          dotnet-version: ${{ steps.tfm.outputs.version }}
 
       - name: Toolchain (Linux)
         if: runner.os == 'Linux'

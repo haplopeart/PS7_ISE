@@ -16,39 +16,46 @@ as the 1.x front-end.
 
 ![The same window in light mode](docs/v2-light.png)
 
-## Test build: PowerShell 7.7.0 engine
+## Releases
 
-The release line stays on the LTS engine. A **test build on the [`Test`
-branch](https://github.com/haplopeart/PS7_ISE/tree/Test)** runs the same app on the newer
-PowerShell 7.7.0, for anyone who wants 7.7 behaviour before it becomes the default.
+**[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** is the release for all three
+platforms. Every artifact is built on its own platform's runner — the .NET apphost and the Rust binary
+are not portable — and every one is self-contained, so nothing has to be installed first:
+
+| Platform | Artifact | How it lands |
+| --- | --- | --- |
+| Windows x64 | `PS7ISE-2.3.0-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.0-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Linux x64 | `ps7ise_2.3.0_amd64.deb` | `sudo apt install ./ps7ise_2.3.0_amd64.deb`. No maintainer scripts at all: it touches no accounts, groups or services |
+| Linux x64 | `PS7ISE-2.3.0-linux-x64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| macOS, Apple Silicon | `PS7ISE-2.3.0-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
+
+```sh
+gh release download v2.3.0 --pattern '*'      # or take just what you need by the names above
+```
+
+Two things to know before the first run, both explained below: **`Start-Job` needs one extra step on
+every platform** ([Background jobs](#background-jobs)), because a background job is a second PowerShell
+and this project ships no Microsoft application files; and **Windows and macOS are unsigned**
+([Signing](#signing)), so SmartScreen and Gatekeeper complain once.
+
+### Try the PowerShell 7.7 engine
+
+The release line stays on the LTS engine. The **[`Test`
+branch](https://github.com/haplopeart/PS7_ISE/tree/Test)** runs the same front end on **7.7.1**
+(.NET 11) as a pre-release, in its own install folder with its own Add/Remove Programs entry and
+shortcuts, so it goes in beside a release rather than on top of it:
 
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
-| PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.0** (on .NET 11) |
-| Source | [`main`](https://github.com/haplopeart/PS7_ISE/tree/main) | [`Test`](https://github.com/haplopeart/PS7_ISE/tree/Test) |
-| Installer | [`PS7ISE-Setup.exe` (v2.1.3)](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.1.3) | [`PS7ISE-Test-Setup.exe` (v2.1.3, pre-release)](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.1.3-ps7.7.0-test) |
+| PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
+| Front end | 2.3.0 | 2.4.0 |
+| Release | [v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0) | [v2.4.0, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.0) |
 | Installs to | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
-| Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.0 engine) |
+| Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
 
-Both are front-end version 2.1.3, so the windows look and behave the same and can be installed
-side by side; only the engine behind the console pane differs. The test installer is
-self-contained and carries the .NET 11 runtime, so nothing has to be installed first, and it uses
-its own folder, uninstall entry and shortcuts, so it never replaces a normal install. 7.7.0 is
-used there deliberately as a trial: it is not LTS and has had no patches, so `Test` is not merged
-into `main`.
-
-## Linux and macOS: 2.2.0 pre-release
-
-The same front end now builds and runs on Linux (Wayland) and macOS (Apple Silicon). The
-**[v2.2.0 pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** carries a `.deb`
-and a tarball for Linux, a tarball for macOS, and the Windows installer, each built on that
-platform's own runner.
-
-Neither new build is signed or notarised: on macOS, run `xattr -dr com.apple.quarantine` on the
-extracted folder before the first launch, and start it from a terminal — there is no `.app` bundle
-yet. Both are looking for testers: [`docs/testing/cross-platform.md`](docs/testing/cross-platform.md)
-is the checklist, and [`PLATFORMS.md`](PLATFORMS.md) lists what is still Windows-only in the code and
-why.
+7.7.1 is used there deliberately: it is not LTS. It reaches the release line when that pre-release has
+been run on all three platforms.
 
 ## What the script pane does
 
@@ -169,13 +176,14 @@ download carries the quarantine flag, and an unnotarised binary gives Gatekeeper
 check. After unpacking:
 
 ```sh
-xattr -dr com.apple.quarantine PS7ISE-<version>-osx-arm64
+xattr -dr com.apple.quarantine PS7ISE-2.3.0-osx-arm64
 ```
 
 Then start it from this folder in a terminal - `./PS7_ISE` - because there is no `.app` bundle yet,
-so right-click → Open has nothing to act on and no icon appears in Launchpad. A Developer
-ID certificate plus notarisation is the real fix; it is waiting until there is a macOS build
-someone has actually run.
+so right-click → Open has nothing to act on and no icon appears in Launchpad. The build has been run
+on Apple Silicon since 2.3.0, so the two things standing between this and a drag-to-Applications
+install are a bundle plus a disk image, which needs no Apple account, and a Developer ID certificate
+with notarisation, which does: see [PLATFORMS.md](PLATFORMS.md).
 
 ### Linux
 
@@ -410,8 +418,9 @@ its payload is read-only at `/app/lib/ps7ise`.
   theme's *Follow the System* mode (light and dark are chosen by hand), and the Commands
   column's parameter-entry form - it lists commands, syntax and parameters, and inserts a
   skeleton, but does not build the line through a form.
-- macOS builds in CI and has never been run by anyone. Treat the macOS artifact as unbuilt until
-  it is.
+- macOS has been run by hand since 2.3.0, on Apple Silicon, from the extracted tarball. It is not
+  signed or notarised, so Gatekeeper needs the quarantine flag cleared once, and there is no `.app`
+  bundle or `.dmg` yet - [backlog](docs/backlog.md).
 - The debugger sets line breakpoints and nothing else: no condition, no hit count, no
   run-to-cursor. Breakpoints live in the shell, not in this window.
 - An unsaved buffer runs from a temp file per tab position, so closing a tab shifts which file
