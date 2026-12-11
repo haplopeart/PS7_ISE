@@ -48,13 +48,31 @@ Release:        1%{?dist}
 Summary:        PowerShell 7 integrated scripting environment
 License:        MIT
 URL:            https://github.com/haplopeart/PS7_ISE
-Source0:        PS7ISE-%{version}-linux-x64.tar.gz
-Source1:        PS7ISE-%{version}-linux-arm64.tar.gz
 # The three files that name the package, from the tag rather than duplicated in here, so an installed
 # desktop entry cannot disagree with the .deb's. Upload the copies from the tag this version was cut at.
+#
+# Two build services, two ways of getting a file into a build, and the same spec has to serve both:
+#   - OBS puts files in the project and gives the build root no network, so a Source is a bare filename.
+#   - COPR's `copr build` takes SRPMs or SPECs only (checked against copr-cli 2.9: "List of filenames or
+#     URLs for SRPMs or SPEC files"), so a spec submitted on its own has to name its sources as https URLs;
+#     COPR sets the disable_source_fetch macro to 0, which is what makes rpmbuild fetch them for the SRPM.
+#   The conditional below keys on the copr_projectname macro, the idiom COPR's own docs give for "only in
+#     Copr", and that macro is set for every COPR build. Submitting this spec by URL to COPR therefore needs
+#     nothing uploaded beside it, while `osc` keeps seeing the plain filenames it expects. (No macro is
+#     spelled with its percent sign in a comment: rpm 6 expands those too, and warns about it. See below.)
+%if 0%{?copr_projectname:1}
+Source0:        https://github.com/haplopeart/PS7_ISE/releases/download/v%{version}/PS7ISE-%{version}-linux-x64.tar.gz
+Source1:        https://github.com/haplopeart/PS7_ISE/releases/download/v%{version}/PS7ISE-%{version}-linux-arm64.tar.gz
+Source2:        https://raw.githubusercontent.com/haplopeart/PS7_ISE/v%{version}/packaging/ps7ise.desktop
+Source3:        https://raw.githubusercontent.com/haplopeart/PS7_ISE/v%{version}/packaging/icons/ps7ise.png
+Source4:        https://raw.githubusercontent.com/haplopeart/PS7_ISE/v%{version}/packaging/ps7ise.sh
+%else
+Source0:        PS7ISE-%{version}-linux-x64.tar.gz
+Source1:        PS7ISE-%{version}-linux-arm64.tar.gz
 Source2:        ps7ise.desktop
 Source3:        ps7ise.png
 Source4:        ps7ise.sh
+%endif
 # Nothing is compiled, so all that is needed in the build root is a tar and a cp.
 BuildRequires:  coreutils, tar
 

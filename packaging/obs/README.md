@@ -56,9 +56,50 @@ enabled per distribution in the project's web UI - Debian, Ubuntu, Fedora, openS
 `x86_64` and `aarch64`. `osc repository add` works too. Then a user adds one repo line and
 `apt install ps7ise` / `dnf install ps7ise` from then on, which is the whole point of doing this.
 
-COPR is the same five files and less ceremony: `copr-cli build <project> ps7ise.spec --srpm`-style uploads,
-or point a COPR project at a git dist-git. It is the cheap pilot for the spec before the OBS project has
-users on it - `dnf install` in a Fedora container is the check either way.
+## COPR, in four commands
+
+COPR is the Fedora-only half of what OBS does, and it needs less from a person: a Fedora Account (FAS), a
+token, `copr-cli`. It is worth doing first because the spec above is already built and `dnf`-installed here.
+
+```bash
+# once: the token is at https://copr.fedorainfracloud.org/api/ and goes in this file
+dnf install copr-cli && $EDITOR ~/.config/copr
+
+copr-cli create ps7ise \
+  --chroot fedora-45-x86_64 --chroot fedora-45-aarch64 \
+  --chroot fedora-44-x86_64 --chroot fedora-44-aarch64 \
+  --chroot fedora-43-x86_64 --chroot fedora-43-aarch64 \
+  --description "PS7 ISE - PowerShell 7 script editor and console" --enable-net on
+
+# per release: no clone, no upload. The spec URL is the whole submission.
+copr-cli build ps7ise \
+  https://raw.githubusercontent.com/haplopeart/PS7_ISE/v<version>/packaging/obs/ps7ise.spec
+```
+
+Those chroot names are what `copr-cli` 2.9 lists (`copr-cli list-chroots`, filtered to Fedora), and the
+payload's own floor is satisfied by all of them: the binary needs glibc >= 2.39 (built on ubuntu-24.04) and
+Fedora 43 ships well past it. A user then does `dnf copr enable haplopeart/ps7ise && dnf install ps7ise`.
+
+Three things about COPR that differ from OBS, so the first build is not a surprise:
+
+- **It cannot be handed source files next to a spec.** `copr build`'s own help says its arguments are
+  "filenames or URLs for SRPMs or SPEC files" - nothing else. So the spec carries a second identity: under
+  COPR (keyed on the `copr_projectname` macro, which COPR's docs recommend for exactly this) its five Sources
+  are https URLs pointing at the release and the tag, and COPR downloads them because it sets
+  `disable_source_fetch` to 0. Under OBS they stay plain filenames, which is what a project holds. Both
+  branches were parsed with rpm 6.1 `rpmspec -P` (with and without that macro defined), and all five URLs
+  answer for `v2.3.3`.
+- **rpm fetches every Source it is given and unpacks only its own**, so one COPR build pulls both tarballs
+  (~100 MB) into an SRPM even though it installs one architecture. That traffic goes through GitHub's
+  release-asset counter, so a COPR rebuild inflates the download numbers by roughly that per chroot. Building
+  a local SRPM once and uploading it avoids the counter at the cost of a ~100 MB upload per release.
+- **COPR is not an archive.** It keeps the build with the greatest `EPOCH:NAME-VERSION-RELEASE` per RPM name
+  and prunes the rest after 14 days (5 builds on the Pulp backend), so an old version disappears from a
+  user's `dnf` history unless the project is re-submitted for it. OBS keeps what you put in it.
+
+Not verified from here: the submission itself, which needs the FAS account. One project and one chroot is
+enough to prove the whole thing - the SRPM step's source download is the only part of this that a container
+cannot reach.
 
 ## Per release
 
