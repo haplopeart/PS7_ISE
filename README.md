@@ -541,7 +541,7 @@ macOS installs by dragging now, and the Arch recipe carries both architectures.
   the same recipe with its own `makepkg`. CI still attaches only an `x86_64` `.pkg.tar.zst`, because Arch
   publishes one container image and it is amd64-only.
 - **Package managers**: `packaging/winget/<version>/` and `packaging/chocolatey/` are re-validated against
-  winget's 1.31.0 schema and point at this release; what a GitHub Packages **NuGet** feed is and is not good
+  winget's 1.28.0 schema and point at this release; what a GitHub Packages **NuGet** feed is and is not good
   for is written down rather than guessed (`docs/packaging-channels.md`).
 - **The other channels are now files, not plans**: `packaging/obs/ps7ise.spec` (the `.rpm` over a published
   release, for OBS and COPR, both architectures from one spec), `packaging/gentoo/` (a Portage overlay in
@@ -577,7 +577,7 @@ Linux on 64-bit ARM, and a job host that fills itself in wherever the applicatio
   it says to copy the payload to `~/.local/share` first. The engine's protocol test asserts which shape
   arrives, and installing the `.deb` as an ordinary user is now part of how that is checked.
 - **Package managers**: `packaging/winget/<version>/` (three manifests, validated against winget's current
-  schema, 1.31.0) and `packaging/chocolatey/` (a `.nuspec` and its two scripts) are in the tree, so those two
+  schema, 1.28.0) and `packaging/chocolatey/` (a `.nuspec` and its two scripts) are in the tree, so those two
   submissions need an account and a PR rather than authoring. The installer's one dialog moved behind
   `IfSilent`, because both services verify by running `uninstall.exe /S` and waiting.
 - **Support window**: Ubuntu 22.04 and anything older are outside it — the floor is the glibc the payload is

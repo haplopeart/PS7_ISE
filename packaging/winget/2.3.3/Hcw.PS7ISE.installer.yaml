@@ -36,4 +36,4 @@ Installers:
     InstallerUrl: https://github.com/haplopeart/PS7_ISE/releases/download/v2.3.3/PS7ISE-2.3.3-win-x64-Setup.exe
     InstallerSha256: a53137d51eb1d08cd387ddc5bd3ce7f0d9d3dbf7d66d579cff44d207fa16b1eb
 ManifestType: installer
-ManifestVersion: 1.31.0
+ManifestVersion: 1.28.0

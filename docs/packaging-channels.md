@@ -51,7 +51,7 @@ compile with `makensis`.
 ## Where the submission files live, and what changes each release
 
 `packaging/winget/<version>/` holds the three manifests for one Windows release - version, defaultLocale,
-installer - validated against winget's current schema (1.31.0, [winget-cli/schemas](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests)).
+installer - validated against winget's current submission schema (1.28.0, [the newest winget-pkgs accepts](https://github.com/microsoft/winget-pkgs/tree/master/doc/manifest/schema); the `latest` schemas in [winget-cli](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests) are ahead of it, and a manifest newer than what the repository accepts is rejected by its CI).
 The newest folder is the one to submit. A submission copies that folder to `manifests/h/Hcw/PS7ISE/<version>/`
 in a fork of `winget-pkgs` (the first directory after `manifests/` is the lower-cased first letter of the
 identifier) and opens a PR. **The release must be published first**: winget's verification downloads

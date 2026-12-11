@@ -185,7 +185,8 @@ impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 Ready to submit, in the tree, needing only an account:
 
 - `packaging/winget/2.3.3/` - the three manifests for the current release, re-validated against winget's
-  current schema (1.31.0). The folder is named for the release its URLs point at, so a submission copies the
+  current schema (1.28.0 - the newest winget-pkgs accepts, which is behind the `latest` schemas in winget-cli).
+  The folder is named for the release its URLs point at, so a submission copies the
   newest one into `winget-pkgs` and opens the PR. **It cannot be submitted while the release is a draft:**
   winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.
 - `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`. Same condition,
