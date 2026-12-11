@@ -19,8 +19,9 @@
 its own process rather than embedding Microsoft's PowerShell application, so it installs nothing else and
 needs no PowerShell already on the machine to open a script and run it. Start-Job and the background-job
 cmdlets are the one thing that asks for more: they want a PowerShell 7 installed under Microsoft's licence,
-which the payload's enable-jobs script wires up in one command. Scripts, run and step, a console that behaves
-like a terminal, and the recent-files list of the old Windows ISE.
+which the payload's enable-jobs script wires up in one command. Scripts, run and step, a console pane with a
+prompt line and coloured output streams, and the recent-files list of the old Windows ISE. The console is that
+prompt line rather than a terminal emulator: no PSReadLine at the prompt, and no cursor keys through a TUI.
 
 This package installs the Windows build from the project's GitHub release.</description>
     <releaseNotes>https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.3</releaseNotes>

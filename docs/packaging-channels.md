@@ -86,7 +86,12 @@ NuGet": nothing on nuget.org installs a GUI application, and a package whose pay
 scripts *is* the Chocolatey shape.
 
 Both carry a version number and a checksum, so both are touched by every release, and neither needs an
-account to exist before it can be written and reviewed here.
+account to exist before it can be written and reviewed here. The Chocolatey pair was checked against the
+published release rather than against memory: its `url64` is the asset the release serves
+(`PS7ISE-2.3.3-win-x64-Setup.exe`) and its `checksum64` equals the digest GitHub computed for it —
+`a53137d51eb1d08c…`, readable without downloading with
+`gh release view v2.3.3 --json assets`. The uninstaller runs the entry Add/Remove Programs registered rather
+than deleting files, which is the same reasoning the NSIS script itself uses.
 
 `packaging/obs/ps7ise.spec` is the `.rpm` over a **published** release, for OBS and COPR, and it is a
 different file from `packaging/rpm/ps7ise.spec` on purpose: that one is the template `build.ps1` fills in to
