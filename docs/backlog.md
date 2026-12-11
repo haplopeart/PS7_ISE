@@ -8,7 +8,8 @@ raised again until it is actually dealt with:
 
 - [The command pane is a line prompt, not a terminal](#the-command-pane-is-a-line-prompt-not-a-terminal)
   - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
-- [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - deferred to a later round.
+- [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - built and launched in CI; what it
+  owes is a hand-test on a Mac someone is sitting at.
 - [Build for Windows ARM64](#build-for-windows-arm64) - deferred. Linux `aarch64` was done in its place and
   is built for every format; the Windows half needs an arm64 machine, not a switch.
 - [Other people's package managers](#other-peoples-package-managers) - the map is drawn
@@ -62,14 +63,27 @@ needs a design conversation first.
 
 ## A cleaner macOS install
 
-**On the TODO list.** What ships today is a tarball, a terminal and `xattr -dr com.apple.quarantine`.
-The clean version - a `.app` bundle in a `.dmg`, dragged into Applications - needs no Apple account, so
-it can be built by whoever gets there first. The three things to decide are already written up in
-[PLATFORMS.md](PLATFORMS.md) under *Packaging, per platform*: where the engine sits inside the bundle
-(the front end looks beside `current_exe()`), whether the app goes to `/Applications` or
-`~/Applications` (only the latter can run `enable-jobs` without `sudo`), and whether to buy a Developer
-ID, which is the only thing that removes Gatekeeper's first-run refusal - notarisation, not the disk
-image, is what Apple's $99 buys.
+**Built; what it still owes is a real Mac, not code.** `build.ps1 -Package` assembles `PS7 ISE.app` and
+carries it in `PS7ISE-<version>-osx-arm64.dmg` with a drag target, so installing is a drag instead of a
+terminal and `xattr`. The three decisions below were made the way they are argued here, and
+[PLATFORMS.md](PLATFORMS.md) (*Packaging, per platform*) records how they turned out.
+
+What CI proved on the `macos-15` leg: the program starts from inside the bundle and stays up, and `hdiutil
+verify` reports the image's checksum VALID. What nobody has done yet is install it on a Mac someone is
+sitting at - so the two findings still owed are what Gatekeeper says on a real login, and whether the
+installed bundle behaves in `/Applications`, where the job-host offer needs `sudo` because the folder is not
+the user's. `docs/testing/cross-platform.md` has the steps.
+
+The decisions, for the record:
+
+- the engine sits in `Contents/MacOS` beside the executable, because that is where the front end already
+  looks (beside `current_exe()`);
+- the app goes wherever the user drags it: `/Applications` needs `sudo` for `enable-jobs`, `~/Applications`
+  does not and is honoured by Launchpad, so the console's offer names `sudo` when the folder is not the
+  user's;
+- nothing is signed. A Developer ID is the only thing that removes Gatekeeper's first-run refusal, and it is
+  the purchase held for funding ([code signing](#code-signing-and-what-it-unlocks)). Sealing the bundle would
+  in any case break the first `enable-jobs.sh` that wrote a file into it.
 
 ## Build for Windows ARM64
 
