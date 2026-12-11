@@ -182,14 +182,20 @@ good for in [Publish `PowerShellEngineHost` to a NuGet feed](#publish-powershell
 and the official distribution archives want an offline build from source, which NuGet dependencies make
 impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 
-Ready to submit, in the tree, needing only an account:
+Submitted:
 
-- `packaging/winget/2.3.3/` - the three manifests for the current release, re-validated against winget's
-  current schema (1.31.0). The folder is named for the release its URLs point at, so a submission copies the
-  newest one into `winget-pkgs` and opens the PR. **It cannot be submitted while the release is a draft:**
-  winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.
-- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`. Same condition,
-  same reason: its script downloads the release.
+- **winget: [microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411)**, opened for
+  2.3.3 from `packaging/winget/2.3.3/` (three added paths, nothing else). Two things it still needs, and the
+  first one only you can do: the CLA bot has asked on the PR, and its acceptance is a comment from
+  `@haplopeart` - `@microsoft-github-policy-service agree` - which is a legal statement by the account owner,
+  so I have not posted it. The second is patience for the pipeline's `Windows Implementation` and
+  `Wingetclient Verified` jobs, which are the install/uninstall test I could not run here (this machine has no
+  App Installer, so `winget validate` never ran - that is written into the PR body rather than ticked).
+
+Still in the tree, needing only an account:
+
+- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`, which needs a
+  community account's API key. The release is published now, so its download URL resolves for the moderators.
 - `packaging/obs/ps7ise.spec` - the `.rpm` over a **published** release tarball, for an OBS project and for
   COPR. Built with `rpmbuild` and installed with `dnf` in a Fedora 45 container, with the engine gate passing
   76/76 against the installed `/opt/ps7ise`; the `aarch64` branch builds from the same spec and its packaged
@@ -202,8 +208,10 @@ Ready to submit, in the tree, needing only an account:
   `app-editors/ps7ise-bin/` with its `metadata.xml`. Copy the folder to `/var/db/repos/ps7ise` and `emerge`
   it, or publish it as its own overlay repository (`packaging/gentoo/README.md`).
 
-Still not authored, because the missing thing is not a file: the Microsoft Store (wants MSIX and a signature),
-snap and Flathub (Flathub's generative-AI policy applies to manifests and to who may open the submission - read
+Still not authored, because the missing thing is an artifact rather than an account or a fee: the **Microsoft
+Store** (needs an `.msix` built in CI - registration is free and the Store signs the package for us, so the
+only cost is the packaging work, see `docs/packaging-channels.md`), snap and Flathub (Flathub's
+generative-AI policy applies to manifests and to who may open the submission - read
 that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR push needs your SSH key. And
 the Gentoo and Homebrew files need a repository each - both are one `git push` from being installable, and
 neither has run on real hardware: the first `emerge`, and the first `brew install --cask` on a Mac, are the
@@ -246,18 +254,35 @@ Not started. The application's own distribution does not wait on this, and nothi
 
 ## Code signing, and what it unlocks
 
-**Held pending funding, raised again because several things wait on it.** A Windows certificate and an
-Apple Developer ID are the two purchases. Without them: SmartScreen warns on the Setup.exe, the macOS
-artifact needs `xattr -dr com.apple.quarantine` before it will run (every release note says so), a
-Homebrew cask is technically fine but still hits Gatekeeper, and the Microsoft Store is closed to us
-outright. With them: a quieter first run on both platforms, the Store as a channel, and a notarised macOS
-`.dmg` - which is the last step, not a prerequisite: the `.dmg` itself is built and needs no Apple account
+**Still held for funding, but the thing it unlocks is narrower than it was written.** What is genuinely
+unlocked by a purchase is the *first run on macOS*: without an Apple Developer ID (US$99/year) the artifact
+needs `xattr -dr com.apple.quarantine` before it will run - every release note says so, and a notarised `.dmg`
+is the last step, not a prerequisite, because the `.dmg` itself is built and needs no Apple account
 (`PLATFORMS.md`).
 
-Not measured, and it matters for the plan: whether winget's Defender scan flags an unsigned Rust +
-self-contained .NET payload. If it does, the fix is a submission to Microsoft's Defender analyser rather
-than a certificate, but it is the sort of thing to discover on a throwaway PR rather than on the one that
-matters.
+On Windows the picture changed in the 2025-26 round of Microsoft's own guidance
+([Code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options),
+10 Nov 2026), so the old notes here were wrong on two counts:
+
+- **The Microsoft Store is not closed to an unsigned project.** For an **MSIX** submission Microsoft re-signs
+  the package itself, free, with no SmartScreen warning, and developer registration itself is free now - the
+  $19 individual and $99 company fees are gone. The Store's *MSI/EXE* path is the one that demands a
+  certificate chaining to a Trusted Root Program CA and refuses self-signed, so what stands between us and
+  that channel is `.msix` packaging in CI (`AppxManifest.xml` + `makeappx`), not money. See
+  `docs/packaging-channels.md`.
+- **A certificate for the downloadable `Setup.exe` is not only a purchase decision.**
+  [SignPath Foundation](https://signpath.io) signs qualifying open-source projects at no cost; Azure Artifact
+  Signing (formerly Trusted Signing) is roughly $9.99/month with no hardware token and direct CI integration,
+  but is limited to individuals in the USA and Canada (organisations: USA, Canada, EU, UK); a traditional OV
+  certificate is $150-300/year and now requires the key on a hardware token. And an **EV certificate no longer
+  buys instant SmartScreen trust** - that behaviour was removed in 2024 - so paying the EV premium for a quiet
+  first download is no longer a reason to buy one. Whatever is chosen, reputation builds per publisher across
+  releases, so the sooner releases are signed with one identity the less each later one warns.
+
+Winget, incidentally, is the experiment that answers the question below for free: the PR for 2.3.3
+([microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411)) runs Microsoft's
+AntiMalware scan over our unsigned Rust + self-contained .NET payload as part of its pipeline. Read that check
+before assuming either way.
 
 ## A filming script for the launch video
 

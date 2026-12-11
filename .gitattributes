@@ -36,6 +36,9 @@ packaging/gentoo/app-editors/*/metadata.xml text eol=lf
 packaging/gentoo/metadata/layout.conf text eol=lf
 packaging/gentoo/profiles/repo_name text eol=lf
 packaging/homebrew/Casks/*.rb text eol=lf
+# winget reads these three YAML files with its own parser and its repository keeps them LF; a \r in a
+# manifest is a schema-check failure, not a warning.
+packaging/winget/**/*.yaml text eol=lf
 packaging/arch/PKGBUILD text eol=lf
 
 # Built things, and the files a build produces. Marking them binary keeps CRLF conversion away from

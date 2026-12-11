@@ -8,10 +8,10 @@ row - these processes change, so re-read the link before a first submission.
 | Channel | What a user runs | What it needs | Standing in the way |
 | --- | --- | --- | --- |
 | GitHub Releases | download and install | nothing | - (shipped: Windows x64 exe + tarball, Linux x64 **and** arm64 deb/rpm/tarball/AppImage, macOS arm64 tarball **and** `.dmg` with the `.app` in it; the `pkg.tar.zst` is x86_64 only — Arch builds arm64 from the AUR) |
-| winget | `winget install Hcw.PS7ISE` | a multi-file manifest PR per release: version + defaultLocale + installer YAML, `InstallerSha256`, `/S` on install **and** uninstall, `ElevationRequirement: elevationRequired` | nothing. Signing is **not** required for an `.exe` installer ([Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md), [repository](https://learn.microsoft.com/windows/package-manager/package/repository)) |
+| winget | `winget install Hcw.PS7ISE` | a multi-file manifest PR per release: version + defaultLocale + installer YAML, `InstallerSha256`, `/S` on install **and** uninstall, `ElevationRequirement: elevatesSelf` | **submitted for 2.3.3**: [microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411). Signing is **not** required for an `.exe` installer ([Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md), [repository](https://learn.microsoft.com/windows/package-manager/package/repository)). Two things per release after this: the manifests must use a schema winget-pkgs *accepts* (1.28.0 today - its `doc/manifest/schema` stops there, behind winget-cli's `latest`), and the first CLA acceptance is a comment only you can post |
 | Chocolatey | `choco install ps7ise` | a `.nuspec` whose script downloads the same Setup.exe, checksummed; icon hosted on a CDN; tags under 10; a community account and `choco push` | an account only you can make. Every version is human-moderated until the package is marked trusted ([create](https://docs.chocolatey.org/en-us/create/create-packages), [moderation](https://docs.chocolatey.org/en-us/community-repository/moderation)) |
 | NuGet — nuget.org, and **GitHub Packages** (`nuget.pkg.github.com`) | - | not an install path for a GUI application, on either host | nuget.org serves libraries and `dotnet tool` console apphosts. A GitHub NuGet feed is worse for a public download than that: **a personal access token (classic) is needed to install, publish and delete private, internal and public packages** ([Authenticating to GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries)) — only the Container registry allows anonymous pulls — so a user following a README would be asked for a token before getting the app. It is also v3-only, while `choco` installs from NuGet **v2** OData ([Chocolatey API](https://docs.chocolatey.org/en-us/community-repository/api)), so it cannot host the Chocolatey package for a team either. What NuGet *is* good for here, and worth a look: publishing `PowerShellEngineHost` as a library so another .NET project can host the engine without this front end. See [the backlog](backlog.md) |
-| Microsoft Store | `winget install` from `msstore` | an MSIX package, a Partner account ($19 once), a **signed** package, age rating and privacy questionnaire answers | code signing, which is waiting on funding |
+| Microsoft Store | `winget install` from `msstore` | an **MSIX** package - not our `Setup.exe` - a Partner account, age rating and privacy questionnaire answers | **no purchase**, which is new: registration is free ([storedeveloper.microsoft.com](https://storedeveloper.microsoft.com), the $19 individual and $99 company fees have been removed), and for an MSIX submission **Microsoft re-signs the package itself**, so there is no certificate to buy and no SmartScreen warning for users ([Code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), updated 10 Nov 2026). What it does ask for is the format: the Store's MSI/EXE path *does* require the installer and its PE files to chain to a [Trusted Root Program](https://learn.microsoft.com/en-us/security/trusted-root/participants-list) CA and refuses self-signed. So this channel is CI work, not money: an `AppxManifest.xml` plus `makeappx` over the publish folder, and a check that the app never writes inside its install location, which MSIX virtualises |
 | OBS (build.opensuse.org) | `apt install ps7ise` / `dnf install ps7ise` after one repo line | one project holding `packaging/obs/ps7ise.spec`, the release's two tarballs and the tag's `ps7ise.desktop` / `ps7ise.png`, built for Debian, Ubuntu, Fedora, openSUSE and Arch, x86_64 **and** aarch64. Building from an upstream *binary* tarball is a documented mode, not a workaround ([Publishing Upstream Binaries](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-best-practices-upstream)) | an OBS account and a per-release trigger; `packaging/obs/README.md` is the `osc` sequence. **The biggest Linux win for the least new work** — and its Arch build roots cover aarch64, so it is also the way to get an arm64 `.pkg.tar.zst` built by Arch's own tooling, which CI cannot do (`PLATFORMS.md`) |
 | Fedora COPR | `dnf copr enable` then install | `packaging/obs/ps7ise.spec`, the same five files | nothing but an account. A cheap pilot before the OBS work: the spec is already built and `dnf`-installed in a Fedora 45 container, both architectures, gate passing (`packaging/obs/README.md` has the evidence table) |
 | Launchpad PPA | `add-apt-repository` | a Debian *source* upload per series | OBS covers the same ground for less work and reaches RPM users too |
@@ -25,20 +25,27 @@ row - these processes change, so re-read the link before a first submission.
 
 ## Order worth doing them in
 
-1. **winget.** Free, no signing, and it is where a Windows user already is. Needs one manifest set per
-   release and nothing else.
+1. **winget — done for 2.3.3.** [microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411)
+   is open. Free, no signing, and it is where a Windows user already is. What each later release needs is the
+   manifest set and nothing else.
 2. **OBS.** `packaging/obs/ps7ise.spec` is written and verified in a Fedora container; one project gives an
    apt repo and an rpm repo, both architectures, and it is the difference
    between "download a .deb" and "it updates with your system".
 3. **Chocolatey.** Same installer, one nuspec, one account.
 4. **AUR.** Already built and verified; blocked only on your account.
-5. **Homebrew cask.** The `.dmg` of a `.app` it asks for is built now, so this is a cask file and a PR once a
+5. **Microsoft Store, when there is a day for CI work.** It is no longer the expensive channel it was written
+   off as - see its row above: free registration, and the Store signs the MSIX for us. What it needs is
+   `.msix` packaging in the build, which is a manifest and `makeappx`, not a purchase.
+6. **Homebrew cask.** The `.dmg` of a `.app` it asks for is built now, so this is a cask file and a PR once a
    release carries the image. An unsigned cask still meets Gatekeeper, so the `xattr` line stays in the notes.
-6. Flathub, snap, Nix, Gentoo overlay when there is demand from users on those systems - each is its own
+7. Flathub, snap, Nix, Gentoo overlay when there is demand from users on those systems - each is its own
    account and its own review, and none of them reaches anyone the first four have not already reached.
 
-The Store and anything that wants a signature wait on code signing, which waits on funding (see
-`docs/backlog.md`).
+**What still waits on a signature is the downloadable `Setup.exe`, not the Store.** For that, money is not the
+only answer any more: [SignPath Foundation](https://signpath.io) signs qualifying **open-source** projects free
+of charge, Azure Artifact Signing (formerly Trusted Signing) is about $9.99/month but limited to individuals in
+the USA and Canada, and an EV certificate no longer buys instant SmartScreen trust - that changed in 2024, so
+the EV premium is not what it used to be. `docs/backlog.md` keeps the decision.
 
 ## What was changed so the Windows channels would accept us
 
@@ -51,7 +58,7 @@ compile with `makensis`.
 ## Where the submission files live, and what changes each release
 
 `packaging/winget/<version>/` holds the three manifests for one Windows release - version, defaultLocale,
-installer - validated against winget's current schema (1.31.0, [winget-cli/schemas](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests)).
+installer - validated against winget's current submission schema (1.28.0, [the newest winget-pkgs accepts](https://github.com/microsoft/winget-pkgs/tree/master/doc/manifest/schema); the `latest` schemas in [winget-cli](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests) are ahead of it, and a manifest newer than what the repository accepts is rejected by its CI).
 The newest folder is the one to submit. A submission copies that folder to `manifests/h/Hcw/PS7ISE/<version>/`
 in a fork of `winget-pkgs` (the first directory after `manifests/` is the lower-cased first letter of the
 identifier) and opens a PR. **The release must be published first**: winget's verification downloads
