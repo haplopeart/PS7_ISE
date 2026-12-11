@@ -67,7 +67,13 @@ its own installer check for a reason the diff does not show.
 `wingetcreate new <Setup.exe>` generates the same set and can open the PR; the copy in this repository is the
 one to keep and diff, because it holds the two things no generator knows: that `uninstall.exe /S` stays
 silent, and that the installer elevates itself, which is what `RequestExecutionLevel admin` in
-`PS7ISE-Installer.nsi` means and why the manifest says `elevatesSelf` rather than `elevationRequired`. The
+`PS7ISE-Installer.nsi` means and why the manifest says `elevatesSelf` rather than `elevationRequired`. Three
+things their validator checks that a schema does not, each one costing a round trip on
+[microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411): the version manifest is
+`Hcw.PS7ISE.yaml` (**not** `Hcw.PS7ISE.version.yaml`), the other two are
+`Hcw.PS7ISE.installer.yaml` / `Hcw.PS7ISE.locale.en-US.yaml`, and the **first line** of each file is
+`# yaml-language-server: $schema=https://aka.ms/winget-manifest.<type>.1.28.0.schema.json`, where `<type>` is
+`version`, `installer` or `defaultLocale`. Prose comments go below that line, never above it. The
 `Hcw` namespace is opened by the first submission; if it is ever disputed, `winget-pkgs` has a claim process
 that asks who owns the software, and the answer here is this repository.
 
@@ -101,14 +107,21 @@ Neither has been run on its own platform, and both READMEs say so instead of imp
   `PackageVersion`, the release URL, `InstallerSha256` and the `DisplayVersion` in
   `AppsAndFeaturesEntries`. The digest is readable off the release without downloading
   (`gh api repos/haplopeart/PS7_ISE/releases/tags/<tag> --jq '.assets[] | "\(.name) \(.digest)"'`).
-  Re-validate before opening the PR: convert each file with `npx js-yaml` and check it against the schema
-  with `npx ajv-cli validate -s manifest.installer.latest.json -d <file>.json --spec=draft7 --strict=false`.
+  Re-validate before opening the PR: convert each file with `npx js-yaml` and check it against the **1.28.0**
+  schema with `npx ajv-cli validate -s manifest.installer.1.28.0.json -d <file>.json --spec=draft7 --strict=false`
+  (the `latest` schemas are ahead of what the repository accepts). ajv passing is necessary and not sufficient:
+  it cannot see the file names or the schema header, so check those three against the paragraph above.
 - Chocolatey: `ps7ise.nuspec`'s `<version>` and `releaseNotes`, `chocolateyinstall.ps1`'s URL and
   `checksum64`, then `choco pack && choco push`.
 - OBS: `osc commit` a bumped spec, or a `_service` that pulls the release, and their workers rebuild every
   distribution from it. Concretely: `Version:` in `packaging/obs/ps7ise.spec`, and the two release tarballs
   and the tag's `ps7ise.desktop` / `ps7ise.png` added to the OBS package
-  (`packaging/obs/README.md` has the `osc` commands). COPR takes the same bump.
+  (`packaging/obs/README.md` has the `osc` commands).
+- COPR: one command, after the tag exists - the spec's COPR identity pins its source URLs to `v<version>`, so
+  submit the spec *from the tag*:
+  `copr-cli build ps7ise https://raw.githubusercontent.com/haplopeart/PS7_ISE/v<version>/packaging/obs/ps7ise.spec`.
+  No clone, no upload. `packaging/obs/README.md` has the project creation and the two caveats (both tarballs
+  are fetched per build, through GitHub's asset counter, and COPR keeps only the newest build per package).
 - Gentoo: copy the ebuild to `ps7ise-bin-<version>.ebuild` — nothing inside it changes, because `SRC_URI` is
   built out of `${PV}` — and regenerate the Manifest. `packaging/gentoo/README.md`.
 - Homebrew: `version` and `sha256` in `packaging/homebrew/Casks/ps7ise.rb`, both read off the release
