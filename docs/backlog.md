@@ -8,9 +8,16 @@ raised again until it is actually dealt with:
 
 - [The command pane is a line prompt, not a terminal](#the-command-pane-is-a-line-prompt-not-a-terminal)
   - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
-- [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - deferred to a later round.
-- [Build for Windows ARM64 (and Linux aarch64)](#build-for-windows-arm64-and-linux-aarch64) - deferred;
-  every artifact is x64 today.
+- [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - built and launched in CI; what it
+  owes is a hand-test on a Mac someone is sitting at.
+- [Build for Windows ARM64](#build-for-windows-arm64) - deferred. Linux `aarch64` was done in its place and
+  is built for every format; the Windows half needs an arm64 machine, not a switch.
+- [Other people's package managers](#other-peoples-package-managers) - the map is drawn
+  (`docs/packaging-channels.md`); the submissions need accounts and, for the Store, a signature.
+- [Code signing, and what it unlocks](#code-signing-and-what-it-unlocks) - held for funding, and several
+  other things wait on it.
+- [A filming script for the launch video](#a-filming-script-for-the-launch-video) - YouTube and Floatplane,
+  with the Patreon and Buy Me a Coffee links it would carry.
 
 ## The command pane is a line prompt, not a terminal
 
@@ -56,48 +63,76 @@ needs a design conversation first.
 
 ## A cleaner macOS install
 
-**On the TODO list.** What ships today is a tarball, a terminal and `xattr -dr com.apple.quarantine`.
-The clean version - a `.app` bundle in a `.dmg`, dragged into Applications - needs no Apple account, so
-it can be built by whoever gets there first. The three things to decide are already written up in
-[PLATFORMS.md](PLATFORMS.md) under *Packaging, per platform*: where the engine sits inside the bundle
-(the front end looks beside `current_exe()`), whether the app goes to `/Applications` or
-`~/Applications` (only the latter can run `enable-jobs` without `sudo`), and whether to buy a Developer
-ID, which is the only thing that removes Gatekeeper's first-run refusal - notarisation, not the disk
-image, is what Apple's $99 buys.
+**Built; what it still owes is a real Mac, not code.** `build.ps1 -Package` assembles `PS7 ISE.app` and
+carries it in `PS7ISE-<version>-osx-arm64.dmg` with a drag target, so installing is a drag instead of a
+terminal and `xattr`. The three decisions below were made the way they are argued here, and
+[PLATFORMS.md](PLATFORMS.md) (*Packaging, per platform*) records how they turned out.
 
-## Build for Windows ARM64 (and Linux aarch64)
+What CI proved on the `macos-15` leg: the program starts from inside the bundle and stays up, and `hdiutil
+verify` reports the image's checksum VALID. What nobody has done yet is install it on a Mac someone is
+sitting at - so the two findings still owed are what Gatekeeper says on a real login, and whether the
+installed bundle behaves in `/Applications`, where the job-host offer needs `sudo` because the folder is not
+the user's. `docs/testing/cross-platform.md` has the steps.
 
-**Tabled by decision, not yet started** - raised after 2.3.0 shipped, deferred so it does not hold up the
-2.3.1 packaging round. It is still owed: every artifact for Windows is `win-x64` today, and the release
-notes say so.
+The decisions, for the record:
 
-What it actually takes, in the order the risk sits:
+- the engine sits in `Contents/MacOS` beside the executable, because that is where the front end already
+  looks (beside `current_exe()`);
+- the app goes wherever the user drags it: `/Applications` needs `sudo` for `enable-jobs`, `~/Applications`
+  does not and is honoured by Launchpad, so the console's offer names `sudo` when the folder is not the
+  user's;
+- nothing is signed. A Developer ID is the only thing that removes Gatekeeper's first-run refusal, and it is
+  the purchase held for funding ([code signing](#code-signing-and-what-it-unlocks)). Sealing the bundle would
+  in any case break the first `enable-jobs.sh` that wrote a file into it.
 
-- **A runner.** `windows-latest` is x64; there is no hosted Windows ARM64 image, so either a Windows-on-ARM
-  machine added as a [self-hosted runner](https://docs.github.com/actions/self-hosted-runners), or cross
-  compilation. Cross-compiling the .NET side is easy (`dotnet publish -r win-arm64`); the Rust side needs
-  `rustup target add aarch64-pc-windows-msvc` and the ARM64 MSVC linker from the same VS workload. A
-  cross-built payload cannot be *run* here to prove it works, which is the whole objection: an ARM64
-  artifact nobody has booted is a claim, not a test result.
+## Build for Windows ARM64
+
+**Still tabled. Linux `aarch64` is done; this half is not.** From the round after 2.3.1 the Linux job is a
+two-architecture matrix - GitHub gives public repositories `ubuntu-24.04-arm` at no cost, and both legs
+run the same Ubuntu, so both share one glibc floor - and it produces the tarball, `.deb` (`arm64`),
+`.rpm` (`aarch64`), `.AppImage` (`aarch64`, whose packager is fetched per machine architecture) and the Arch
+package for both. `build.ps1` needed no change: it already publishes for the host.
+
+Windows is the remaining half, and it is still an arm64 machine rather than a config:
+
+- **A runner.** `windows-latest` is x64 and there is no hosted Windows ARM64 image, so either a
+  Windows-on-ARM box added as a [self-hosted runner](https://docs.github.com/actions/self-hosted-runners),
+  or cross compilation. The .NET side cross-builds easily (`dotnet publish -r win-arm64`); the Rust side
+  needs `rustup target add aarch64-pc-windows-msvc` and the ARM64 MSVC linker from the same VS workload. A
+  cross-built payload cannot be *run* here, which is the whole objection: an ARM64 artifact nobody has
+  booted is a claim, not a test result.
 - **The build already supports it in principle.** `build.ps1` derives `$Arch`/`$Rid` from the host, so an
   ARM64 build means naming the RID instead of asking the host - a small change, and worth making even
   before a runner exists so the cross-build is at least reproducible from a script.
 - **What is likely to break, unmeasured:** the NSIS installer (`makensis` builds an x64 setup that would
-  run under the x64 emulator on ARM64 Windows - workable, but the install directory and `Registry` view
-  need checking); the copied job host from `enable-jobs`, which must come from an ARM64 PowerShell
-  install (Microsoft ships one), and `JobHost.TryFindSharedRuntime`, whose candidate list would need the
-  ARM64 runtime path if it differs.
+  run under the x64 emulator on ARM64 Windows - workable, but the install directory and registry view need
+  checking); the copied job host from `enable-jobs`, which must come from an ARM64 PowerShell install
+  (Microsoft ships one), and `JobHost.TryFindSharedRuntime`, whose candidate list would need the ARM64
+  runtime path if it differs.
 - **Naming:** the artifacts carry the architecture in their names already (`*-win-x64-*`), so an ARM64
   pair drops in beside them without renaming, and the release table gains a row rather than a fork.
 
 Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
 this entry should stay unbuilt rather than ship untested.
 
-**Linux `aarch64` is the same question in a different costume**, and it is the one blocking the AUR
-package's second arch: `build.ps1` already names `-r linux-arm64`, so the payload is a publish away, but
-`packaging/arch/PKGBUILD` says `arch=('x86_64')` and the `.rpm`'s `%{_arch}` comes from the build host, so
-each would need an `aarch64` runner - and a container in which to install and gate the result. Same rule
-as Windows: untested is not shipped.
+**The AUR carries both architectures since 2.3.2.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
+spelling (`x64` for `x86_64`, `arm64` for `aarch64`) and keeps the tarball in `source_x86_64` /
+`source_aarch64` with a sum array per architecture, because one file name holds different bytes per arch; the
+desktop entry and icon stay shared. An `aarch64` Arch machine therefore builds `ps7ise-bin` natively from the
+AUR, which needs nothing from this repository's runners and is the better build for that user anyway. CI no
+longer rewrites `_rid` or `arch=()` - it only writes in `pkgver` and the flavour's package name.
+
+What remains open is the *attached* artifact, not the recipe: CI does **not** build an `aarch64`
+`.pkg.tar.zst`: Arch's only container image is amd64-only, Arch Linux ARM publishes no image (and its rootfs
+download fails TLS on three stacks), and an unverified arm64 package would break the rule in `AGENTS.md`
+that every format gets installed with its own package manager before it is called a release artifact. Two
+ways out exist if that artifact is ever wanted: an `aarch64` build root on OBS (`docs/packaging-channels.md`)
+or a self-hosted ARM box running Arch.
+
+The one thing that has **not** been run is `makepkg` itself on an `aarch64` Arch machine: the arrays resolve
+under `bash`, and the aarch64 payload they name is the release's own and has passed the engine protocol test,
+but the first `yay -S ps7ise-bin` on ARM is the check that matters. It fails loudly if wrong — a digest
+mismatch or a `CARCH` that matches no array — which is the reason shipping the arch was worth doing.
 
 ## Offer `enable-jobs` on first run instead of telling the user to find it
 
@@ -132,3 +167,93 @@ needs in order to find where the script went.
 Not in scope unless asked: a per-file cursor or scroll position, a theme or window size in the
 settings file (the format has room, nobody has asked), or a dialog to edit the list - the file
 carries comments for exactly that.
+
+## Other people's package managers
+
+**The map is done, and the two Windows channels are authored.** `docs/packaging-channels.md` compares
+winget, Chocolatey, NuGet, the Microsoft Store, OBS, COPR, PPAs, the official Debian/Fedora/Arch archives,
+the AUR, Gentoo, Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order
+worth doing them. The short version: **winget and OBS are the two that matter** and neither needs money -
+winget takes a manifest PR per release and does not require a signature, and one OBS project yields an apt
+repo and an rpm repo for both architectures. NuGet is not a route for a GUI application - neither on
+nuget.org nor as a GitHub Packages feed, which is written up with the reasons and the one thing a feed *is*
+good for in [Publish `PowerShellEngineHost` to a NuGet feed](#publish-powershellenginehost-to-a-nuget-feed) -
+and the official distribution archives want an offline build from source, which NuGet dependencies make
+impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
+
+Ready to submit, in the tree, needing only an account:
+
+- `packaging/winget/2.3.2/` - the three manifests for the current release, re-validated against winget's
+  current schema (1.31.0). The folder is named for the release its URLs point at, so a submission copies the
+  newest one into `winget-pkgs` and opens the PR. **It cannot be submitted while the release is a draft:**
+  winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.
+- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`. Same condition,
+  same reason: its script downloads the release.
+
+Not authored, because each needs something outside this repository first: an OBS project (an account, and
+its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (wants the
+macOS `.dmg` below), the Store (wants MSIX and a signature), snap and Flathub (Flathub's generative-AI
+policy applies to manifests and to who may open the submission - read that row before starting), and a
+Gentoo overlay (anyone can publish one; the main tree wants a source build and a Gentoo dev).
+
+What each first submission needs is an account that only the project owner can create: GitHub for the AUR
+and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
+
+## Publish `PowerShellEngineHost` to a NuGet feed
+
+**Worth looking at, and asked for.** NuGet is the wrong shape for *the application* - nuget.org has no
+mechanism that installs a GUI program, and GitHub's NuGet feed needs a personal access token just to
+download, even a public one, so a user with a README would be stopped before the download
+([scopes](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries);
+only the Container registry pulls anonymously). It is also v3-only, while `choco` installs from NuGet v2
+OData ([Chocolatey API](https://docs.chocolatey.org/en-us/community-repository/api)), so a GitHub feed cannot
+serve the Chocolatey package to a team either.
+
+What it is the right shape for is the **engine**: `PowerShellEngineHost` is a .NET project that speaks a
+documented line protocol, and a `dotnet pack` of it would let another .NET application host PowerShell 7 with
+this project's session, prompt and job handling instead of writing that layer again. A GitHub Packages feed
+fits that exactly - it is repository-scoped, needs no approval board, and its consumers are developers who
+already have a token and a `nuget.config`.
+
+To decide it, in this order:
+
+1. **Is the engine usable without the front end?** It is a child process today, so yes in principle, but what
+   would be packaged is the host assembly plus `Microsoft.PowerShell.SDK` as a real package dependency rather
+   than the self-contained publish. Nothing here has been packaged, so `dotnet pack` on that csproj is the
+   first experiment.
+2. **What is the API?** A NuGet package is a contract. `PowerShellEngineHost` speaks a line protocol with no
+   published schema; either the package carries that protocol as documented, stable text, or it is a private
+   feed for this repository's own CI and nothing more - which is still worth doing, because a CI feed is how
+   the engine gets tested against a consumer.
+3. **Which feed?** GitHub Packages for private or in-repo consumption; nuget.org only if someone outside this
+   repository is expected to depend on it, since that needs an identity, a package icon and a description that
+   will be reviewed.
+
+Not started. The application's own distribution does not wait on this, and nothing here is blocked by it.
+
+## Code signing, and what it unlocks
+
+**Held pending funding, raised again because several things wait on it.** A Windows certificate and an
+Apple Developer ID are the two purchases. Without them: SmartScreen warns on the Setup.exe, the macOS
+artifact needs `xattr -dr com.apple.quarantine` before it will run (every release note says so), a
+Homebrew cask is technically fine but still hits Gatekeeper, and the Microsoft Store is closed to us
+outright. With them: a quieter first run on both platforms, the Store as a channel, and a notarised macOS
+`.dmg` worth building in the first place.
+
+Not measured, and it matters for the plan: whether winget's Defender scan flags an unsigned Rust +
+self-contained .NET payload. If it does, the fix is a submission to Microsoft's Defender analyser rather
+than a certificate, but it is the sort of thing to discover on a throwaway PR rather than on the one that
+matters.
+
+## A filming script for the launch video
+
+**Noted as future work, worth doing before a wide promotion rather than after.** A script for a YouTube and
+Floatplane video: what to show, in what order, and the sentences that go with it - the console and editor
+in one window, tabs and the most-recently-used list, background jobs and what `enable-jobs` does about the
+gap, the Linux packages installing side by side, the three platforms from one release. It should carry the
+Patreon and Buy Me a Coffee links, which do not exist yet either, and the release it points at.
+
+The screenshots in `docs/` (window, light theme, MRU, the jobs offer) are already the shots a script needs,
+so the work is the narration and the running order, plus a screen recording on each platform - which needs
+a Wayland capture tool on Linux and a Mac.
+

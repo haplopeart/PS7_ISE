@@ -149,12 +149,30 @@ builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Fedora 39+, RHE
 and current Arch, and refuses to start on anything older. Widening a format's reach means building
 that format on an older base image, not widening a `Depends:`.
 
+**Linux is built for two architectures**, `x86_64` and `aarch64`, on the same Ubuntu for each — GitHub
+gives public repositories `ubuntu-24.04-arm` free, and building on the target instead of cross-compiling
+means `build.ps1` changes nothing and both artifacts carry the same floor. Support for Ubuntu 22.04 and
+anything older is explicitly out of the window (see `README.md`); a report from an older release is when
+that is revisited. Per-format, the arm64 difference is only ever the *name*: `arm64` for dpkg, `aarch64`
+for rpm and appimagetool — whose own packager is downloaded per machine architecture.
+
+One format does not follow to `aarch64`: **the Arch package stays `x86_64`**. Arch publishes one container
+image and it is amd64-only (measured: the Docker Hub API for `library/archlinux:latest` lists `amd64` and
+nothing else, so a pull on an ARM runner exits 125). The alternatives were measured and refused — Arch Linux
+ARM publishes rootfs tarballs rather than images, and its download host fails certificate validation on
+three independent TLS stacks (schannel here, OpenSSL on the runner, Node fetch), which is why its own
+downloads page links them over `http://`; the multi-arch Arch images on ghcr.io belong to a third party.
+Building a package nothing can install would also break the rule this section exists to enforce: install it
+with the distribution's own package manager before calling it a release artifact. `aarch64` Arch users get
+the same `PKGBUILD` from the AUR, built by their own current `makepkg`, which is the better build of the two
+(`docs/aur.md` has the per-arch source arrays that make that work).
+
 | Format | Tool | What it wanted that the `.deb` does not (all measured, all in the tree) |
 | --- | --- | --- |
 | `.deb` | `dpkg-deb` | nothing new — no maintainer scripts, glibc floor read from `ldd --version`, plus `libicu74 \| libicu-dev` |
 | `.rpm` | `rpmbuild` | `%global __requires_exclude ^liblttng-ust`: the ELF names the SONAME the *build* machine's LTTng had, and a dlopen is not a link, so left in it made the package uninstallable on Fedora 41 ("nothing provides `liblttng-ust.so.0`"). Plus `Requires: (icu or icu-libs)`, and `debug_package %{nil}` with `__strip /bin/true`, because rewriting a .NET apphost or `libcoreclr` with a toolchain that does not own them is how a payload stops starting |
 | `.pkg.tar.zst` (Arch) | `makepkg`, in an Arch container | nothing hand-assembled: pacman reads a package's own `.PKGINFO` and `.MTREE`, so an archive built without `makepkg` is not a package. The container is a base system and needs `fakeroot` (makepkg refuses to run as root) and `debugedit`; the recipe carries `options=('!debug' '!strip')`, because Arch's default is to split a `-debug` package out of those 4 000 binaries. Arch spells the dependencies differently — `vulkan-icd-loader`, not `libvulkan1` — which is the one part of `packaging/arch/PKGBUILD` that is not a translation of `packaging/debian/control` |
-| `.AppImage` | `appimagetool`, `mksquashfs` | `file` and a downloader (both absent from a bare image; the tool stops with "file command is missing but required"), `ARCH=x86_64` stated rather than guessed from an ELF, and `APPIMAGE_EXTRACT_AND_RUN=1` because the tool is itself an AppImage and a container has no FUSE. Payload at `usr/lib/<package>`, `AppRun` execs it, and **the three ICU libraries are bundled**: see below |
+| `.AppImage` | `appimagetool`, `mksquashfs` | `file` and a downloader (both absent from a bare image; the tool stops with "file command is missing but required"), `ARCH=x86_64` stated rather than guessed from an ELF, and `APPIMAGE_EXTRACT_AND_RUN=1` because the tool is itself an AppImage and a container has no FUSE. Payload at `usr/lib/<package>`, `AppRun` execs it, and **the three ICU libraries are bundled**: see below. It also prints 271 warnings that files "have mode 0744, need at least 0755" — **cosmetic, do not silence it with `chmod -R`**: the apphost is 0755, a managed `.dll` is not a program, and inside a mounted or extracted AppImage every file belongs to whoever ran it. Measured with the published AppImage as a user who is not root: it extracts, the gate passes 76, and nothing says `Permission denied` |
 
 **ICU is the dependency no package manager will find for you.** Nothing in the payload's ELF references
 it — .NET `dlopen()`s it by name at run time — so the automatic dependency generators miss it in both
@@ -191,19 +209,33 @@ testing from a Windows box, and the traps there are listed above (WSLg's composi
 group membership, and FUSE for an AppImage — containers need `podman run --device /dev/fuse`, or the
 extract-and-run path).
 
-**macOS.** A `.dmg` with a drag-to-`Applications` target does **not** need an Apple Developer ID: a disk
-image is a container (`hdiutil create`) and a `.app` bundle is a directory layout with an `Info.plist`,
-so both are free and could ship today. What a Developer ID ($99/yr) plus notarisation buys is the
-removal of one step - without it Gatekeeper still blocks a first launch of anything that arrived with
-the quarantine flag. Two things make a bundle more than a rename of the tarball:
+**macOS.** `-Package` builds `PS7 ISE.app` and carries it in `PS7ISE-<version>-osx-arm64.dmg` beside the
+tarball. Neither needs an Apple Developer ID: a disk image is a container (`hdiutil create`) and a bundle is
+a directory layout with an `Info.plist`. What a Developer ID ($99/yr) plus notarisation buys is the removal
+of one step - without it Gatekeeper still blocks a first launch of anything that arrived with the quarantine
+flag, so the `xattr` line stays in the release notes.
 
-- The front end looks for the engine at `current_exe().parent()` (`src/main.rs`), so a bundle must
-  either carry the engine inside `Contents/MacOS/` beside the executable, or teach that lookup to look
-  in `Contents/Resources/`.
-- `enable-jobs.sh` writes into the payload folder. `/Applications` is not writable by a normal user, so
-  a bundled install there cannot enable background jobs without `sudo`, while the same app in
-  `~/Applications` - which macOS honours, and which appears in Launchpad - can. That is a packaging
-  decision, not a bug, and it should be made before a `.dmg` is offered.
+- The payload sits in `Contents/MacOS` beside the executable, because that is where `src/main.rs` already
+  looks for the engine (`current_exe().parent()`). No second lookup path, and no shell script standing in
+  front of the program to swallow a signal.
+- **Nothing is sealed.** `codesign` on the bundle, even ad hoc, is what breaks the first
+  `enable-jobs.sh` that copies a job host into `Contents/MacOS` - a sealed bundle fails its own seal and the
+  app stops launching, for a file the user added deliberately. Each Mach-O keeps the ad-hoc signature its
+  own toolchain gave it, which is all Apple Silicon needs in order to exec. `enable-jobs.sh` therefore still
+  writes into the folder it lives in, which means `/Applications` needs `sudo` and `~/Applications` - which
+  macOS honours, and which appears in Launchpad - does not. The console's job-host offer names the `sudo`
+  form when the folder is not the user's, as it does for `/opt/ps7ise`.
+- The icon is generated at build time from `packaging/icons/ps7ise.png` (256 px) into an `.iconset` and
+  `iconutil`'s `.icns`, so the set stops at 256 and its `@2x` entries are downscales of the master. A Dock
+  tile at maximum zoom is soft until someone draws a 1024 master; that is the only reason it is soft.
+- `build.ps1` starts the program from inside the bundle it just assembled and reads the answer: a runner
+  with a window server gets "stayed up", a headless one gets winit complaining about the display. A bad
+  `Info.plist`, an unexecutable Mach-O or a wrong architecture says something else and fails the build.
+  Measured on the `macos-15` runner: the app started from the bundle and stayed up, `hdiutil verify`
+  reported the `.dmg` checksum VALID. **No human has yet dragged it into `/Applications` on a real Mac**, so
+  what is proven is that the bundle launches, not that it behaves once installed.
+- A `.dmg` of a `.app` is also what a Homebrew cask asks for, so that channel is no longer blocked on
+  packaging, only on the signature it would prefer (`docs/packaging-channels.md`).
 
 ## Rules for this work
 

@@ -1,0 +1,90 @@
+# Getting PS7 ISE into other people's package managers
+
+The releases page is the source of truth; everything below either points at it or wraps a file from it.
+This is the map of where the application can be installed *from*, what each place asks for, and what is
+actually standing in the way. Policies checked 10 December 2026 against the primary sources named in each
+row - these processes change, so re-read the link before a first submission.
+
+| Channel | What a user runs | What it needs | Standing in the way |
+| --- | --- | --- | --- |
+| GitHub Releases | download and install | nothing | - (shipped: Windows x64 exe + tarball, Linux x64 **and** arm64 deb/rpm/tarball/AppImage, macOS arm64 tarball; the `pkg.tar.zst` is x86_64 only — Arch builds arm64 from the AUR) |
+| winget | `winget install Hcw.PS7ISE` | a multi-file manifest PR per release: version + defaultLocale + installer YAML, `InstallerSha256`, `/S` on install **and** uninstall, `ElevationRequirement: elevationRequired` | nothing. Signing is **not** required for an `.exe` installer ([Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md), [repository](https://learn.microsoft.com/windows/package-manager/package/repository)) |
+| Chocolatey | `choco install ps7ise` | a `.nuspec` whose script downloads the same Setup.exe, checksummed; icon hosted on a CDN; tags under 10; a community account and `choco push` | an account only you can make. Every version is human-moderated until the package is marked trusted ([create](https://docs.chocolatey.org/en-us/create/create-packages), [moderation](https://docs.chocolatey.org/en-us/community-repository/moderation)) |
+| NuGet — nuget.org, and **GitHub Packages** (`nuget.pkg.github.com`) | - | not an install path for a GUI application, on either host | nuget.org serves libraries and `dotnet tool` console apphosts. A GitHub NuGet feed is worse for a public download than that: **a personal access token (classic) is needed to install, publish and delete private, internal and public packages** ([Authenticating to GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries)) — only the Container registry allows anonymous pulls — so a user following a README would be asked for a token before getting the app. It is also v3-only, while `choco` installs from NuGet **v2** OData ([Chocolatey API](https://docs.chocolatey.org/en-us/community-repository/api)), so it cannot host the Chocolatey package for a team either. What NuGet *is* good for here, and worth a look: publishing `PowerShellEngineHost` as a library so another .NET project can host the engine without this front end. See [the backlog](backlog.md) |
+| Microsoft Store | `winget install` from `msstore` | an MSIX package, a Partner account ($19 once), a **signed** package, age rating and privacy questionnaire answers | code signing, which is waiting on funding |
+| OBS (build.opensuse.org) | `apt install ps7ise` / `dnf install ps7ise` after one repo line | one project holding `packaging/debian` and `packaging/rpm/ps7ise.spec`, built for Debian, Ubuntu, Fedora, openSUSE and Arch, x86_64 **and** aarch64. Building from an upstream *binary* tarball is a documented mode, not a workaround ([Publishing Upstream Binaries](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-best-practices-upstream)) | an OBS account and a per-release trigger. **The biggest Linux win for the least new work** — and its Arch build roots cover aarch64, so it is also the way to get an arm64 `.pkg.tar.zst` built by Arch's own tooling, which CI cannot do (`PLATFORMS.md`) |
+| Fedora COPR | `dnf copr enable` then install | the same `.spec` | nothing but an account. A cheap pilot before the OBS work |
+| Launchpad PPA | `add-apt-repository` | a Debian *source* upload per series | OBS covers the same ground for less work and reaches RPM users too |
+| Debian / Ubuntu / Fedora / Arch **official** archives | `apt install ps7ise` with no third-party repo | a maintainer inside the project plus a build that needs no network - and NuGet is the wall: PowerShell's SDK is not in any of them, which is why Microsoft ships its own `.deb`/`.rpm` too | not realistic; the AUR and an OBS repo are the answer for these users |
+| AUR `ps7ise-bin` | `yay -S ps7ise-bin` | `packaging/arch/PKGBUILD` (proven) and a `.SRCINFO` | your AUR account and SSH key - `docs/aur.md` is the checklist. It carries `x86_64` **and** `aarch64` since 2.3.2 |
+| Gentoo | `eselect repository add ps7ise git <url>` then `emerge ps7ise-bin` | an **overlay**: an ebuild over the release tarball with `RESTRICT="mirror strip"` and no strip (an apphost is not ours to rewrite) | an overlay is ours to publish; the main tree needs a build from source (cargo + offline NuGet, and the old `dotnet-core` eclasses are retired) and a Gentoo dev to adopt it |
+| Flathub | `flatpak install flathub …` | built from source with no network at build time; exceptions are at reviewer discretion and aimed at well-known vendors | two things: the offline source build, **and** the generative-AI policy ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements), revised 8 Oct 2026) - manifests must contain no AI-generated or AI-assisted content, and agents must not open or automate submission pull requests or write their text. Application material must be disclosed with parts and extent. This is your call to make and your hands to do it with, not mine |
+| snap | `sudo snap install ps7ise` | a `snapcraft.yaml` and a Snap Store account | snapd is not on every distribution and the store review is its own process. Optional |
+| Homebrew cask | `brew install --cask ps7ise` | a stable `.dmg` or `.zip` of a `.app` plus its sha256 | **unblocked in packaging terms** — `-Package` now builds the `.dmg` and its `.app` (launched in CI, `PLATFORMS.md`) — so what is missing is a release that carries it and a hand-test on a real Mac. An unsigned cask still meets Gatekeeper, so the `xattr` line stays in the notes until there is a Developer ID |
+| Nixpkgs | `nix profile install nixpkgs#ps7ise` | a small `-bin` derivation over the release tarball | a human-reviewed PR to nixpkgs. Small, and the Nix crowd is this product's crowd |
+
+## Order worth doing them in
+
+1. **winget.** Free, no signing, and it is where a Windows user already is. Needs one manifest set per
+   release and nothing else.
+2. **OBS.** One project gives an apt repo and an rpm repo, both architectures, and it is the difference
+   between "download a .deb" and "it updates with your system".
+3. **Chocolatey.** Same installer, one nuspec, one account.
+4. **AUR.** Already built and verified; blocked only on your account.
+5. **Homebrew cask** after the macOS `.app`/`.dmg`.
+6. Flathub, snap, Nix, Gentoo overlay when there is demand from users on those systems - each is its own
+   account and its own review, and none of them reaches anyone the first four have not already reached.
+
+The Store and anything that wants a signature wait on code signing, which waits on funding (see
+`docs/backlog.md`).
+
+## What was changed so the Windows channels would accept us
+
+An NSIS installer already supports `/S`, but this one had a courtesy dialog in its uninstall section that
+fires when the install folder still holds files - the ordinary case once `enable-jobs` has copied a job
+host in. winget's and Chocolatey's pipelines run `uninstall.exe /S` and wait, so a dialog they cannot
+answer is a submission that times out. It is now behind `IfSilent` (`PS7ISE-Installer.nsi`), verified to
+compile with `makensis`.
+
+## Where the submission files live, and what changes each release
+
+`packaging/winget/<version>/` holds the three manifests for one Windows release - version, defaultLocale,
+installer - validated against winget's current schema (1.31.0, [winget-cli/schemas](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests)).
+The newest folder is the one to submit. A submission copies that folder to `manifests/h/Hcw/PS7ISE/<version>/`
+in a fork of `winget-pkgs` (the first directory after `manifests/` is the lower-cased first letter of the
+identifier) and opens a PR. **The release must be published first**: winget's verification downloads
+`InstallerUrl`, and a draft release's assets are not publicly fetchable, so a PR opened against a draft fails
+its own installer check for a reason the diff does not show.
+`wingetcreate new <Setup.exe>` generates the same set and can open the PR; the copy in this repository is the
+one to keep and diff, because it holds the two things no generator knows: that `uninstall.exe /S` stays
+silent, and that the installer elevates itself, which is what `RequestExecutionLevel admin` in
+`PS7ISE-Installer.nsi` means and why the manifest says `elevatesSelf` rather than `elevationRequired`. The
+`Hcw` namespace is opened by the first submission; if it is ever disputed, `winget-pkgs` has a claim process
+that asks who owns the software, and the answer here is this repository.
+
+`packaging/chocolatey/` holds `ps7ise.nuspec` with its install and uninstall scripts: the same Setup.exe,
+downloaded and checksummed, which is what the community repository asks of a package that wraps an upstream
+binary. `choco pack` in that folder makes the `.nupkg`, `choco push` needs a community account, and every
+version of a new package is human-moderated before it goes live. A `.nupkg` is also the answer to "and
+NuGet": nothing on nuget.org installs a GUI application, and a package whose payload is a `tools\` pair of
+scripts *is* the Chocolatey shape.
+
+Both carry a version number and a checksum, so both are touched by every release, and neither needs an
+account to exist before it can be written and reviewed here.
+
+## Per release, once the tag is published
+
+- `packaging/arch/PKGBUILD`: `pkgver` and the four sums, one per payload plus the two tag files (`docs/aur.md`), push to the AUR.
+- winget: copy `packaging/winget/<previous>` to the new version, then in those three files the
+  `PackageVersion`, the release URL, `InstallerSha256` and the `DisplayVersion` in
+  `AppsAndFeaturesEntries`. The digest is readable off the release without downloading
+  (`gh api repos/haplopeart/PS7_ISE/releases/tags/<tag> --jq '.assets[] | "\(.name) \(.digest)"'`).
+  Re-validate before opening the PR: convert each file with `npx js-yaml` and check it against the schema
+  with `npx ajv-cli validate -s manifest.installer.latest.json -d <file>.json --spec=draft7 --strict=false`.
+- Chocolatey: `ps7ise.nuspec`'s `<version>` and `releaseNotes`, `chocolateyinstall.ps1`'s URL and
+  `checksum64`, then `choco pack && choco push`.
+- OBS: `osc commit` a bumped spec, or a `_service` that pulls the release, and their workers rebuild every
+  distribution from it.
+
+Keep the version string plain digits (`2.3.1`, never `2.3.1-rc1`): winget, Chocolatey and OBS each parse
+it their own way, and a suffix is where those parsers disagree with us.

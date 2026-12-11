@@ -11,9 +11,14 @@ and SSH key. Two commands of yours and it is published.
 | --- | --- |
 | Package name | `ps7ise-bin` — AUR policy names a package that ships prebuilt binaries rather than compiling them `*-bin` |
 | Installs to | `/opt/ps7ise`, with `/usr/bin/ps7ise` symlinked to it — the same layout the `.deb` uses |
-| Payload | `PS7ISE-<version>-linux-x64.tar.gz` from the GitHub release, checksummed |
+| Payload | `PS7ISE-<version>-linux-x64.tar.gz`, or `…-linux-arm64.tar.gz`, from the GitHub release, checksummed |
 | Desktop entry, icon | fetched from the same git tag, not duplicated in the `PKGBUILD`, so they cannot drift from the `.deb`'s |
-| Architecture | `x86_64` only, because that is the only Linux payload that exists. An `aarch64` build is a build question, not a packaging one |
+| Architecture | `x86_64` and `aarch64`, from 2.3.2, which is the release that carries both payloads. `makepkg` picks the `source_<arch>` array matching `CARCH`, so no arch ever downloads the other's tarball |
+
+An `aarch64` Arch user gets their package from here rather than from a release asset, and that is the
+better route: Arch publishes one container image and it is amd64-only, so CI cannot build a `.pkg.tar.zst`
+for ARM (`PLATFORMS.md`, *Packaging, per platform*), while this recipe built by the user's own current
+`makepkg` is Arch's own tooling on the architecture it is for.
 
 There is no `pkgbase`, no split package, and nothing is compiled: the `PKGBUILD` has no `build()` and
 no `check()`. The gate on the payload itself is [the engine protocol test](testing/cross-platform.md),
@@ -30,7 +35,7 @@ git clone ssh://aur@aur.archlinux.org/ps7ise-bin.git
 cd ps7ise-bin
 
 # 2. Take the PKGBUILD from this project, at the release you are publishing.
-git -C /path/to/PS7_ISE show v2.3.1:packaging/arch/PKGBUILD > PKGBUILD
+git -C /path/to/PS7_ISE show v2.3.2:packaging/arch/PKGBUILD > PKGBUILD
 
 # 3. Generate the metadata the AUR reads. This is not optional and not hand-written: .SRCINFO is what
 #    the web UI and the helpers parse, and a push whose .SRCINFO disagrees with its PKGBUILD is the one
@@ -42,7 +47,7 @@ makepkg -si                       # builds, installs, runs pacman's own integrit
 
 # 5. Push. The package appears on aur.archlinux.org within a few minutes.
 git add PKGBUILD .SRCINFO
-git commit -m "ps7ise-bin 2.3.1"
+git commit -m "ps7ise-bin 2.3.2"
 git push origin master
 ```
 
@@ -62,23 +67,29 @@ git clone https://aur.archlinux.org/ps7ise-bin.git && makepkg -si --cdinto ps7is
 
 ## Every release: bump it
 
-The `PKGBUILD` in this repository is the master copy, so the AUR's copy is updated from it. Three
-numbers change; nothing else does, because the source URLs are built from `pkgver` and the tag's files
-never change once it is cut.
+The `PKGBUILD` in this repository is the master copy, so the AUR's copy is updated from it. One version
+and four sums change; nothing else does, because every source URL is built from `pkgver` and a tag's files
+never change once it is cut. The two payloads need their own sums — the same file name holds different
+bytes per architecture — while the desktop entry and icon keep the pair they already have unless those two
+files changed in the tag.
+
+The release publishes each asset's own digest, so this needs no downloads:
 
 ```sh
 cd /path/to/PS7_ISE
-v=2.3.1
+v=2.3.2
 
-# The tarball's checksum is printed by the build - look for "tarball sha256:" - or computed from a
-# download of the release.
-curl -sSLO "https://github.com/haplopeart/PS7_ISE/releases/download/v$v/PS7ISE-$v-linux-x64.tar.gz"
-sha256sum "PS7ISE-$v-linux-x64.tar.gz" packaging/ps7ise.desktop packaging/icons/ps7ise.png
+# Each payload's own digest, straight off the release (works on the draft: its assets are final).
+gh release view "v$v" --json assets \
+  --jq '.assets[] | select(.name | endswith(".tar.gz")) | .name + "  " + .digest'
+
+# The two brand files, when the tag touched them:
+sha256sum packaging/ps7ise.desktop packaging/icons/ps7ise.png
 ```
 
-Put those three sums, in that order, into `packaging/arch/PKGBUILD`'s `sha256sums` and set its
-`pkgver`, then re-verify in an Arch container that downloads from the release the way the AUR will. The
-sums are the release's own, so this needs no local payload:
+Put the x86_64 tarball's sum in `sha256sums_x86_64`, the aarch64 one in `sha256sums_aarch64`, the other two
+in `sha256sums`, and set `pkgver`. Then re-verify in an Arch container that downloads from the release the
+way the AUR will. The sums are the release's own, so this needs no local payload:
 
 ```sh
 w=$(mktemp -d) && cp packaging/arch/PKGBUILD "$w/"
@@ -103,6 +114,12 @@ the engine protocol test passed all 76 checks against that folder, and `pacman -
 behind. The gate needs PowerShell, which the Arch container has none of, so that part ran with a `pwsh`
 bind-mounted from outside — see `docs/testing/cross-platform.md` for the gate itself.
 
+The two-architecture form came in with 2.3.2. The `x86_64` half is what CI builds on every run from this
+file, so it is exercised continuously; the `aarch64` arrays resolve to the release's `…-linux-arm64.tar.gz`
+and that payload is the one the ARM leg builds and the gate has passed, but no Arch machine has run
+`makepkg` on it yet. The first `yay -S ps7ise-bin` on an ARM box is that check, and the failure it would
+have — a wrong digest, a `CARCH` that matches nothing — is loud rather than quiet.
+
 Then commit the `PKGBUILD` here (so the tag and the file agree) and repeat steps 2–5 above in the AUR
 clone. The sums are never `SKIP`, which the AUR does not accept and which would make the checksum
 meaningless for the one class of file that needs it, a download.
@@ -123,6 +140,7 @@ the same recipe with the same contents; the only difference is which release's t
   ever appears, `-bin` is also the name that can coexist with it.
 - **A `.SRCINFO` committed here.** Not needed for CI (it generates what it needs) but convenient for a
   reader, and it goes stale silently, so it is not committed. The AUR's copy is generated at push time.
-- **`aarch64`.** Would take an `aarch64` payload first: the AUR package would add the arch and a second
-  source entry, and nothing else. Tracked with the Windows ARM64 question in
-  [the backlog](backlog.md), which is also unaddressed.
+- **`makepkg` on `aarch64`.** The recipe declares both architectures and the aarch64 sums are the release's
+  own, but no Arch machine of that architecture has built it — CI cannot, because Arch publishes one
+  container image and it is amd64-only (`PLATFORMS.md`). The first `yay -S ps7ise-bin` on an ARM box is that
+  measurement, and a wrong digest there is a loud failure, not a broken install.

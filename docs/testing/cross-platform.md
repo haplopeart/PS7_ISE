@@ -15,23 +15,26 @@ get and how to tell whether a change worked.
 
 ## 1. Get the artifact
 
-The build under test is **[v2.3.1](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.1)** — the
-release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), and the
-first with a package for every Linux packaging family. Take the one that matches the machine:
+The build under test is **[v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2)** — the
+release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), and the first
+with an `aarch64` Linux payload as well as a package for every Linux packaging family. Take the one that
+matches the machine:
 
 ```sh
-gh release download v2.3.1 --pattern '*.deb'          # Ubuntu, Debian, Mint
-gh release download v2.3.1 --pattern '*.rpm'          # Fedora, RHEL and rebuilds
-gh release download v2.3.1 --pattern '*.pkg.tar.zst'  # Arch
-gh release download v2.3.1 --pattern '*.AppImage'     # anything else x86_64
-gh release download v2.3.1 --pattern '*linux-x64*'    # no package manager at all
-gh release download v2.3.1 --pattern '*osx-arm64*'    # macOS
+gh release download v2.3.2 --pattern '*.deb'          # Ubuntu, Debian, Mint - both architectures
+gh release download v2.3.2 --pattern '*.rpm'          # Fedora, RHEL and rebuilds, both architectures
+gh release download v2.3.2 --pattern '*.pkg.tar.zst'  # Arch (x86_64; aarch64 builds it from the AUR)
+gh release download v2.3.2 --pattern '*.AppImage'     # anything else, no package manager
+gh release download v2.3.2 --pattern '*linux-x64*'    # the tarball, x86_64
+gh release download v2.3.2 --pattern '*osx-arm64*'    # macOS
 ```
 
 | Platform | File | Built against |
 | --- | --- | --- |
 | Linux x64 | `ps7ise_<version>_amd64.deb`, `ps7ise-<version>-1.x86_64.rpm`, `ps7ise-bin-<version>-1-x86_64.pkg.tar.zst`, `PS7ISE-<version>-x86_64.AppImage`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
+| Linux arm64 | `ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`, `PS7ISE-<version>-aarch64.AppImage`, `PS7ISE-<version>-linux-arm64.tar.gz` | the same Ubuntu on an ARM runner, so the same glibc **2.39**. From the release after 2.3.1; no `.pkg.tar.zst` for this arch — Arch users build it from the AUR |
 | macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; run by hand on Apple Silicon since 2.3.0, unsigned |
+| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.dmg` | from the release after 2.3.2: a `.dmg` with a `PS7 ISE.app` and an `Applications` target. Built and launched in CI; still unsigned, so see macOS below |
 
 The **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** and
 **[v2.2.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** pre-releases are superseded: 2.3.0
@@ -89,18 +92,31 @@ cd PS7ISE-<version>-linux-x64
 
 ### macOS
 
-The artifact is a folder with a bare executable: there is no `.app` bundle yet, so it starts from
-Terminal, and the download carries a quarantine flag that stops it running:
+The `.dmg` is the artifact to install: it opens with the bundle and an `Applications` alias side by side, so
+installing means dragging. Nothing in it is signed, so the download arrives with the quarantine flag and
+Gatekeeper acts on it the first time:
 
 ```sh
-tar -xzf PS7ISE-<version>-osx-arm64.tar.gz
-cd PS7ISE-<version>-osx-arm64
-xattr -dr com.apple.quarantine .
-./PS7_ISE
+gh release download <tag> --pattern '*osx-arm64.dmg'
+hdiutil attach "PS7ISE-<version>-osx-arm64.dmg"
+xattr -dr com.apple.quarantine "/Volumes/PS7 ISE <version>/PS7 ISE.app"
+cp -R "/Volumes/PS7 ISE <version>/PS7 ISE.app" /Applications/
+open /Applications/"PS7 ISE.app"
 ```
 
-If Gatekeeper still refuses, report the exact wording — that is a finding about shipping unsigned
-artifacts, which is the current plan, and it needs to be in the release notes if it is not already.
+`xattr` before the `cp`, and on the copy in `/Applications` if you cleared it only on the mounted one - the
+flag travels with the file. If Gatekeeper still refuses, report the exact wording: that is a finding about
+shipping unsigned artifacts, which is the current plan, and it belongs in the release notes if it is not
+already.
+
+The tarball still exists for anyone who would rather not install anything, and `~/Applications` is worth
+knowing about: macOS honours it, Launchpad shows it, and because a normal user owns that folder, the
+console's **Run enable-jobs** works there without `sudo`, which `/Applications` needs.
+
+Two things about the bundle are not proven by CI and are what this part of the test is for: what a first
+launch says on a real Mac with a real login (the CI runner has a window server and the app did start there,
+which is not the same machine state), and whether the app behaves once it is in `/Applications` - the job-host
+offer, the file dialogs, the recent-files list.
 
 ### Optional, Linux: flatpak
 
@@ -200,8 +216,15 @@ What it refuses, and why that is correct:
   `.rpm` and macOS `.pkg`, or `dotnet tool install --global PowerShell --version <version>`.
 - **A different version** than the engine was built against, unless you pass
   `-AllowVersionMismatch` / `--allow-version-mismatch`, in which case the test job decides.
-- Nothing can be done if the app's folder is not writable — re-run with `sudo` (`/opt/ps7ise` is
-  root-owned). Undo is `enable-jobs.ps1 -Disable` / `enable-jobs.sh --disable`.
+- **A folder that is not yours** still gets an answer rather than a dead end: off Windows the console hands
+  over `sudo '/opt/ps7ise/enable-jobs.sh'`, and inside an AppImage - where not even `sudo` writes, the
+  payload is a squashfs mount - it tells you to copy the payload to `~/.local/share` first and run it there.
+  Measured on Ubuntu 24.04 with a build from this branch: the `sudo` line pasted with root's privileges, a
+  `dotnet tool` PowerShell installed, copies 414 files, runs a job that returns 42, and the engine stops
+  offering anything. A *self-contained* install on `PATH` (Microsoft's `.tar.gz`) is refused first, and
+  nothing is left behind by the refusal.
+- Undo is `enable-jobs.ps1 -Disable` / `enable-jobs.sh --disable`, which deletes exactly the files listed in
+  `enable-jobs.copied.txt`.
 
 If you do not want jobs at all, `ForEach-Object -Parallel` works as-is: it takes runspaces from the
 same process and needs no second PowerShell. That is covered by the engine gate.
