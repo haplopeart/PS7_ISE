@@ -34,6 +34,7 @@ gh release download v2.3.2 --pattern '*osx-arm64*'    # macOS
 | Linux x64 | `ps7ise_<version>_amd64.deb`, `ps7ise-<version>-1.x86_64.rpm`, `ps7ise-bin-<version>-1-x86_64.pkg.tar.zst`, `PS7ISE-<version>-x86_64.AppImage`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
 | Linux arm64 | `ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`, `PS7ISE-<version>-aarch64.AppImage`, `PS7ISE-<version>-linux-arm64.tar.gz` | the same Ubuntu on an ARM runner, so the same glibc **2.39**. From the release after 2.3.1; no `.pkg.tar.zst` for this arch — Arch users build it from the AUR |
 | macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; run by hand on Apple Silicon since 2.3.0, unsigned |
+| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.dmg` | from the release after 2.3.2: a `.dmg` with a `PS7 ISE.app` and an `Applications` target. Built and launched in CI; still unsigned, so see macOS below |
 
 The **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** and
 **[v2.2.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** pre-releases are superseded: 2.3.0
@@ -91,18 +92,31 @@ cd PS7ISE-<version>-linux-x64
 
 ### macOS
 
-The artifact is a folder with a bare executable: there is no `.app` bundle yet, so it starts from
-Terminal, and the download carries a quarantine flag that stops it running:
+The `.dmg` is the artifact to install: it opens with the bundle and an `Applications` alias side by side, so
+installing means dragging. Nothing in it is signed, so the download arrives with the quarantine flag and
+Gatekeeper acts on it the first time:
 
 ```sh
-tar -xzf PS7ISE-<version>-osx-arm64.tar.gz
-cd PS7ISE-<version>-osx-arm64
-xattr -dr com.apple.quarantine .
-./PS7_ISE
+gh release download <tag> --pattern '*osx-arm64.dmg'
+hdiutil attach "PS7ISE-<version>-osx-arm64.dmg"
+xattr -dr com.apple.quarantine "/Volumes/PS7 ISE <version>/PS7 ISE.app"
+cp -R "/Volumes/PS7 ISE <version>/PS7 ISE.app" /Applications/
+open /Applications/"PS7 ISE.app"
 ```
 
-If Gatekeeper still refuses, report the exact wording — that is a finding about shipping unsigned
-artifacts, which is the current plan, and it needs to be in the release notes if it is not already.
+`xattr` before the `cp`, and on the copy in `/Applications` if you cleared it only on the mounted one - the
+flag travels with the file. If Gatekeeper still refuses, report the exact wording: that is a finding about
+shipping unsigned artifacts, which is the current plan, and it belongs in the release notes if it is not
+already.
+
+The tarball still exists for anyone who would rather not install anything, and `~/Applications` is worth
+knowing about: macOS honours it, Launchpad shows it, and because a normal user owns that folder, the
+console's **Run enable-jobs** works there without `sudo`, which `/Applications` needs.
+
+Two things about the bundle are not proven by CI and are what this part of the test is for: what a first
+launch says on a real Mac with a real login (the CI runner has a window server and the app did start there,
+which is not the same machine state), and whether the app behaves once it is in `/Applications` - the job-host
+offer, the file dialogs, the recent-files list.
 
 ### Optional, Linux: flatpak
 

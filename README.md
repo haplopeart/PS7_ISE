@@ -42,7 +42,8 @@ first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say:
 | Linux, either arch | `PS7ISE-2.3.2-linux-x64.tar.gz`, `PS7ISE-2.3.2-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
 | Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that — and on `aarch64` this is the way, since the recipe is built by your own `makepkg` |
 | Arch Linux x64 | `ps7ise-bin-2.3.2-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
-| macOS, Apple Silicon | `PS7ISE-2.3.2-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal — there is no `.app` bundle yet |
+| macOS, Apple Silicon | `PS7ISE-2.3.2-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal |
+| macOS, Apple Silicon | `PS7ISE-<version>-osx-arm64.dmg` | the next release: drag `PS7 ISE.app` to `Applications`. Built and launched in CI now (`PLATFORMS.md`); still unsigned, so the `xattr` line applies to the download either way |
 
 ```sh
 gh release download v2.3.2 --pattern '*'       # or take just what you need by the names above
@@ -493,8 +494,9 @@ its payload is read-only at `/app/lib/ps7ise`.
   column's parameter-entry form - it lists commands, syntax and parameters, and inserts a
   skeleton, but does not build the line through a form.
 - macOS has been run by hand since 2.3.0, on Apple Silicon, from the extracted tarball. It is not
-  signed or notarised, so Gatekeeper needs the quarantine flag cleared once, and there is no `.app`
-  bundle or `.dmg` yet - [backlog](docs/backlog.md).
+  signed or notarised, so Gatekeeper needs the quarantine flag cleared once. From the next release the
+  macOS artifact is also a `.dmg` holding a `PS7 ISE.app`, so installing means dragging -
+  [backlog](docs/backlog.md) has what that still owes a real Mac.
 - The debugger sets line breakpoints and nothing else: no condition, no hit count, no
   run-to-cursor. Breakpoints live in the shell, not in this window.
 - An unsaved buffer runs from a temp file per tab position, so closing a tab shifts which file

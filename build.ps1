@@ -37,7 +37,8 @@ param(
     # Also package the payload into PS7ISE-Setup.exe with NSIS. Needs makensis.
     [switch]$Installer,
     # Write artifacts\PS7ISE-<version>-<rid>.tar.gz; on Linux also the .deb, the .rpm and the
-    # .AppImage, each by its own tooling (a missing tool says so and is skipped, it is not an error).
+    # .AppImage, and on macOS the .app bundle carried by a .dmg - each by its own tooling (a missing
+    # tool says so and is skipped, it is not an error).
     [switch]$Package
 )
 
@@ -471,6 +472,130 @@ function Build-AppImage {
     Remove-Item $appDir -Recurse -Force
 }
 
+# The macOS application bundle, and the .dmg that carries it. To macOS a folder of files is not an
+# application: LaunchServices reads Info.plist to learn what to call it and how to icon it, the Dock wants
+# the bundle, and without one the only way to start the program is a terminal and ./PS7_ISE.
+#
+# Two decisions, both argued in PLATFORMS.md (Packaging, per platform):
+#
+#   * The payload goes into Contents/MacOS beside the executable, because that is where the front end
+#     already looks for the engine - src/main.rs takes current_exe().parent() - so the bundle needs no
+#     second lookup path and no shell script standing in front of the program.
+#   * Nothing is signed. Notarisation needs a Developer ID (docs/backlog.md), and sealing the bundle, even
+#     ad hoc, would break it the first time enable-jobs.sh copies a job host into it - which is what anyone
+#     who wants Start-Job does. Every Mach-O inside keeps the ad-hoc signature its own toolchain gave it,
+#     which is what Apple Silicon requires in order to exec; the tarball is in the same position and works.
+#
+# An installed bundle sits in /Applications, which a normal user cannot write, so there the console's
+# job-host offer hands over sudo '.../enable-jobs.sh'; ~/Applications is honoured by macOS and needs none.
+function Build-MacBundle {
+    param([string]$Dist, [string]$Artifacts)
+
+    if (-not (Get-Command hdiutil -ErrorAction SilentlyContinue)) {
+        Write-Host '   hdiutil not found - no .app or .dmg (hdiutil is macOS only)' -ForegroundColor DarkYellow
+        return
+    }
+
+    # The name a person sees, and the identity LaunchServices keys on. A Test build needs both to differ:
+    # two bundles with one identifier are one application to macOS, whichever folder the second was put in.
+    $appName = if ($IsTestFlavor) { 'PS7 ISE Test' } else { 'PS7 ISE' }
+    $displayName = if ($IsTestFlavor) { "PS7 ISE (PowerShell $PowerShellVersion engine)" } else { 'PS7 ISE' }
+    $bundleId = if ($IsTestFlavor) { 'com.hcw.ps7ise.test' } else { 'com.hcw.ps7ise' }
+
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "PS7ISE-$Version$NameTag-mac"
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    $app = Join-Path $tmp ($appName + '.app')
+    $mac = Join-Path $app 'Contents/MacOS'
+
+    Write-Host '-- Building the application bundle' -ForegroundColor Yellow
+    New-Item -ItemType Directory -Force $mac, (Join-Path $app 'Contents/Resources') | Out-Null
+    Copy-Item (Join-Path $Dist '*') $mac -Recurse
+    foreach ($x in @($ExeName, $EngineName, 'enable-jobs.sh')) {
+        $p = Join-Path $mac $x
+        if (Test-Path $p) { Invoke-Tool chmod @('755', $p) }
+    }
+
+    $plist = @'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>__EXE__</string>
+    <key>CFBundleIconFile</key><string>ps7ise</string>
+    <key>CFBundleIdentifier</key><string>__ID__</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>PS7 ISE</string>
+    <key>CFBundleDisplayName</key><string>__NAME__</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+    <key>CFBundleVersion</key><string>__VERSION__</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+    <key>LSMinimumSystemVersion</key><string>12.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSHumanReadableCopyright</key><string>MIT - github.com/haplopeart/PS7_ISE</string>
+</dict>
+</plist>
+'@
+    $plist = $plist.Replace('__EXE__', $ExeName).Replace('__ID__', $bundleId).
+                     Replace('__NAME__', $displayName).Replace('__VERSION__', $Version)
+    [IO.File]::WriteAllText((Join-Path $app 'Contents/Info.plist'), $plist,
+                            (New-Object System.Text.UTF8Encoding($false)))
+
+    # The icon, from the one master in the tree (packaging/icons/ps7ise.png, 256 px). The iconset therefore
+    # stops at 256 and its @2x entries are sizes down from the master rather than blown up from it -
+    # iconutil takes a partial set, and a soft 1024 is worse than a Dock tile scaled from a sharp 256.
+    # Fixing the maximum means drawing a 1024 master, not changing this list.
+    $iconset = Join-Path $tmp 'ps7ise.iconset'
+    New-Item -ItemType Directory -Force $iconset | Out-Null
+    $master = (Get-Item (Join-Path $root 'packaging/icons/ps7ise.png')).FullName
+    foreach ($e in @(@{ f = 'icon_16x16.png'; px = 16 }, @{ f = 'icon_16x16@2x.png'; px = 32 },
+                     @{ f = 'icon_32x32.png'; px = 32 }, @{ f = 'icon_32x32@2x.png'; px = 64 },
+                     @{ f = 'icon_128x128.png'; px = 128 }, @{ f = 'icon_128x128@2x.png'; px = 256 },
+                     @{ f = 'icon_256x256.png'; px = 256 })) {
+        Invoke-Tool sips @('-z', "$($e.px)", "$($e.px)", $master, '--out', (Join-Path $iconset $e.f))
+    }
+    Invoke-Tool iconutil @('-c', 'icns', '-o', (Join-Path $app 'Contents/Resources/ps7ise.icns'), $iconset)
+    if ($LASTEXITCODE -ne 0) { throw 'iconutil failed to build ps7ise.icns' }
+
+    # Does macOS accept the bundle? Started with no window server, the program gets as far as winit and
+    # complains about the display, which is the answer that says the bundle is fine and the machine has no
+    # screen. A bundle with a bad Info.plist, an executable that is not signed the way Apple Silicon asks,
+    # or a wrong architecture says something else, and that is the difference being checked. A runner that
+    # does have a window server gets the better answer: it starts, and stays up.
+    $stderr = Join-Path ([IO.Path]::GetTempPath()) 'ps7ise-bundle-stderr.txt'
+    Remove-Item $stderr -Force -ErrorAction SilentlyContinue
+    $proc = Start-Process (Join-Path $mac $ExeName) -RedirectStandardError $stderr -PassThru
+    if ($proc.WaitForExit(30000)) {
+        $text = ((Get-Content $stderr -Raw -ErrorAction SilentlyContinue) + '')
+        if ($text -match '(?i)damaged|cannot be opened|not signed|killed:|bad CPU type') {
+            throw "the bundle did not run: $((($text -split "`n" | Where-Object { $_ } | Select-Object -First 3) -join ' '))"
+        }
+        Write-Host ('   ran from the bundle, then exited for want of a display: ' +
+                    (($text -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 1) + '').Trim())
+    } else {
+        $proc.Kill()
+        Write-Host '   ran from the bundle and stayed up - this machine has a window server' -ForegroundColor Green
+    }
+
+    # The disk image: the bundle plus a symlink to /Applications, because the drag target is what makes a
+    # .dmg an installer rather than an archive with a nicer icon. -format UDZO is the compressed read-only
+    # image every download uses.
+    $stage = Join-Path $tmp 'dmg'
+    New-Item -ItemType Directory -Force $stage | Out-Null
+    Copy-Item $app (Join-Path $stage ($appName + '.app')) -Recurse
+    New-Item -ItemType SymbolicLink -Path (Join-Path $stage 'Applications') -Target '/Applications' | Out-Null
+    $dmg = Join-Path $Artifacts ("PS7ISE-$Version$NameTag-$Rid.dmg")
+    Write-Host "-- Packaging $dmg" -ForegroundColor Yellow
+    Invoke-Tool hdiutil @('create', '-volname', ($appName + ' ' + $Version), '-srcfolder', $stage,
+                         '-ov', '-format', 'UDZO', $dmg)
+    if ($LASTEXITCODE -ne 0) { throw "hdiutil failed with exit code $LASTEXITCODE" }
+    Invoke-Tool hdiutil @('verify', $dmg)
+    if ($LASTEXITCODE -ne 0) { throw "hdiutil verify failed for $dmg" }
+
+    Remove-Item $tmp -Recurse -Force
+}
+
 # Packaging: a .tar.gz on every platform; on Linux a .deb, an .rpm and an .AppImage as well, each
 # built by its own distribution's tooling over the one staged folder. All of them carry the payload this
 # build produced and all are named for the platform that built it, because none of them is portable.
@@ -501,6 +626,10 @@ if ($Package) {
 
     if ($OnWindows) {
         Write-Host '   (the .deb, .rpm and .AppImage are built on Linux; -Installer builds the Windows setup)' -ForegroundColor DarkGray
+    } elseif ($Net::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) {
+        # The bundle is the macOS deliverable next to the tarball: same payload, and the same reason to
+        # build it here rather than by hand - the version inside Info.plist has to be this build's.
+        Build-MacBundle $stage $artifacts
     } else {
         # The executable bits, set once on the folder every format is assembled from. A payload that
         # came off a Windows share has none - drvfs hands out modes as it likes - and no package format

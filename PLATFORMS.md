@@ -209,19 +209,33 @@ testing from a Windows box, and the traps there are listed above (WSLg's composi
 group membership, and FUSE for an AppImage — containers need `podman run --device /dev/fuse`, or the
 extract-and-run path).
 
-**macOS.** A `.dmg` with a drag-to-`Applications` target does **not** need an Apple Developer ID: a disk
-image is a container (`hdiutil create`) and a `.app` bundle is a directory layout with an `Info.plist`,
-so both are free and could ship today. What a Developer ID ($99/yr) plus notarisation buys is the
-removal of one step - without it Gatekeeper still blocks a first launch of anything that arrived with
-the quarantine flag. Two things make a bundle more than a rename of the tarball:
+**macOS.** `-Package` builds `PS7 ISE.app` and carries it in `PS7ISE-<version>-osx-arm64.dmg` beside the
+tarball. Neither needs an Apple Developer ID: a disk image is a container (`hdiutil create`) and a bundle is
+a directory layout with an `Info.plist`. What a Developer ID ($99/yr) plus notarisation buys is the removal
+of one step - without it Gatekeeper still blocks a first launch of anything that arrived with the quarantine
+flag, so the `xattr` line stays in the release notes.
 
-- The front end looks for the engine at `current_exe().parent()` (`src/main.rs`), so a bundle must
-  either carry the engine inside `Contents/MacOS/` beside the executable, or teach that lookup to look
-  in `Contents/Resources/`.
-- `enable-jobs.sh` writes into the payload folder. `/Applications` is not writable by a normal user, so
-  a bundled install there cannot enable background jobs without `sudo`, while the same app in
-  `~/Applications` - which macOS honours, and which appears in Launchpad - can. That is a packaging
-  decision, not a bug, and it should be made before a `.dmg` is offered.
+- The payload sits in `Contents/MacOS` beside the executable, because that is where `src/main.rs` already
+  looks for the engine (`current_exe().parent()`). No second lookup path, and no shell script standing in
+  front of the program to swallow a signal.
+- **Nothing is sealed.** `codesign` on the bundle, even ad hoc, is what breaks the first
+  `enable-jobs.sh` that copies a job host into `Contents/MacOS` - a sealed bundle fails its own seal and the
+  app stops launching, for a file the user added deliberately. Each Mach-O keeps the ad-hoc signature its
+  own toolchain gave it, which is all Apple Silicon needs in order to exec. `enable-jobs.sh` therefore still
+  writes into the folder it lives in, which means `/Applications` needs `sudo` and `~/Applications` - which
+  macOS honours, and which appears in Launchpad - does not. The console's job-host offer names the `sudo`
+  form when the folder is not the user's, as it does for `/opt/ps7ise`.
+- The icon is generated at build time from `packaging/icons/ps7ise.png` (256 px) into an `.iconset` and
+  `iconutil`'s `.icns`, so the set stops at 256 and its `@2x` entries are downscales of the master. A Dock
+  tile at maximum zoom is soft until someone draws a 1024 master; that is the only reason it is soft.
+- `build.ps1` starts the program from inside the bundle it just assembled and reads the answer: a runner
+  with a window server gets "stayed up", a headless one gets winit complaining about the display. A bad
+  `Info.plist`, an unexecutable Mach-O or a wrong architecture says something else and fails the build.
+  Measured on the `macos-15` runner: the app started from the bundle and stayed up, `hdiutil verify`
+  reported the `.dmg` checksum VALID. **No human has yet dragged it into `/Applications` on a real Mac**, so
+  what is proven is that the bundle launches, not that it behaves once installed.
+- A `.dmg` of a `.app` is also what a Homebrew cask asks for, so that channel is no longer blocked on
+  packaging, only on the signature it would prefer (`docs/packaging-channels.md`).
 
 ## Rules for this work
 
