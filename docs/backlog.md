@@ -192,9 +192,13 @@ Submitted:
   2.3.3 from `packaging/winget/2.3.3/` (three added paths, nothing else). Two things it still needs, and the
   first one only you can do: the CLA bot has asked on the PR, and its acceptance is a comment from
   `@haplopeart` - `@microsoft-github-policy-service agree` - which is a legal statement by the account owner,
-  so I have not posted it. The second is patience for the pipeline's `Windows Implementation` and
-  `Wingetclient Verified` jobs, which are the install/uninstall test I could not run here (this machine has no
-  App Installer, so `winget validate` never ran - that is written into the PR body rather than ticked).
+  so I have not posted it. The second is patience for `08. Installation Validation`, which is the job that
+  installs and uninstalls the package silently - the test this machine could not run for want of an App
+  Installer, so it is written into the PR body rather than ticked. As of this writing the checks behind it are
+  green: `01`-`07` all success, including `02. Manifest Validation` after the two naming fixes below, `04. URL
+  Domain Validation` (the check that ties the installer's download domain to the package), and `07. Installers
+  Scan`, Microsoft's anti-malware pass over the unsigned payload. Labels on the PR are `New-Package` and
+  `Validation-Guide`; the `Manifest-Validation-Error` label is gone.
 
   Two round trips already, and both rules are in the files now. First the pipeline's
   `02. Manifest Validation` failed with *"The filename must match the PackageIdentifier and ManifestType
@@ -310,10 +314,15 @@ On Windows the picture changed in the 2025-26 round of Microsoft's own guidance
   first download is no longer a reason to buy one. Whatever is chosen, reputation builds per publisher across
   releases, so the sooner releases are signed with one identity the less each later one warns.
 
-Winget, incidentally, is the experiment that answers the question below for free: the PR for 2.3.3
-([microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411)) runs Microsoft's
-AntiMalware scan over our unsigned Rust + self-contained .NET payload as part of its pipeline. Read that check
-before assuming either way.
+Winget answered the SmartScreen question for free, and the answer is **no**: the pipeline for
+[microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411) runs Microsoft's
+anti-malware scan over our unsigned Rust front end plus self-contained .NET payload, and `07. Installers Scan`
+completed **success**, with `01`-`06` behind it (Pull Request, Manifest, URLs, URL Domain, Manifest Policy,
+Catalog Content) also green. So the payload is not being flagged as malware; what an unsigned installer still
+costs is the browser-download reputation warning on the release page, which is a per-publisher history that
+grows with signed releases rather than a defect to fix. `08. Installation Validation` - the job that actually
+installs and uninstalls the package silently, the test this machine could not run for want of an App Installer -
+was still running when this was written; read it on the PR before concluding anything about `/S`.
 
 ## A filming script for the launch video
 
