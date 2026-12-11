@@ -197,9 +197,10 @@ jobs:
         # in packaging/arch/, with this build's version written into it.
         #
         # --skipchecksums because the sums committed in that file belong to the release it was cut for,
-        # while the three files here came from this build. The sums this step prints are the ones to
-        # commit - docs/aur.md is the checklist. --nodeps because the container resolves nothing: no
-        # package is installed here, only wrapped. makepkg refuses to run as root, hence the user.
+        # while the payload here came from this build. The number this step prints is the payload's, for the
+        # sha256sums_<arch> array matching this runner - docs/aur.md is the checklist. --nodeps because the
+        # container resolves nothing: no package is installed here, only wrapped. makepkg refuses to run as
+        # root, hence the user.
         shell: bash
         run: |
           set -euo pipefail
@@ -208,8 +209,8 @@ jobs:
           # pacman -U of it replaces the release. See packaging/flavor.md.
           pkg=ps7ise
           if grep -qx test packaging/flavor; then pkg=ps7ise-test; fi
-          # This runner's architecture, in the two spellings the file needs: makepkg's arch and the
-          # payload's (Rust calls aarch64 arm64 and x86_64 x64).
+          # This runner's architecture in the spelling the release payload uses (Rust calls aarch64 arm64 and
+          # x86_64 x64), which is what the tarball copied in below is named for.
           machine=$(uname -m)
           case "$machine" in
             x86_64) rid=x64 ;;
@@ -222,7 +223,7 @@ jobs:
           # makepkg uses a file already in its build directory instead of downloading it, which is how a
           # package of this build's payload can be made before the release that payload is published to.
           cp "artifacts/PS7ISE-$v-linux-$rid.tar.gz" "$work/"
-          sed -i "s/^pkgver=.*/pkgver=$v/; s/^_pkgname=.*/_pkgname=$pkg/; s/^_rid=.*/_rid=$rid/; s/^arch=.*/arch=('$machine')/" "$work/PKGBUILD"
+          sed -i "s/^pkgver=.*/pkgver=$v/; s/^_pkgname=.*/_pkgname=$pkg/" "$work/PKGBUILD"
           if [ "$pkg" != ps7ise ]; then
             # The launcher shows only Name, and the Arch route fetches the entry from the tag, where it
             # says PowerShell 7 ISE. A tester with both installed would see two identical entries; the
@@ -233,7 +234,7 @@ jobs:
           # What the installed menu entry will say and run, printed for the build log: a test build that
           # still exec'd `ps7ise` would launch the release, and that is invisible from a file list.
           grep -E '^(Name|Exec|Icon)=' "$work/ps7ise.desktop"
-          echo 'sha256sums for packaging/arch/PKGBUILD (see docs/aur.md):'
+          echo "sha256sums_$machine for packaging/arch/PKGBUILD (see docs/aur.md):"
           ( cd "$work" && sha256sum "PS7ISE-$v-linux-$rid.tar.gz" ps7ise.desktop ps7ise.png )
           # The container's script is a file in the mounted folder, not a bash -c '...' string: an
           # apostrophe in a comment inside single quotes closes the string early and the rest of it runs on

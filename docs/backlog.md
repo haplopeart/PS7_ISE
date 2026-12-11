@@ -101,22 +101,24 @@ Windows is the remaining half, and it is still an arm64 machine rather than a co
 Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
 this entry should stay unbuilt rather than ship untested.
 
-**The AUR is the one thing the Linux half still owes.** `packaging/arch/PKGBUILD` names the payload's
-architecture through `_rid`, and CI rewrites `_rid` and `arch=()` for the package it attaches, so the recipe
-already carries what an `aarch64` build needs. What CI does **not** do is build an `aarch64`
+**The AUR carries both architectures since 2.3.2.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
+spelling (`x64` for `x86_64`, `arm64` for `aarch64`) and keeps the tarball in `source_x86_64` /
+`source_aarch64` with a sum array per architecture, because one file name holds different bytes per arch; the
+desktop entry and icon stay shared. An `aarch64` Arch machine therefore builds `ps7ise-bin` natively from the
+AUR, which needs nothing from this repository's runners and is the better build for that user anyway. CI no
+longer rewrites `_rid` or `arch=()` - it only writes in `pkgver` and the flavour's package name.
+
+What remains open is the *attached* artifact, not the recipe: CI does **not** build an `aarch64`
 `.pkg.tar.zst`: Arch's only container image is amd64-only, Arch Linux ARM publishes no image (and its rootfs
 download fails TLS on three stacks), and an unverified arm64 package would break the rule in `AGENTS.md`
 that every format gets installed with its own package manager before it is called a release artifact. Two
 ways out exist if that artifact is ever wanted: an `aarch64` build root on OBS (`docs/packaging-channels.md`)
 or a self-hosted ARM box running Arch.
 
-The copy the AUR carries stays `arch=('x86_64')` until a release actually contains
-`PS7ISE-<version>-linux-arm64.tar.gz`, because a recipe whose second arch 404s is worse than one arch. The
-change when it comes is to move the payload line out of the shared arrays into per-architecture ones -
-`source_x86_64` / `source_aarch64` with `sha256sums_x86_64` / `sha256sums_aarch64`, since one tarball name
-holds different bytes per arch - keep the desktop entry and icon shared, and add `aarch64` to `arch=()`
-(`docs/aur.md`). That gives every Arch user on every architecture a package built by their own current
-`makepkg`, which needs nothing from this repository's runners.
+The one thing that has **not** been run is `makepkg` itself on an `aarch64` Arch machine: the arrays resolve
+under `bash`, and the aarch64 payload they name is the release's own and has passed the engine protocol test,
+but the first `yay -S ps7ise-bin` on ARM is the check that matters. It fails loudly if wrong — a digest
+mismatch or a `CARCH` that matches no array — which is the reason shipping the arch was worth doing.
 
 ## Offer `enable-jobs` on first run instead of telling the user to find it
 
@@ -159,9 +161,11 @@ winget, Chocolatey, NuGet, the Microsoft Store, OBS, COPR, PPAs, the official De
 the AUR, Gentoo, Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order
 worth doing them. The short version: **winget and OBS are the two that matter** and neither needs money -
 winget takes a manifest PR per release and does not require a signature, and one OBS project yields an apt
-repo and an rpm repo for both architectures. NuGet itself is not a route for a GUI application, and the
-official distribution archives want an offline build from source, which NuGet dependencies make impractical
-- which is also why Microsoft ships its own `.deb` and `.rpm`.
+repo and an rpm repo for both architectures. NuGet is not a route for a GUI application - neither on
+nuget.org nor as a GitHub Packages feed, which is written up with the reasons and the one thing a feed *is*
+good for in [Publish `PowerShellEngineHost` to a NuGet feed](#publish-powershellenginehost-to-a-nuget-feed) -
+and the official distribution archives want an offline build from source, which NuGet dependencies make
+impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 
 Ready to submit, in the tree, needing only an account:
 
@@ -177,6 +181,38 @@ Gentoo overlay (anyone can publish one; the main tree wants a source build and a
 
 What each first submission needs is an account that only the project owner can create: GitHub for the AUR
 and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
+
+## Publish `PowerShellEngineHost` to a NuGet feed
+
+**Worth looking at, and asked for.** NuGet is the wrong shape for *the application* - nuget.org has no
+mechanism that installs a GUI program, and GitHub's NuGet feed needs a personal access token just to
+download, even a public one, so a user with a README would be stopped before the download
+([scopes](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries);
+only the Container registry pulls anonymously). It is also v3-only, while `choco` installs from NuGet v2
+OData ([Chocolatey API](https://docs.chocolatey.org/en-us/community-repository/api)), so a GitHub feed cannot
+serve the Chocolatey package to a team either.
+
+What it is the right shape for is the **engine**: `PowerShellEngineHost` is a .NET project that speaks a
+documented line protocol, and a `dotnet pack` of it would let another .NET application host PowerShell 7 with
+this project's session, prompt and job handling instead of writing that layer again. A GitHub Packages feed
+fits that exactly - it is repository-scoped, needs no approval board, and its consumers are developers who
+already have a token and a `nuget.config`.
+
+To decide it, in this order:
+
+1. **Is the engine usable without the front end?** It is a child process today, so yes in principle, but what
+   would be packaged is the host assembly plus `Microsoft.PowerShell.SDK` as a real package dependency rather
+   than the self-contained publish. Nothing here has been packaged, so `dotnet pack` on that csproj is the
+   first experiment.
+2. **What is the API?** A NuGet package is a contract. `PowerShellEngineHost` speaks a line protocol with no
+   published schema; either the package carries that protocol as documented, stable text, or it is a private
+   feed for this repository's own CI and nothing more - which is still worth doing, because a CI feed is how
+   the engine gets tested against a consumer.
+3. **Which feed?** GitHub Packages for private or in-repo consumption; nuget.org only if someone outside this
+   repository is expected to depend on it, since that needs an identity, a package icon and a description that
+   will be reviewed.
+
+Not started. The application's own distribution does not wait on this, and nothing here is blocked by it.
 
 ## Code signing, and what it unlocks
 
