@@ -169,9 +169,12 @@ impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 
 Ready to submit, in the tree, needing only an account:
 
-- `packaging/winget/2.3.1/` - the three manifests, validated against winget's current schema (1.31.0). A
-  submission copies the folder into `winget-pkgs` and opens the PR.
-- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`.
+- `packaging/winget/2.3.2/` - the three manifests for the current release, re-validated against winget's
+  current schema (1.31.0). The folder is named for the release its URLs point at, so a submission copies the
+  newest one into `winget-pkgs` and opens the PR. **It cannot be submitted while the release is a draft:**
+  winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.
+- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`. Same condition,
+  same reason: its script downloads the release.
 
 Not authored, because each needs something outside this repository first: an OBS project (an account, and
 its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (wants the

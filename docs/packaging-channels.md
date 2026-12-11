@@ -50,8 +50,11 @@ compile with `makensis`.
 
 `packaging/winget/<version>/` holds the three manifests for one Windows release - version, defaultLocale,
 installer - validated against winget's current schema (1.31.0, [winget-cli/schemas](https://github.com/microsoft/winget-cli/tree/master/schemas/JSON/manifests)).
-A submission copies that folder to `manifests/h/Hcw/PS7ISE/<version>/` in a fork of `winget-pkgs` (the first
-directory after `manifests/` is the lower-cased first letter of the identifier) and opens a PR.
+The newest folder is the one to submit. A submission copies that folder to `manifests/h/Hcw/PS7ISE/<version>/`
+in a fork of `winget-pkgs` (the first directory after `manifests/` is the lower-cased first letter of the
+identifier) and opens a PR. **The release must be published first**: winget's verification downloads
+`InstallerUrl`, and a draft release's assets are not publicly fetchable, so a PR opened against a draft fails
+its own installer check for a reason the diff does not show.
 `wingetcreate new <Setup.exe>` generates the same set and can open the PR; the copy in this repository is the
 one to keep and diff, because it holds the two things no generator knows: that `uninstall.exe /S` stays
 silent, and that the installer elevates itself, which is what `RequestExecutionLevel admin` in
