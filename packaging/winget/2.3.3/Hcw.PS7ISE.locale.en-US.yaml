@@ -1,7 +1,7 @@
 # The default locale. Only en-US exists today: a winget locale file per language is optional, and an extra
 # one that repeats en-US is what the review bot flags.
 PackageIdentifier: Hcw.PS7ISE
-PackageVersion: 2.3.2
+PackageVersion: 2.3.3
 PackageLocale: en-US
 Publisher: HCW
 PublisherUrl: https://github.com/haplopeart

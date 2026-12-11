@@ -91,7 +91,9 @@ sha256sum packaging/ps7ise.desktop packaging/icons/ps7ise.png
 
 Put the x86_64 tarball's sum in `sha256sums_x86_64`, the aarch64 one in `sha256sums_aarch64`, the other two
 in `sha256sums`, and set `pkgver`. Then re-verify in an Arch container that downloads from the release the
-way the AUR will. The sums are the release's own, so this needs no local payload:
+way the AUR will. The sums are the release's own, so this needs no local payload - but it does need a
+**published** release: a draft's assets are not publicly fetchable, so `makepkg`'s download 404s until the
+release is out (the same reason a winget PR cannot open against a draft).
 
 ```sh
 w=$(mktemp -d) && cp packaging/arch/PKGBUILD "$w/"

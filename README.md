@@ -68,11 +68,11 @@ runner that runs the program from inside the bundle to check it starts. It is st
 is the purchase that removes Gatekeeper's first-run refusal - so clear the quarantine flag once after
 installing.
 
-The glibc floor is 2.39, which is what Ubuntu 24.04 and Debian 12 carry, and that is the support window:
-**Ubuntu 22.04 is not supported** and neither is anything older. Standard support for 22.04 runs out in
-2027, so anyone on it is being asked to move anyway, and a package cannot widen a glibc floor - only
-building on an older distribution could. If a real bug report arrives from an older release, that is when
-the question gets reopened.
+The glibc floor is 2.39 - what Ubuntu 24.04, Debian 13, Fedora 40 and RHEL 10 carry - and that is the
+support window: **Ubuntu 22.04 is not supported**, nor Debian 12, nor Fedora 39, nor anything older.
+Standard support for 22.04 runs out in 2027, so anyone on it is being asked to move anyway, and a package
+cannot widen a glibc floor - only building on an older distribution could. If a real bug report arrives
+from an older release, that is when the question gets reopened.
 
 Two things to know before the first run, both explained below: **`Start-Job` needs one extra step on
 every platform** ([Background jobs](#background-jobs)), because a background job is a second PowerShell
@@ -191,9 +191,9 @@ machine that has none of .NET's dependencies installed. It runs from where it is
 it (`--appimage-extract`) is how you get at the payload, which is also how you make a background-job host
 in it ([Background jobs](#background-jobs)).
 
-The release `.deb` and `.rpm` are built against glibc 2.39, so they install on Ubuntu 24.04, Debian 12
-and Fedora 39 or later; the number is in each package's own dependency lines, not in prose, so it cannot
-drift from the binary.
+The release `.deb` and `.rpm` are built against glibc 2.39, so they install on Ubuntu 24.04, Debian 13,
+Fedora 40 and RHEL 10 or newer; the number is in each package's own dependency lines, not in prose, so it
+cannot drift from the binary.
 
 Each package `Recommends` what the application needs to draw and to ask for a filename but can run
 without: a Vulkan driver (`libvulkan1` / `vulkan-loader`, and `mesa-vulkan-drivers` for a software one),

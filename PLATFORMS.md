@@ -145,8 +145,9 @@ short because everything above already covers the engine.
 
 One rule covers every Linux format, and it is the glibc floor: a binary linked against a newer glibc
 references symbols an older one does not have, and no package format can widen that. Everything CI
-builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Fedora 39+, RHEL 9, openSUSE Leap 16
-and current Arch, and refuses to start on anything older. Widening a format's reach means building
+builds now comes from `ubuntu-24.04` (glibc 2.39), so it runs on Ubuntu 24.04, Debian 13, Fedora 40, RHEL 10
+and current Arch, and refuses to start on anything older - which rules out Ubuntu 22.04 (2.35), Debian 12
+(2.36), Fedora 39 (2.38) and RHEL 9 (2.34). Widening a format's reach means building
 that format on an older base image, not widening a `Depends:`.
 
 **Linux is built for two architectures**, `x86_64` and `aarch64`, on the same Ubuntu for each — GitHub
