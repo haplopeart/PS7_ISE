@@ -566,7 +566,7 @@ function Build-MacBundle {
     $stderr = Join-Path ([IO.Path]::GetTempPath()) 'ps7ise-bundle-stderr.txt'
     Remove-Item $stderr -Force -ErrorAction SilentlyContinue
     $proc = Start-Process (Join-Path $mac $ExeName) -RedirectStandardError $stderr -PassThru
-    if ($proc.Wait(30000)) {
+    if ($proc.WaitForExit(30000)) {
         $text = ((Get-Content $stderr -Raw -ErrorAction SilentlyContinue) + '')
         if ($text -match '(?i)damaged|cannot be opened|not signed|killed:|bad CPU type') {
             throw "the bundle did not run: $((($text -split "`n" | Where-Object { $_ } | Select-Object -First 3) -join ' '))"
