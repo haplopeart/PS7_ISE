@@ -50,6 +50,10 @@ dragging a `.app` instead of running a tarball out of a terminal:
 gh release download v2.3.3 --pattern '*'       # or take just what you need by the names above
 ```
 
+From the next release, CI's Windows job also attaches `PS7ISE-<version>-win-x64.msix` for the Microsoft Store.
+That format is there because the Store re-signs an MSIX itself, so this is the one Windows channel that needs
+no certificate of ours (`packaging/msix/README.md`).
+
 Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmbuild`, `makepkg`,
 `appimagetool`) over the one staged payload, and each one has been installed in that distribution's
 container and driven through [the engine's protocol test](docs/testing/cross-platform.md) before being
@@ -148,7 +152,7 @@ folder the exe sits in.
 | Windows x64 | Shipped and tested: `PS7ISE-Setup.exe`, plus a tarball |
 | Linux x64 | Shipped and tested on Ubuntu, Fedora and Arch: `.deb`, `.rpm`, `.AppImage`, an AUR recipe, plus a tarball |
 | Linux arm64 | Built for every format on an ARM runner. Installed and gated on `x86_64`; an arm64 install report is welcome |
-| macOS, Apple Silicon | Builds and runs by hand from the tarball. Unsigned, unnotarised, no `.app` bundle yet |
+| macOS, Apple Silicon | Shipped as a `.dmg` holding `PS7 ISE.app` since 2.3.3, plus a tarball. Unsigned and unnotarised, so the quarantine flag has to be cleared once; the `.dmg` itself has not been installed on a Mac yet |
 
 The UI is [iced](https://github.com/iced-rs/iced), which draws itself with wgpu: no GTK, no Qt,
 no Electron. It opens its window through **Wayland** — an X11-only session is not a supported

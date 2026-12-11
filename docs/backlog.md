@@ -13,11 +13,15 @@ raised again until it is actually dealt with:
 - [Build for Windows ARM64](#build-for-windows-arm64) - deferred. Linux `aarch64` was done in its place and
   is built for every format; the Windows half needs an arm64 machine, not a switch.
 - [Other people's package managers](#other-peoples-package-managers) - the map is drawn
-  (`docs/packaging-channels.md`); the submissions need accounts and, for the Store, a signature.
-- [Code signing, and what it unlocks](#code-signing-and-what-it-unlocks) - held for funding, and several
-  other things wait on it.
-- [A filming script for the launch video](#a-filming-script-for-the-launch-video) - YouTube and Floatplane,
-  with the Patreon and Buy Me a Coffee links it would carry.
+  (`docs/packaging-channels.md`), winget has a PR open, and the Store artifact is built by CI. What every
+  remaining one needs is an account, not a signature; the Store also needs a Partner Center product and its
+  listing assets.
+- [Code signing, and what it unlocks](#code-signing-and-what-it-unlocks) - held for funding. It buys a quiet
+  first run (SmartScreen, Gatekeeper) and a hand-installable MSIX; it is not what blocks winget, the Store or
+  any Linux channel.
+- [`docs/filming-script.md`](filming-script.md) - **written**: running order, narration, the demo script, the
+  description and chapters. What it still waits on is the Patreon and Buy Me a Coffee URLs and a screen
+  recording on each of the three platforms.
 
 ## The command pane is a line prompt, not a terminal
 
@@ -313,13 +317,19 @@ before assuming either way.
 
 ## A filming script for the launch video
 
-**Noted as future work, worth doing before a wide promotion rather than after.** A script for a YouTube and
-Floatplane video: what to show, in what order, and the sentences that go with it - the console and editor
-in one window, tabs and the most-recently-used list, background jobs and what `enable-jobs` does about the
-gap, the Linux packages installing side by side, the three platforms from one release. It should carry the
-Patreon and Buy Me a Coffee links, which do not exist yet either, and the release it points at.
+**Written: [`docs/filming-script.md`](filming-script.md).** The running order, the sentences, the on-screen
+action for each segment, `demo.ps1` to demonstrate with, the description and chapters to paste, a thumbnail
+brief, and a table of facts to re-check against the release the day of publication - including the two things
+that make or break a promotion video's credibility: the limitations segment said out loud, and the fact that
+both the Windows installer and the macOS build are unsigned, so a viewer meets SmartScreen once and `xattr`
+once. What the video still needs is not a document:
 
-The screenshots in `docs/` (window, light theme, MRU, the jobs offer) are already the shots a script needs,
-so the work is the narration and the running order, plus a screen recording on each platform - which needs
-a Wayland capture tool on Linux and a Mac.
+- the **Patreon and Buy Me a Coffee pages** themselves, whose URLs go in the description;
+- a **screen recording on each of the three platforms** (a Wayland capture tool on Linux, and a Mac), because
+  the cross-platform segment is the whole thesis and a still image does not carry it;
+- winget merged, or the install line changed to the release download — the script says so where it matters.
+
+The screenshots in `docs/` (`v2-window`, `v2-completions`, `v2-debug`, `v2-jobs`, `v2-mru`, `layout-dark`,
+`layout-light`, `v2-light`) are already mapped to the segments they belong to, so a take can be replaced with a
+still without inventing a shot.
 
