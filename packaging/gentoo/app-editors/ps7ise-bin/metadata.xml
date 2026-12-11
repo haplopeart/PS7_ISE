@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>haplopeart@users.noreply.github.com</email>
+		<name>haplopeart</name>
+		<description>Upstream author. Reports for this ebuild go to the GitHub issue tracker below, which is
+			where the packaging and the application are the same project.</description>
+	</maintainer>
+	<longdescription lang="en">
+		A PowerShell 7 console and script editor in one window. The console pane runs the real
+		Microsoft.PowerShell.SDK engine in a process of its own, so a script that crashes takes the console
+		and not the editor, and the editor keeps the file you were writing. The user interface is Rust and
+		iced: it draws itself with wgpu, opens its window through Wayland, and gets its file dialogs from the
+		XDG desktop portal. It links neither GTK nor Qt.
+
+		This package installs the upstream release payload - a .NET application published self-contained and
+		a Rust front end - so it needs no .NET and no PowerShell install, and nothing is compiled here.
+
+		Not in the dependency lines, because this application runs without them and says what is missing
+		rather than failing at install; the install message announces them with optfeature, and they are
+		recorded here as well: sys-apps/xdg-desktop-portal, which File &gt; Open asks for a filename;
+		gnome-extra/zenity, which draws the confirm-and-warn boxes (no portal interface exists for those);
+		and a Vulkan driver, hardware or media-libs/mesa[vulkan] for a software one. A Wayland session is
+		required to open a window; there is no X11 fallback.
+
+		Start-Job and the background-job cmdlets need one extra step, because a job is a second PowerShell and
+		this package ships no Microsoft application files: run /opt/ps7ise/enable-jobs.sh once with a
+		PowerShell 7 installed under Microsoft's licence present.
+	</longdescription>
+	<upstream>
+		<remote-id type="github">haplopeart/PS7_ISE</remote-id>
+		<bugs-to>https://github.com/haplopeart/PS7_ISE/issues</bugs-to>
+		<changelog>https://github.com/haplopeart/PS7_ISE/releases</changelog>
+	</upstream>
+</pkgmetadata>

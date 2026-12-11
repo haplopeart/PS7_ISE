@@ -115,7 +115,7 @@ Windows is the remaining half, and it is still an arm64 machine rather than a co
 Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
 this entry should stay unbuilt rather than ship untested.
 
-**The AUR carries both architectures since 2.3.2.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
+**The AUR carries both architectures since 2.3.3.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
 spelling (`x64` for `x86_64`, `arm64` for `aarch64`) and keeps the tarball in `source_x86_64` /
 `source_aarch64` with a sum array per architecture, because one file name holds different bytes per arch; the
 desktop entry and icon stay shared. An `aarch64` Arch machine therefore builds `ps7ise-bin` natively from the
@@ -170,7 +170,8 @@ carries comments for exactly that.
 
 ## Other people's package managers
 
-**The map is done, and the two Windows channels are authored.** `docs/packaging-channels.md` compares
+**The map is done, and the recipes are written for every channel that needs no money and no signature.**
+`docs/packaging-channels.md` compares
 winget, Chocolatey, NuGet, the Microsoft Store, OBS, COPR, PPAs, the official Debian/Fedora/Arch archives,
 the AUR, Gentoo, Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order
 worth doing them. The short version: **winget and OBS are the two that matter** and neither needs money -
@@ -183,18 +184,30 @@ impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 
 Ready to submit, in the tree, needing only an account:
 
-- `packaging/winget/2.3.2/` - the three manifests for the current release, re-validated against winget's
+- `packaging/winget/2.3.3/` - the three manifests for the current release, re-validated against winget's
   current schema (1.31.0). The folder is named for the release its URLs point at, so a submission copies the
   newest one into `winget-pkgs` and opens the PR. **It cannot be submitted while the release is a draft:**
   winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.
 - `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`. Same condition,
   same reason: its script downloads the release.
+- `packaging/obs/ps7ise.spec` - the `.rpm` over a **published** release tarball, for an OBS project and for
+  COPR. Built with `rpmbuild` and installed with `dnf` in a Fedora 45 container, with the engine gate passing
+  76/76 against the installed `/opt/ps7ise`; the `aarch64` branch builds from the same spec and its packaged
+  binaries are ARM aarch64 ELFs. `packaging/obs/README.md` is the `osc` sequence and the evidence table. One
+  spec, both architectures - and its Arch build root is the way to get an `aarch64` `.pkg.tar.zst`, which CI
+  cannot produce.
+- `packaging/homebrew/Casks/ps7ise.rb` - the cask for the `.dmg`, with `livecheck` so a new release is detected
+  without anyone remembering. Syntax-checked with `ruby -c`; `brew audit --cask --strict` is a Mac-only check.
+- `packaging/gentoo/` - a Portage overlay as files: `profiles/repo_name`, `metadata/layout.conf` and
+  `app-editors/ps7ise-bin/` with its `metadata.xml`. Copy the folder to `/var/db/repos/ps7ise` and `emerge`
+  it, or publish it as its own overlay repository (`packaging/gentoo/README.md`).
 
-Not authored, because each needs something outside this repository first: an OBS project (an account, and
-its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (wants the
-macOS `.dmg` below), the Store (wants MSIX and a signature), snap and Flathub (Flathub's generative-AI
-policy applies to manifests and to who may open the submission - read that row before starting), and a
-Gentoo overlay (anyone can publish one; the main tree wants a source build and a Gentoo dev).
+Still not authored, because the missing thing is not a file: the Microsoft Store (wants MSIX and a signature),
+snap and Flathub (Flathub's generative-AI policy applies to manifests and to who may open the submission - read
+that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR push needs your SSH key. And
+the Gentoo and Homebrew files need a repository each - both are one `git push` from being installable, and
+neither has run on real hardware: the first `emerge`, and the first `brew install --cask` on a Mac, are the
+checks still owed.
 
 What each first submission needs is an account that only the project owner can create: GitHub for the AUR
 and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
@@ -238,7 +251,8 @@ Apple Developer ID are the two purchases. Without them: SmartScreen warns on the
 artifact needs `xattr -dr com.apple.quarantine` before it will run (every release note says so), a
 Homebrew cask is technically fine but still hits Gatekeeper, and the Microsoft Store is closed to us
 outright. With them: a quieter first run on both platforms, the Store as a channel, and a notarised macOS
-`.dmg` worth building in the first place.
+`.dmg` - which is the last step, not a prerequisite: the `.dmg` itself is built and needs no Apple account
+(`PLATFORMS.md`).
 
 Not measured, and it matters for the plan: whether winget's Defender scan flags an unsigned Rust +
 self-contained .NET payload. If it does, the fix is a submission to Microsoft's Defender analyser rather

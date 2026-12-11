@@ -4,8 +4,8 @@ $ErrorActionPreference = 'Stop'
 # downloads a binary without verifying it, and a GitHub release asset is mutable until the release is
 # frozen, so the sum is the only thing that says this is the file that was reviewed.
 $packageName = 'ps7ise'
-$url64       = 'https://github.com/haplopeart/PS7_ISE/releases/download/v2.3.1/PS7ISE-2.3.1-win-x64-Setup.exe'
-$checksum64  = '5ca5ad612a6166ef18c521b2280ce6fde45902c1f2908c028d1e8fcc57ad422e'
+$url64       = 'https://github.com/haplopeart/PS7_ISE/releases/download/v2.3.3/PS7ISE-2.3.3-win-x64-Setup.exe'
+$checksum64  = 'a53137d51eb1d08cd387ddc5bd3ce7f0d9d3dbf7d66d579cff44d207fa16b1eb'
 
 Install-ChocolateyPackage -PackageName $packageName `
                           -FileType 'exe' `

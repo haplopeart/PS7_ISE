@@ -7,31 +7,33 @@ row - these processes change, so re-read the link before a first submission.
 
 | Channel | What a user runs | What it needs | Standing in the way |
 | --- | --- | --- | --- |
-| GitHub Releases | download and install | nothing | - (shipped: Windows x64 exe + tarball, Linux x64 **and** arm64 deb/rpm/tarball/AppImage, macOS arm64 tarball; the `pkg.tar.zst` is x86_64 only — Arch builds arm64 from the AUR) |
+| GitHub Releases | download and install | nothing | - (shipped: Windows x64 exe + tarball, Linux x64 **and** arm64 deb/rpm/tarball/AppImage, macOS arm64 tarball **and** `.dmg` with the `.app` in it; the `pkg.tar.zst` is x86_64 only — Arch builds arm64 from the AUR) |
 | winget | `winget install Hcw.PS7ISE` | a multi-file manifest PR per release: version + defaultLocale + installer YAML, `InstallerSha256`, `/S` on install **and** uninstall, `ElevationRequirement: elevationRequired` | nothing. Signing is **not** required for an `.exe` installer ([Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md), [repository](https://learn.microsoft.com/windows/package-manager/package/repository)) |
 | Chocolatey | `choco install ps7ise` | a `.nuspec` whose script downloads the same Setup.exe, checksummed; icon hosted on a CDN; tags under 10; a community account and `choco push` | an account only you can make. Every version is human-moderated until the package is marked trusted ([create](https://docs.chocolatey.org/en-us/create/create-packages), [moderation](https://docs.chocolatey.org/en-us/community-repository/moderation)) |
 | NuGet — nuget.org, and **GitHub Packages** (`nuget.pkg.github.com`) | - | not an install path for a GUI application, on either host | nuget.org serves libraries and `dotnet tool` console apphosts. A GitHub NuGet feed is worse for a public download than that: **a personal access token (classic) is needed to install, publish and delete private, internal and public packages** ([Authenticating to GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries)) — only the Container registry allows anonymous pulls — so a user following a README would be asked for a token before getting the app. It is also v3-only, while `choco` installs from NuGet **v2** OData ([Chocolatey API](https://docs.chocolatey.org/en-us/community-repository/api)), so it cannot host the Chocolatey package for a team either. What NuGet *is* good for here, and worth a look: publishing `PowerShellEngineHost` as a library so another .NET project can host the engine without this front end. See [the backlog](backlog.md) |
 | Microsoft Store | `winget install` from `msstore` | an MSIX package, a Partner account ($19 once), a **signed** package, age rating and privacy questionnaire answers | code signing, which is waiting on funding |
-| OBS (build.opensuse.org) | `apt install ps7ise` / `dnf install ps7ise` after one repo line | one project holding `packaging/debian` and `packaging/rpm/ps7ise.spec`, built for Debian, Ubuntu, Fedora, openSUSE and Arch, x86_64 **and** aarch64. Building from an upstream *binary* tarball is a documented mode, not a workaround ([Publishing Upstream Binaries](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-best-practices-upstream)) | an OBS account and a per-release trigger. **The biggest Linux win for the least new work** — and its Arch build roots cover aarch64, so it is also the way to get an arm64 `.pkg.tar.zst` built by Arch's own tooling, which CI cannot do (`PLATFORMS.md`) |
-| Fedora COPR | `dnf copr enable` then install | the same `.spec` | nothing but an account. A cheap pilot before the OBS work |
+| OBS (build.opensuse.org) | `apt install ps7ise` / `dnf install ps7ise` after one repo line | one project holding `packaging/obs/ps7ise.spec`, the release's two tarballs and the tag's `ps7ise.desktop` / `ps7ise.png`, built for Debian, Ubuntu, Fedora, openSUSE and Arch, x86_64 **and** aarch64. Building from an upstream *binary* tarball is a documented mode, not a workaround ([Publishing Upstream Binaries](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-best-practices-upstream)) | an OBS account and a per-release trigger; `packaging/obs/README.md` is the `osc` sequence. **The biggest Linux win for the least new work** — and its Arch build roots cover aarch64, so it is also the way to get an arm64 `.pkg.tar.zst` built by Arch's own tooling, which CI cannot do (`PLATFORMS.md`) |
+| Fedora COPR | `dnf copr enable` then install | `packaging/obs/ps7ise.spec`, the same five files | nothing but an account. A cheap pilot before the OBS work: the spec is already built and `dnf`-installed in a Fedora 45 container, both architectures, gate passing (`packaging/obs/README.md` has the evidence table) |
 | Launchpad PPA | `add-apt-repository` | a Debian *source* upload per series | OBS covers the same ground for less work and reaches RPM users too |
 | Debian / Ubuntu / Fedora / Arch **official** archives | `apt install ps7ise` with no third-party repo | a maintainer inside the project plus a build that needs no network - and NuGet is the wall: PowerShell's SDK is not in any of them, which is why Microsoft ships its own `.deb`/`.rpm` too | not realistic; the AUR and an OBS repo are the answer for these users |
-| AUR `ps7ise-bin` | `yay -S ps7ise-bin` | `packaging/arch/PKGBUILD` (proven) and a `.SRCINFO` | your AUR account and SSH key - `docs/aur.md` is the checklist. It carries `x86_64` **and** `aarch64` since 2.3.2 |
-| Gentoo | `eselect repository add ps7ise git <url>` then `emerge ps7ise-bin` | an **overlay**: an ebuild over the release tarball with `RESTRICT="mirror strip"` and no strip (an apphost is not ours to rewrite) | an overlay is ours to publish; the main tree needs a build from source (cargo + offline NuGet, and the old `dotnet-core` eclasses are retired) and a Gentoo dev to adopt it |
+| AUR `ps7ise-bin` | `yay -S ps7ise-bin` | `packaging/arch/PKGBUILD` (proven) and a `.SRCINFO` | your AUR account and SSH key - `docs/aur.md` is the checklist. It carries `x86_64` **and** `aarch64` since 2.3.3 |
+| Gentoo | `emerge ps7ise-bin` after adding the overlay | `packaging/gentoo/` - which **is** an overlay as files (`profiles/repo_name`, `metadata/layout.conf`, `app-editors/ps7ise-bin/` with `metadata.xml`): an ebuild over the release tarball, `RESTRICT="mirror strip"`, `QA_PREBUILT` for the runtime's own ELFs | a repository for it (the folder is one `git subtree split` away, `packaging/gentoo/README.md`) and the first real `emerge`: there is no Gentoo machine here, so `pkgcheck` has not run. A prebuilt binary is **not** what bars the main tree - `app-shells/pwsh-bin` and `app-editors/vscode` ship exactly that there - what it wants is a maintainer to adopt the package, and a source build of this one needs cargo plus an offline NuGet restore of a package nobody mirrors |
 | Flathub | `flatpak install flathub …` | built from source with no network at build time; exceptions are at reviewer discretion and aimed at well-known vendors | two things: the offline source build, **and** the generative-AI policy ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements), revised 8 Oct 2026) - manifests must contain no AI-generated or AI-assisted content, and agents must not open or automate submission pull requests or write their text. Application material must be disclosed with parts and extent. This is your call to make and your hands to do it with, not mine |
 | snap | `sudo snap install ps7ise` | a `snapcraft.yaml` and a Snap Store account | snapd is not on every distribution and the store review is its own process. Optional |
-| Homebrew cask | `brew install --cask ps7ise` | a stable `.dmg` or `.zip` of a `.app` plus its sha256 | **unblocked in packaging terms** — `-Package` now builds the `.dmg` and its `.app` (launched in CI, `PLATFORMS.md`) — so what is missing is a release that carries it and a hand-test on a real Mac. An unsigned cask still meets Gatekeeper, so the `xattr` line stays in the notes until there is a Developer ID |
+| Homebrew cask | `brew install --cask ps7ise` | `packaging/homebrew/Casks/ps7ise.rb` - version, the release's `.dmg` digest, `app "PS7 ISE.app"`, `livecheck` on the GitHub releases | a tap to put it in (`homebrew-ps7ise`, your account) and a hand-test on a real Mac. `ruby -c` says it parses; `brew audit --cask --strict` needs Homebrew, which needs macOS. An unsigned cask still meets Gatekeeper, so its `caveats` carries the `xattr` line until there is a Developer ID |
 | Nixpkgs | `nix profile install nixpkgs#ps7ise` | a small `-bin` derivation over the release tarball | a human-reviewed PR to nixpkgs. Small, and the Nix crowd is this product's crowd |
 
 ## Order worth doing them in
 
 1. **winget.** Free, no signing, and it is where a Windows user already is. Needs one manifest set per
    release and nothing else.
-2. **OBS.** One project gives an apt repo and an rpm repo, both architectures, and it is the difference
+2. **OBS.** `packaging/obs/ps7ise.spec` is written and verified in a Fedora container; one project gives an
+   apt repo and an rpm repo, both architectures, and it is the difference
    between "download a .deb" and "it updates with your system".
 3. **Chocolatey.** Same installer, one nuspec, one account.
 4. **AUR.** Already built and verified; blocked only on your account.
-5. **Homebrew cask** after the macOS `.app`/`.dmg`.
+5. **Homebrew cask.** The `.dmg` of a `.app` it asks for is built now, so this is a cask file and a PR once a
+   release carries the image. An unsigned cask still meets Gatekeeper, so the `xattr` line stays in the notes.
 6. Flathub, snap, Nix, Gentoo overlay when there is demand from users on those systems - each is its own
    account and its own review, and none of them reaches anyone the first four have not already reached.
 
@@ -72,6 +74,19 @@ scripts *is* the Chocolatey shape.
 Both carry a version number and a checksum, so both are touched by every release, and neither needs an
 account to exist before it can be written and reviewed here.
 
+`packaging/obs/ps7ise.spec` is the `.rpm` over a **published** release, for OBS and COPR, and it is a
+different file from `packaging/rpm/ps7ise.spec` on purpose: that one is the template `build.ps1` fills in to
+package the build it just made, this one names the release's tarballs so a build worker that never ran
+`build.ps1` can produce the same package. They install the same paths and carry the same two dependency
+lessons, so changing one means changing the other; `packaging/obs/README.md` is the `osc` sequence and says
+what the Fedora container check does and does not cover.
+
+`packaging/gentoo/` is an overlay in folder form - `profiles/repo_name` names it, `metadata/layout.conf` says
+what it masters off - and `packaging/homebrew/Casks/ps7ise.rb` is a cask file in the layout a tap expects.
+Neither can be *used* until it sits at the root of a repository of its own, which is why both READMEs start
+with the local route (copy it into `/var/db/repos/ps7ise`; `brew tap ... <url>`) and then the published one.
+Neither has been run on its own platform, and both READMEs say so instead of implying an install was tested.
+
 ## Per release, once the tag is published
 
 - `packaging/arch/PKGBUILD`: `pkgver` and the four sums, one per payload plus the two tag files (`docs/aur.md`), push to the AUR.
@@ -84,7 +99,13 @@ account to exist before it can be written and reviewed here.
 - Chocolatey: `ps7ise.nuspec`'s `<version>` and `releaseNotes`, `chocolateyinstall.ps1`'s URL and
   `checksum64`, then `choco pack && choco push`.
 - OBS: `osc commit` a bumped spec, or a `_service` that pulls the release, and their workers rebuild every
-  distribution from it.
+  distribution from it. Concretely: `Version:` in `packaging/obs/ps7ise.spec`, and the two release tarballs
+  and the tag's `ps7ise.desktop` / `ps7ise.png` added to the OBS package
+  (`packaging/obs/README.md` has the `osc` commands). COPR takes the same bump.
+- Gentoo: copy the ebuild to `ps7ise-bin-<version>.ebuild` — nothing inside it changes, because `SRC_URI` is
+  built out of `${PV}` — and regenerate the Manifest. `packaging/gentoo/README.md`.
+- Homebrew: `version` and `sha256` in `packaging/homebrew/Casks/ps7ise.rb`, both read off the release
+  (`gh release view … --json assets`), then `brew livecheck --cask ps7ise` agrees.
 
 Keep the version string plain digits (`2.3.1`, never `2.3.1-rc1`): winget, Chocolatey and OBS each parse
 it their own way, and a suffix is where those parsers disagree with us.
