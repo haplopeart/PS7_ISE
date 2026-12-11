@@ -192,6 +192,13 @@ Submitted:
   `Wingetclient Verified` jobs, which are the install/uninstall test I could not run here (this machine has no
   App Installer, so `winget validate` never ran - that is written into the PR body rather than ticked).
 
+  One round trip already, and the rule it taught is in the file names now: the pipeline's
+  `02. Manifest Validation` failed with *"The filename must match the PackageIdentifier and ManifestType
+  properties from the manifest. actual `Hcw.PS7ISE.version.yaml`, expected `Hcw.PS7ISE.yaml`"*. ajv accepted
+  the misnamed file, because a schema checks contents and not names - only winget's own validator checks the
+  name. So the version manifest is `<PackageIdentifier>.yaml`; both `packaging/winget/*` folders carry that
+  name now, since the newest one is what a later release copies.
+
 Still in the tree, needing only an account:
 
 - `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`, which needs a
