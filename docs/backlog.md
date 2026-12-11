@@ -192,12 +192,16 @@ Submitted:
   `Wingetclient Verified` jobs, which are the install/uninstall test I could not run here (this machine has no
   App Installer, so `winget validate` never ran - that is written into the PR body rather than ticked).
 
-  One round trip already, and the rule it taught is in the file names now: the pipeline's
+  Two round trips already, and both rules are in the files now. First the pipeline's
   `02. Manifest Validation` failed with *"The filename must match the PackageIdentifier and ManifestType
-  properties from the manifest. actual `Hcw.PS7ISE.version.yaml`, expected `Hcw.PS7ISE.yaml`"*. ajv accepted
-  the misnamed file, because a schema checks contents and not names - only winget's own validator checks the
-  name. So the version manifest is `<PackageIdentifier>.yaml`; both `packaging/winget/*` folders carry that
-  name now, since the newest one is what a later release copies.
+  properties from the manifest. actual `Hcw.PS7ISE.version.yaml`, expected `Hcw.PS7ISE.yaml`"* - so the
+  version manifest is `<PackageIdentifier>.yaml`, and both `packaging/winget/*` folders carry that name now,
+  since the newest one is what a later release copies. Then it failed with `SchemaHeaderNotFound` ×3: every
+  manifest's **first line** must be
+  `# yaml-language-server: $schema=https://aka.ms/winget-manifest.<type>.1.28.0.schema.json`, prose comments
+  below it. ajv could not have caught either - a schema validates properties, not file names and not comment
+  lines - so the folders start with the header now and `docs/packaging-channels.md` lists all three rules as
+  the per-release checklist.
 
 Still in the tree, needing only an account:
 
