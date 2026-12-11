@@ -98,8 +98,9 @@ Three things about COPR that differ from OBS, so the first build is not a surpri
   user's `dnf` history unless the project is re-submitted for it. OBS keeps what you put in it.
 
 Not verified from here: the submission itself, which needs the FAS account. One project and one chroot is
-enough to prove the whole thing - the SRPM step's source download is the only part of this that a container
-cannot reach.
+enough to prove the whole thing - the SRPM step's source download, and `%setup -T -b 0` finding a URL Source
+under its basename (rpm's rule, relied on rather than tested here), are the two parts a container cannot
+reach.
 
 ## Per release
 
