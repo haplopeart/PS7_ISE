@@ -31,7 +31,8 @@ row - these processes change, so re-read the link before a first submission.
    between "download a .deb" and "it updates with your system".
 3. **Chocolatey.** Same installer, one nuspec, one account.
 4. **AUR.** Already built and verified; blocked only on your account.
-5. **Homebrew cask** after the macOS `.app`/`.dmg`.
+5. **Homebrew cask.** The `.dmg` of a `.app` it asks for is built now, so this is a cask file and a PR once a
+   release carries the image. An unsigned cask still meets Gatekeeper, so the `xattr` line stays in the notes.
 6. Flathub, snap, Nix, Gentoo overlay when there is demand from users on those systems - each is its own
    account and its own review, and none of them reaches anyone the first four have not already reached.
 

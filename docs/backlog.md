@@ -191,10 +191,11 @@ Ready to submit, in the tree, needing only an account:
   same reason: its script downloads the release.
 
 Not authored, because each needs something outside this repository first: an OBS project (an account, and
-its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (wants the
-macOS `.dmg` below), the Store (wants MSIX and a signature), snap and Flathub (Flathub's generative-AI
-policy applies to manifests and to who may open the submission - read that row before starting), and a
-Gentoo overlay (anyone can publish one; the main tree wants a source build and a Gentoo dev).
+its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (the `.dmg` it
+wants is built - this needs a release carrying it, then a cask file and a PR), the Store (wants MSIX and a
+signature), snap and Flathub (Flathub's generative-AI policy applies to manifests and to who may open the
+submission - read that row before starting), and a Gentoo overlay (anyone can publish one; the main tree
+wants a source build and a Gentoo dev).
 
 What each first submission needs is an account that only the project owner can create: GitHub for the AUR
 and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
@@ -238,7 +239,8 @@ Apple Developer ID are the two purchases. Without them: SmartScreen warns on the
 artifact needs `xattr -dr com.apple.quarantine` before it will run (every release note says so), a
 Homebrew cask is technically fine but still hits Gatekeeper, and the Microsoft Store is closed to us
 outright. With them: a quieter first run on both platforms, the Store as a channel, and a notarised macOS
-`.dmg` worth building in the first place.
+`.dmg` - which is the last step, not a prerequisite: the `.dmg` itself is built and needs no Apple account
+(`PLATFORMS.md`).
 
 Not measured, and it matters for the plan: whether winget's Defender scan flags an unsigned Rust +
 self-contained .NET payload. If it does, the fix is a submission to Microsoft's Defender analyser rather
