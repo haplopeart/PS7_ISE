@@ -115,7 +115,7 @@ Windows is the remaining half, and it is still an arm64 machine rather than a co
 Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
 this entry should stay unbuilt rather than ship untested.
 
-**The AUR carries both architectures since 2.3.2.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
+**The AUR carries both architectures since 2.3.3.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
 spelling (`x64` for `x86_64`, `arm64` for `aarch64`) and keeps the tarball in `source_x86_64` /
 `source_aarch64` with a sum array per architecture, because one file name holds different bytes per arch; the
 desktop entry and icon stay shared. An `aarch64` Arch machine therefore builds `ps7ise-bin` natively from the
@@ -183,7 +183,7 @@ impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 
 Ready to submit, in the tree, needing only an account:
 
-- `packaging/winget/2.3.2/` - the three manifests for the current release, re-validated against winget's
+- `packaging/winget/2.3.3/` - the three manifests for the current release, re-validated against winget's
   current schema (1.31.0). The folder is named for the release its URLs point at, so a submission copies the
   newest one into `winget-pkgs` and opens the PR. **It cannot be submitted while the release is a draft:**
   winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.

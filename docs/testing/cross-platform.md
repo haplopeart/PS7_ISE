@@ -15,18 +15,18 @@ get and how to tell whether a change worked.
 
 ## 1. Get the artifact
 
-The build under test is **[v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2)** — the
-release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), and the first
-with an `aarch64` Linux payload as well as a package for every Linux packaging family. Take the one that
-matches the machine:
+The build under test is **[v2.3.3](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.3)** - the
+release marked *Latest* on the [releases page](https://github.com/haplopeart/PS7_ISE/releases), with an
+`aarch64` Linux payload, a package for every Linux packaging family, and a macOS `.dmg` that installs a
+`.app`. Take the one that matches the machine:
 
 ```sh
-gh release download v2.3.2 --pattern '*.deb'          # Ubuntu, Debian, Mint - both architectures
-gh release download v2.3.2 --pattern '*.rpm'          # Fedora, RHEL and rebuilds, both architectures
-gh release download v2.3.2 --pattern '*.pkg.tar.zst'  # Arch (x86_64; aarch64 builds it from the AUR)
-gh release download v2.3.2 --pattern '*.AppImage'     # anything else, no package manager
-gh release download v2.3.2 --pattern '*linux-x64*'    # the tarball, x86_64
-gh release download v2.3.2 --pattern '*osx-arm64*'    # macOS
+gh release download v2.3.3 --pattern '*.deb'          # Ubuntu, Debian, Mint - both architectures
+gh release download v2.3.3 --pattern '*.rpm'          # Fedora, RHEL and rebuilds, both architectures
+gh release download v2.3.3 --pattern '*.pkg.tar.zst'  # Arch (x86_64; aarch64 builds it from the AUR)
+gh release download v2.3.3 --pattern '*.AppImage'     # anything else, no package manager
+gh release download v2.3.3 --pattern '*linux-x64*'    # the tarball, x86_64
+gh release download v2.3.3 --pattern '*osx-arm64.dmg' # macOS - the installer
 ```
 
 | Platform | File | Built against |
@@ -34,7 +34,7 @@ gh release download v2.3.2 --pattern '*osx-arm64*'    # macOS
 | Linux x64 | `ps7ise_<version>_amd64.deb`, `ps7ise-<version>-1.x86_64.rpm`, `ps7ise-bin-<version>-1-x86_64.pkg.tar.zst`, `PS7ISE-<version>-x86_64.AppImage`, `PS7ISE-<version>-linux-x64.tar.gz` | glibc **2.39** → Ubuntu 24.04 and later |
 | Linux arm64 | `ps7ise_<version>_arm64.deb`, `ps7ise-<version>-1.aarch64.rpm`, `PS7ISE-<version>-aarch64.AppImage`, `PS7ISE-<version>-linux-arm64.tar.gz` | the same Ubuntu on an ARM runner, so the same glibc **2.39**. From the release after 2.3.1; no `.pkg.tar.zst` for this arch — Arch users build it from the AUR |
 | macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.tar.gz` | the `macos-15` runner; run by hand on Apple Silicon since 2.3.0, unsigned |
-| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.dmg` | from the release after 2.3.2: a `.dmg` with a `PS7 ISE.app` and an `Applications` target. Built and launched in CI; still unsigned, so see macOS below |
+| macOS Apple Silicon | `PS7ISE-<version>-osx-arm64.dmg` | the `macos-15` runner: a `.dmg` with a `PS7 ISE.app` and an `Applications` drag target, launched from inside the bundle during the build. Unsigned, so the quarantine flag applies |
 
 The **[v2.3.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.0)** and
 **[v2.2.0](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.2.0)** pre-releases are superseded: 2.3.0

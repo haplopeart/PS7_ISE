@@ -24,29 +24,30 @@ you start the application again:
 
 ## Releases
 
-**[v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2)** is the release for all three
+**[v2.3.3](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.3)** is the release for all three
 platforms, and the one to install. Every artifact is built on its own platform's runner — the .NET apphost
 and the Rust binary are not portable — and every one is self-contained, so nothing has to be installed
-first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say:
+first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say, and macOS installs by
+dragging a `.app` instead of running a tarball out of a terminal:
 
 | Platform | Artifact | How it lands |
 | --- | --- | --- |
-| Windows x64 | `PS7ISE-2.3.2-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
-| Windows x64 | `PS7ISE-2.3.2-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
-| Linux x64 | `ps7ise_2.3.2_amd64.deb` | `sudo apt install ./ps7ise_2.3.2_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
-| Linux arm64 | `ps7ise_2.3.2_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
-| Linux x64 | `ps7ise-2.3.2-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.2-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
-| Linux arm64 | `ps7ise-2.3.2-1.aarch64.rpm` | the same, on `aarch64` |
-| Linux x64 | `PS7ISE-2.3.2-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
-| Linux arm64 | `PS7ISE-2.3.2-aarch64.AppImage` | the same, on `aarch64` |
-| Linux, either arch | `PS7ISE-2.3.2-linux-x64.tar.gz`, `PS7ISE-2.3.2-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| Windows x64 | `PS7ISE-2.3.3-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.3-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Linux x64 | `ps7ise_2.3.3_amd64.deb` | `sudo apt install ./ps7ise_2.3.3_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
+| Linux arm64 | `ps7ise_2.3.3_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
+| Linux x64 | `ps7ise-2.3.3-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.3-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
+| Linux arm64 | `ps7ise-2.3.3-1.aarch64.rpm` | the same, on `aarch64` |
+| Linux x64 | `PS7ISE-2.3.3-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
+| Linux arm64 | `PS7ISE-2.3.3-aarch64.AppImage` | the same, on `aarch64` |
+| Linux, either arch | `PS7ISE-2.3.3-linux-x64.tar.gz`, `PS7ISE-2.3.3-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
 | Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that — and on `aarch64` this is the way, since the recipe is built by your own `makepkg` |
-| Arch Linux x64 | `ps7ise-bin-2.3.2-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
-| macOS, Apple Silicon | `PS7ISE-2.3.2-osx-arm64.tar.gz` | clear the quarantine flag, then `./PS7_ISE` in a terminal |
-| macOS, Apple Silicon | `PS7ISE-<version>-osx-arm64.dmg` | the next release: drag `PS7 ISE.app` to `Applications`. Built and launched in CI now (`PLATFORMS.md`); still unsigned, so the `xattr` line applies to the download either way |
+| Arch Linux x64 | `ps7ise-bin-2.3.3-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
+| macOS, Apple Silicon | `PS7ISE-2.3.3-osx-arm64.dmg` | drag `PS7 ISE.app` into `Applications`. Unsigned, so clear the quarantine flag once: `xattr -dr com.apple.quarantine "/Applications/PS7 ISE.app"` |
+| macOS, Apple Silicon | `PS7ISE-2.3.3-osx-arm64.tar.gz` | unpack and run `./PS7_ISE` in a terminal, if you would rather install nothing |
 
 ```sh
-gh release download v2.3.2 --pattern '*'       # or take just what you need by the names above
+gh release download v2.3.3 --pattern '*'       # or take just what you need by the names above
 ```
 
 Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmbuild`, `makepkg`,
@@ -57,9 +58,15 @@ do nothing else, so removing one removes the same files. Want it from a package 
 download? [docs/packaging-channels.md](docs/packaging-channels.md) maps winget, Chocolatey, an apt/rpm
 repository, the AUR and the rest against what each one actually asks for.
 
-**2.3.2 is the first release built for `aarch64` Linux**, on an ARM runner rather than cross-compiled, so an
-ARM package has the same glibc floor as the `x86_64` one. The Arch package is the one format that stays
-`x86_64`, and the `aarch64` answer there is the AUR (`PLATFORMS.md`, *Packaging, per platform*).
+**2.3.3 is the first published release with `aarch64` Linux** — v2.3.2 built both architectures and was
+superseded before anyone published it. The ARM packages are built on an ARM runner rather than
+cross-compiled, so both carry the same glibc floor. The Arch package is the one format that stays `x86_64`,
+and the `aarch64` answer there is the AUR (`PLATFORMS.md`, *Packaging, per platform*).
+
+**2.3.3 adds the macOS `.app` and its `.dmg`.** Drag-to-Applications instead of a terminal, built on the same
+runner that runs the program from inside the bundle to check it starts. It is still unsigned - a Developer ID
+is the purchase that removes Gatekeeper's first-run refusal - so clear the quarantine flag once after
+installing.
 
 The glibc floor is 2.39, which is what Ubuntu 24.04 and Debian 12 carry, and that is the support window:
 **Ubuntu 22.04 is not supported** and neither is anything older. Standard support for 22.04 runs out in
@@ -82,8 +89,8 @@ rather than on top of it:
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
 | PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
-| Front end | 2.3.2 | 2.4.1 |
-| Release | [v2.3.2](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.2) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
+| Front end | 2.3.3 | 2.4.1 |
+| Release | [v2.3.3](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.3) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
 | Windows folder | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
 | Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
 | Linux package / command | `ps7ise` / `ps7ise` | `ps7ise-test` / `ps7ise-test` |
@@ -516,7 +523,33 @@ MIT.
 
 ## Changelog
 
+### 2.3.3
+macOS installs by dragging now, and the Arch recipe carries both architectures.
+
+- **`PS7 ISE.app` in `PS7ISE-<version>-osx-arm64.dmg`**: `-Package` assembles the bundle — payload in
+  `Contents/MacOS`, where the front end already looks for the engine — and wraps it in a disk image with an
+  `Applications` drag target, so a Mac user installs by dragging instead of opening a terminal. Nothing is
+  signed: notarisation needs a Developer ID, and sealing the bundle would break the first `enable-jobs.sh`
+  that copies a job host into it, which is what anyone wanting `Start-Job` does. A Test build gets its own
+  bundle identifier, because to macOS two bundles with one identifier are one application. Verified on the
+  `macos-15` leg: the program starts from inside the bundle, and `hdiutil verify` reports the image's
+  checksum VALID.
+- **`ps7ise-bin` for `aarch64`**: the payload moved into `source_x86_64` / `source_aarch64` with a checksum
+  array per architecture — one tarball name holds different bytes per arch — so an ARM Arch machine builds
+  the same recipe with its own `makepkg`. CI still attaches only an `x86_64` `.pkg.tar.zst`, because Arch
+  publishes one container image and it is amd64-only.
+- **Package managers**: `packaging/winget/<version>/` and `packaging/chocolatey/` are re-validated against
+  winget's 1.31.0 schema and point at this release; what a GitHub Packages **NuGet** feed is and is not good
+  for is written down rather than guessed (`docs/packaging-channels.md`).
+- **A correction in the winget text**: the locale description said the application needs PowerShell 7
+  installed. It does not — it hosts the engine itself, and only the background-job cmdlets want a licensed
+  `pwsh`, which is what `enable-jobs` is for.
+
 ### 2.3.2
+
+*Cut as a draft and superseded by 2.3.3 before it was published, so the arm64 payloads below reached users
+through 2.3.3. The entry stays because the work is in the release either way.*
+
 Linux on 64-bit ARM, and a job host that fills itself in wherever the application was installed.
 
 - **Linux `aarch64`**: the tarball, `.deb`, `.rpm` and `.AppImage` are built for `aarch64` as well as
