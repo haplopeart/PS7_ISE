@@ -28,6 +28,14 @@ packaging/flatpak/*.yaml text eol=lf
 # a package that fails to build, or a script that fails to exec.
 packaging/AppRun text eol=lf
 packaging/rpm/*.spec text eol=lf
+# The OBS spec is a second spec for a second route - what an OBS worker reads, not build.ps1 - the Gentoo
+# overlay is bash and XML that Portage reads, and a cask is Ruby that Homebrew reads on a Mac. Same rule.
+packaging/obs/*.spec text eol=lf
+packaging/gentoo/app-editors/*/*.ebuild text eol=lf
+packaging/gentoo/app-editors/*/metadata.xml text eol=lf
+packaging/gentoo/metadata/layout.conf text eol=lf
+packaging/gentoo/profiles/repo_name text eol=lf
+packaging/homebrew/Casks/*.rb text eol=lf
 packaging/arch/PKGBUILD text eol=lf
 
 # Built things, and the files a build produces. Marking them binary keeps CRLF conversion away from

@@ -56,7 +56,9 @@ container and driven through [the engine's protocol test](docs/testing/cross-pla
 called a release artifact. None of them has a maintainer or post-install script: they put files down and
 do nothing else, so removing one removes the same files. Want it from a package manager instead of a
 download? [docs/packaging-channels.md](docs/packaging-channels.md) maps winget, Chocolatey, an apt/rpm
-repository, the AUR and the rest against what each one actually asks for.
+repository, the AUR, a Gentoo overlay, a Homebrew cask and the rest against what each one actually asks for -
+and for every channel that needs no signature and no money, the file that channel consumes is already in
+`packaging/`, so a submission is a PR rather than a design.
 
 **2.3.3 is the first published release with `aarch64` Linux** — v2.3.2 built both architectures and was
 superseded before anyone published it. The ARM packages are built on an ARM runner rather than
@@ -541,6 +543,11 @@ macOS installs by dragging now, and the Arch recipe carries both architectures.
 - **Package managers**: `packaging/winget/<version>/` and `packaging/chocolatey/` are re-validated against
   winget's 1.31.0 schema and point at this release; what a GitHub Packages **NuGet** feed is and is not good
   for is written down rather than guessed (`docs/packaging-channels.md`).
+- **The other channels are now files, not plans**: `packaging/obs/ps7ise.spec` (the `.rpm` over a published
+  release, for OBS and COPR, both architectures from one spec), `packaging/gentoo/` (a Portage overlay in
+  folder form) and `packaging/homebrew/Casks/ps7ise.rb` (the cask for the `.dmg`, with `livecheck`). Each has
+  a README with the submission commands and with what has not been run from here; the spec has been built and
+  installed in a Fedora container.
 - **A correction in the winget text**: the locale description said the application needs PowerShell 7
   installed. It does not — it hosts the engine itself, and only the background-job cmdlets want a licensed
   `pwsh`, which is what `enable-jobs` is for.

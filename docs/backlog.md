@@ -170,7 +170,8 @@ carries comments for exactly that.
 
 ## Other people's package managers
 
-**The map is done, and the two Windows channels are authored.** `docs/packaging-channels.md` compares
+**The map is done, and the recipes are written for every channel that needs no money and no signature.**
+`docs/packaging-channels.md` compares
 winget, Chocolatey, NuGet, the Microsoft Store, OBS, COPR, PPAs, the official Debian/Fedora/Arch archives,
 the AUR, Gentoo, Flathub, snap, Homebrew and Nixpkgs against what each one actually requires, in the order
 worth doing them. The short version: **winget and OBS are the two that matter** and neither needs money -
@@ -189,13 +190,24 @@ Ready to submit, in the tree, needing only an account:
   winget's verification downloads `InstallerUrl`, and a draft's assets are not publicly fetchable.
 - `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`. Same condition,
   same reason: its script downloads the release.
+- `packaging/obs/ps7ise.spec` - the `.rpm` over a **published** release tarball, for an OBS project and for
+  COPR. Built with `rpmbuild` and installed with `dnf` in a Fedora 45 container, with the engine gate passing
+  76/76 against the installed `/opt/ps7ise`; the `aarch64` branch builds from the same spec and its packaged
+  binaries are ARM aarch64 ELFs. `packaging/obs/README.md` is the `osc` sequence and the evidence table. One
+  spec, both architectures - and its Arch build root is the way to get an `aarch64` `.pkg.tar.zst`, which CI
+  cannot produce.
+- `packaging/homebrew/Casks/ps7ise.rb` - the cask for the `.dmg`, with `livecheck` so a new release is detected
+  without anyone remembering. Syntax-checked with `ruby -c`; `brew audit --cask --strict` is a Mac-only check.
+- `packaging/gentoo/` - a Portage overlay as files: `profiles/repo_name`, `metadata/layout.conf` and
+  `app-editors/ps7ise-bin/` with its `metadata.xml`. Copy the folder to `/var/db/repos/ps7ise` and `emerge`
+  it, or publish it as its own overlay repository (`packaging/gentoo/README.md`).
 
-Not authored, because each needs something outside this repository first: an OBS project (an account, and
-its build workers are the only way to test a spec), the AUR push (your key), a Homebrew cask (the `.dmg` it
-wants is built - this needs a release carrying it, then a cask file and a PR), the Store (wants MSIX and a
-signature), snap and Flathub (Flathub's generative-AI policy applies to manifests and to who may open the
-submission - read that row before starting), and a Gentoo overlay (anyone can publish one; the main tree
-wants a source build and a Gentoo dev).
+Still not authored, because the missing thing is not a file: the Microsoft Store (wants MSIX and a signature),
+snap and Flathub (Flathub's generative-AI policy applies to manifests and to who may open the submission - read
+that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR push needs your SSH key. And
+the Gentoo and Homebrew files need a repository each - both are one `git push` from being installable, and
+neither has run on real hardware: the first `emerge`, and the first `brew install --cask` on a Mac, are the
+checks still owed.
 
 What each first submission needs is an account that only the project owner can create: GitHub for the AUR
 and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
