@@ -219,16 +219,25 @@ Still in the tree, needing only an account:
   `app-editors/ps7ise-bin/` with its `metadata.xml`. Copy the folder to `/var/db/repos/ps7ise` and `emerge`
   it, or publish it as its own overlay repository (`packaging/gentoo/README.md`).
 
-Still not authored, because the missing thing is an artifact rather than an account or a fee: the **Microsoft
-Store** (needs an `.msix` built in CI - registration is free and the Store signs the package for us, so the
-only cost is the packaging work, see `docs/packaging-channels.md`). Two facts about our payload make that
-work smaller than it looks: nothing writes inside the install folder - the engine log and unsaved tabs go to
+**The Microsoft Store package is authored now.** `build.ps1 -Msix` fills `packaging/msix/AppxManifest.xml` and
+packs the publish folder with `makeappx` from the Windows SDK; CI's Windows job runs it, so every release
+carries `PS7ISE-<version>-win-<arch>.msix`. Registration is free and the Store signs the package, so no
+purchase is involved (`docs/packaging-channels.md`), and the two facts about our payload that made the format
+safe turned out to hold: nothing writes inside the install folder - the engine log and unsaved tabs go to
 `std::env::temp_dir()` (`src/engine.rs`, `src/main.rs`) and settings to `%APPDATA%\ps7ise` or XDG
-(`src/settings.rs`) - so MSIX virtualising `Program Files` costs us nothing; and `exe_dir` is only ever read,
-to find `PowerShellEngineHost` beside the front end. What a packaged build must actually exercise is
-*Run elevated*: it relaunches itself with `ShellExecuteW` and the `runas` verb, which is not how a packaged
-app asks for elevation, so that path (DISM, `MpCmdRun.exe`) is the one to test once there is an `.msix`.
-Then snap and Flathub (Flathub's
+(`src/settings.rs`) - so MSIX virtualising its package folder costs us nothing, and `exe_dir` is only ever
+read, to find `PowerShellEngineHost` beside the front end. `packaging/msix/README.md` records what was built
+and unpacked again here, and what was not:
+
+- **the first install of a package.** It needs the Store's signature (or a machine in developer mode), so it
+  waits on the Partner Center product whose identity must be `Hcw.PS7ISE`, the age rating, the privacy
+  answers, and the listing screenshots.
+- ***Run elevated*, the one feature a package is likely to change.** It relaunches this process with
+  `ShellExecuteW` and the `runas` verb, which is not how a packaged app asks for elevation, so the DISM and
+  `MpCmdRun.exe` paths are the test the first packaged install owes. The fix belongs in `src/main.rs`, not in
+  the manifest, and nothing was changed on the strength of a guess.
+
+Still unauthored, because the missing thing is work rather than an account: snap and Flathub (Flathub's
 generative-AI policy applies to manifests and to who may open the submission - read
 that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR push needs your SSH key. And
 the Gentoo and Homebrew files need a repository each - both are one `git push` from being installable, and

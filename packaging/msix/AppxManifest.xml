@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package manifest. build.ps1 -Msix fills the two placeholders and packs this file at the
+  root of a copy of the publish folder, next to PS7_ISE.exe:
+
+    @VERSION@  the three-part application version, from Cargo.toml. The Identity version is four parts and
+               every part is at most 65535, so the build number is appended as .0 rather than invented.
+    @ARCH@     x64 or arm64, the value build.ps1 already uses in every Windows artifact name. It has to agree
+               with the machine that published the payload: an x64 payload under arm64 installs and then fails.
+
+  Two things a person has to decide, neither of which is a build error:
+
+  Name and Publisher. `Hcw.PS7ISE` is the same identifier winget uses, and the Store asks for a product
+  identity of its own in Partner Center, so the Name here must be the one that product reserves. Publisher is
+  a placeholder subject name: makeappx does not check that it chains to anything, and **the Store replaces it
+  with its own signing certificate** when the package is packed for distribution, which is why this channel
+  costs nothing while the downloadable Setup.exe needs a certificate of its own (docs/packaging-channels.md).
+  Installing this file by hand instead would fail with 0x800B0109, an untrusted signature - not a defect in
+  the package, the absence of the Store's signature.
+
+  runFullTrust is a restricted capability. The application hosts PowerShell in a child process and reads and
+  writes files the user opens, so it needs the full trust the desktop installer has always had; the Store
+  grants it on declaration, and Partner Center asks why, so the answer is that one sentence.
+
+  Executable is relative to the package root, so PS7_ISE.exe must sit at the root of the packed folder, which
+  is how build.ps1 publishes it. Nothing in the payload may write there: MSIX virtualises writes inside the
+  package, and src/main.rs only reads its own folder to find PowerShellEngineHost (docs/backlog.md). What a
+  packaged build still has to exercise is the toolbar's elevated relaunch, which uses ShellExecuteW with the
+  runas verb - see packaging/msix/README.md.
+-->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap rescap">
+
+  <Identity Name="Hcw.PS7ISE" Publisher="CN=HCW" Version="@VERSION@.0" ProcessorArchitecture="@ARCH@" />
+
+  <Properties>
+    <DisplayName>PS7 ISE</DisplayName>
+    <PublisherDisplayName>HCW</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- The floor is a declaration rather than a test result: 1809 is far older than anything this front end
+         is run on, and MaxVersionTested names the SDK whose makeappx packs this file (10.0.26100). -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="PS7ISE" Executable="PS7_ISE.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+          DisplayName="PS7 ISE"
+          Description="PowerShell 7 script editor and console"
+          BackgroundColor="transparent"
+          Square44x44Logo="Assets\Square44x44Logo.png"
+          Square150x150Logo="Assets\Square150x150Logo.png" />
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
