@@ -36,6 +36,9 @@ param(
     [switch]$SkipVersionBump,
     # Also package the payload into PS7ISE-Setup.exe with NSIS. Needs makensis.
     [switch]$Installer,
+    # Also package the payload into an MSIX for the Microsoft Store with makeappx. Needs the Windows SDK.
+    # The Store signs it, so this is the one Windows channel that asks for no certificate.
+    [switch]$Msix,
     # Write artifacts\PS7ISE-<version>-<rid>.tar.gz; on Linux also the .deb, the .rpm and the
     # .AppImage, and on macOS the .app bundle carried by a .dmg - each by its own tooling (a missing
     # tool says so and is skipped, it is not an error).
@@ -625,7 +628,7 @@ if ($Package) {
     Write-Host ('   tarball sha256: ' + (Get-FileHash $tarball -Algorithm SHA256).Hash.ToLower()) -ForegroundColor DarkGray
 
     if ($OnWindows) {
-        Write-Host '   (the .deb, .rpm and .AppImage are built on Linux; -Installer builds the Windows setup)' -ForegroundColor DarkGray
+        Write-Host '   (the .deb, .rpm and .AppImage are built on Linux; -Installer builds the Windows setup, -Msix the Store package)' -ForegroundColor DarkGray
     } elseif ($Net::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) {
         # The bundle is the macOS deliverable next to the tarball: same payload, and the same reason to
         # build it here rather than by hand - the version inside Info.plist has to be this build's.
@@ -758,6 +761,82 @@ if ($Installer) {
     finally {
         Pop-Location
     }
+}
+
+# The Microsoft Store package: a different thing from the installer rather than a better one. The Store
+# re-signs an MSIX itself, so this is the only Windows channel that asks for no certificate, and in exchange
+# the payload lands in a virtualised folder the app may read but must not write to.
+# packaging/msix/AppxManifest.xml explains the two identities in it; the check that keeps it honest is below.
+if ($Msix) {
+    if (-not $OnWindows) {
+        throw '-Msix runs makeappx, which is a Windows SDK tool. The Store only serves Windows; on Linux and ' +
+              'macOS the payload folder itself is the deliverable.'
+    }
+    $makeappx = Get-Command makeappx -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    if (-not $makeappx) {
+        # The SDK installs this tool under its own version number, so the newest installed SDK wins: the
+        # manifest names a MaxVersionTested, and packing it with the SDK it was written against is the pair
+        # that cannot disagree.
+        foreach ($kit in @("${env:ProgramFiles(x86)}\Windows Kits\10\bin", "$env:ProgramFiles\Windows Kits\10\bin")) {
+            if (-not (Test-Path $kit)) { continue }
+            $candidate = @(Get-ChildItem $kit -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FullName -match '\\x64\\makeappx\.exe$' } |
+                    Sort-Object FullName -Descending)
+            if ($candidate.Count) { $makeappx = $candidate[0].FullName; break }
+        }
+    }
+    if (-not $makeappx) { throw 'makeappx was not found - install the Windows 10 or 11 SDK' }
+
+    $artifacts = Join-Path $root 'artifacts'
+    New-Item -ItemType Directory -Force $artifacts | Out-Null
+    $msixPath = Join-Path $artifacts "PS7ISE-$Version-$Rid.msix"
+
+    # A copy of the payload rather than dist itself: the manifest and the logo set belong to the package, and
+    # left in dist they would be taken for payload by the next -Installer run.
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-msix-' + [Guid]::NewGuid().ToString('N'))
+    Write-Host "-- Packaging $msixPath (makeappx)" -ForegroundColor Yellow
+    Copy-Item $dist $stage -Recurse
+    Copy-Item (Join-Path $root 'packaging\msix\Assets') (Join-Path $stage 'Assets') -Recurse
+    # No BOM and LF: the manifest is parsed as XML, and a byte-order mark in front of the XML declaration is
+    # one of the things that come back reported as a malformed manifest.
+    $manifest = (Get-Content (Join-Path $root 'packaging\msix\AppxManifest.xml') -Raw).
+        Replace('@VERSION@', $Version).Replace('@ARCH@', $Arch)
+    [IO.File]::WriteAllText((Join-Path $stage 'AppxManifest.xml'), $manifest.Replace("`r`n", "`n"),
+        (New-Object System.Text.UTF8Encoding($false)))
+
+    # makeappx names every file it writes, which is four hundred lines of a build log for a payload of this
+    # size, so its output is kept and shown only when it failed - and on success only the line that says
+    # whether the package was built.
+    $packLog = @(Invoke-Tool $makeappx @('pack', '/d', $stage, '/p', $msixPath, '/h', 'SHA256', '/o'))
+    if ($LASTEXITCODE -ne 0) {
+        $packLog | Select-Object -Last 8 | ForEach-Object { Write-Host $_ }
+        throw "makeappx pack failed with exit code $LASTEXITCODE"
+    }
+    $packed = @(Get-ChildItem $stage -Recurse -File).Count
+    Remove-Item $stage -Recurse -Force
+
+    # Unpacking is the check. makeappx performs a package's semantic validation on unpack unless told not to -
+    # among other things that every file the manifest names is inside - so this proves the package opens, the
+    # manifest resolves, and nothing was lost between the publish folder and the Store's upload. It is not
+    # proof the app runs from a package: only installing one is, and the one path a package changes is the
+    # elevated relaunch (packaging/msix/README.md). makeappx sig verify is not run: the package is unsigned by
+    # design here, and the Store signing it is the whole point of the channel.
+    $back = Join-Path ([IO.Path]::GetTempPath()) ('ps7ise-msix-check-' + [Guid]::NewGuid().ToString('N'))
+    $unpackLog = @(Invoke-Tool $makeappx @('unpack', '/p', $msixPath, '/d', $back, '/o'))
+    if ($LASTEXITCODE -ne 0) {
+        $unpackLog | Select-Object -Last 8 | ForEach-Object { Write-Host $_ }
+        throw "makeappx unpack failed with exit code $LASTEXITCODE"
+    }
+    # The unpacked tree has the block map the format adds, so one more file than went in is the expected
+    # result; naming both numbers is what makes a payload that lost a file visible rather than arithmetic.
+    $unpacked = @(Get-ChildItem $back -Recurse -File).Count
+    foreach ($must in @('AppxManifest.xml', 'PS7_ISE.exe', 'Assets\Square44x44Logo.png')) {
+        if (-not (Test-Path (Join-Path $back $must))) {
+            throw "the package does not contain $must, so it would not install as PS7 ISE"
+        }
+    }
+    Write-Host "   $packed payload files packed, $unpacked read back (the format adds its own block map)" -ForegroundColor DarkGray
+    Remove-Item $back -Recurse -Force
 }
 
 Write-Host ''

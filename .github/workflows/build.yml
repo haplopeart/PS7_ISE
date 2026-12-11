@@ -128,6 +128,21 @@ jobs:
         # makensis, which build.ps1 -Installer looks for in Program Files\NSIS.
         run: choco install nsis -y
 
+      - name: Store packager (Windows)
+        if: runner.os == 'Windows'
+        # makeappx, which build.ps1 -Msix looks for under Windows Kits\10\bin. It ships with the SDK the
+        # runner image carries, so this step installs nothing: it says out loud, before a build that takes
+        # minutes, whether the image still has the tool the Store package is made with.
+        shell: pwsh
+        run: |
+          $found = @(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\makeappx\.exe$' } |
+              Sort-Object FullName -Descending)
+          if (-not $found.Count) {
+            throw 'this image has no makeappx - the Store package would have to be built by hand with build.ps1 -Msix'
+          }
+          "makeappx: $($found[0].FullName)"
+
       - name: AppImage packager (Linux)
         if: runner.os == 'Linux'
         # appimagetool is not a Debian package - it is distributed as an AppImage on its own project's
@@ -165,8 +180,9 @@ jobs:
           # -SkipVersionBump: Cargo.toml holds the version and a build must not invent a new one.
           # -SelfContained everywhere, so each artifact runs on a machine with no .NET installed.
           # -Installer is NSIS: it packages the payload in dist, and it is Windows-only, so asking
-          #   for it elsewhere would throw.
-          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs.Installer = $true }
+          #   for it elsewhere would throw. -Msix is the Microsoft Store package from the same payload:
+          #   the Store signs it, so it is the one Windows artifact that needs no certificate.
+          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs.Installer = $true; $buildArgs.Msix = $true }
           ./build.ps1 @buildArgs
 
       - name: Move the Windows installer in with the other artifacts
