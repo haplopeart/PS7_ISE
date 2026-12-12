@@ -335,9 +335,9 @@ anti-malware scan over our unsigned Rust front end plus self-contained .NET payl
 completed **success**, with `01`-`06` behind it (Pull Request, Manifest, URLs, URL Domain, Manifest Policy,
 Catalog Content) also green. So the payload is not being flagged as malware; what an unsigned installer still
 costs is the browser-download reputation warning on the release page, which is a per-publisher history that
-grows with signed releases rather than a defect to fix. `08. Installation Validation` - the job that actually
-installs and uninstalls the package silently, the test this machine could not run for want of an App Installer -
-was still running when this was written; read it on the PR before concluding anything about `/S`.
+grows with signed releases rather than a defect to fix. `08. Installation Validation` has since passed as well,
+so the silent `/S` install **and** uninstall work in Microsoft's own pipeline - the test this machine could not
+run for want of an App Installer is run, and green.
 
 ## A filming script for the launch video
 
@@ -348,7 +348,11 @@ that make or break a promotion video's credibility: the limitations segment said
 both the Windows installer and the macOS build are unsigned, so a viewer meets SmartScreen once and `xattr`
 once. What the video still needs is not a document:
 
-- the **Patreon and Buy Me a Coffee pages** themselves, whose URLs go in the description;
+- **Settings → General → Features → Sponsorships** switched on for the repository. `.github/FUNDING.yml` now
+  carries both pages on their platform keys (`patreon`, `buy_me_a_coffee`), and the Patreon page is live
+  ("HCW — Various computer projects and videos"); Buy Me a Coffee answers a script with a bot challenge, so
+  confirm it in a browser. Without that feature GitHub renders no funding section at all, which is what the
+  anonymous repository page still does with the file committed;
 - a **screen recording on each of the three platforms** (a Wayland capture tool on Linux, and a Mac), because
   the cross-platform segment is the whole thesis and a still image does not carry it;
 - winget merged, or the install line changed to the release download — the script says so where it matters.
