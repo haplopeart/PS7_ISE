@@ -1,5 +1,9 @@
-# The same two links README.md carries at the top, in the form GitHub turns into the repository's Sponsor
-# button. Nothing here is a new destination, and neither is a package dependency: it is the one place a person
-# who wants to fund the code-signing certificates and a test Mac looks without scrolling.
+# The same two links README.md carries at the top, in the form GitHub reads for the repository's funding
+# section. Nothing here is a new destination, and neither is a package dependency: it is the one place a
+# person who wants to fund the code-signing certificates and a test Mac looks without scrolling.
+#
+# Settings -> General -> Features -> Sponsorships has to be enabled for GitHub to show these; a valid file
+# alone is not enough (measured on 12 December 2026: the file on `main`, the anonymous repository page still
+# carrying no funding section).
 patreon: haplopeart
-custom: https://buymeacoffee.com/haplopeart
+buy_me_a_coffee: haplopeart

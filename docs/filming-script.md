@@ -184,8 +184,12 @@ systems do not like each other.
 Both links are the ones `README.md` already carries — `patreon.com/haplopeart` and
 `buymeacoffee.com/haplopeart` — written here without the `utm_…` tracking parameters the README's copy picked up
 from the creator-share button, because a viewer reads a description, they do not click through a share card.
-`.github/FUNDING.yml` carries the same two, which is what puts the **Sponsor** button on the repository page and
-makes the ask in this segment something the repo already shows.
+`.github/FUNDING.yml` carries the same two on its platform keys, which is what gives the ask in this segment
+something the repository itself shows. Check that section is visible before recording: the file is on `main`,
+and GitHub only renders it with **Settings → General → Features → Sponsorships** switched on — a valid
+`FUNDING.yml` by itself leaves the page showing nothing, which is what the anonymous repo page did on
+12 December 2026. The Patreon page is live ("HCW — Various computer projects and videos"); Buy Me a Coffee
+could not be read from a script (it answers a bot with a challenge), so give it a look in a browser.
 
 ## 9. `demo.ps1`, the file everything is shown with
 
