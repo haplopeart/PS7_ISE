@@ -40,65 +40,73 @@ jobs:
   # needs for aarch64-pc-windows-msvc? Asked because the answer decides whether a Windows-on-ARM artifact is a
   # CI change or a hardware purchase, and because AGENTS.md has long claimed there is none. Delete this job once
   # the arm64 entry is in the matrix above: it prints facts, it builds nothing.
+# Temporary: answers one question - can this repository build Windows on ARM on GitHub's hosted arm64 runner,
+# or does it need hardware. It builds nothing of ours for release: it checks the toolchain, links a native
+# arm64 Rust binary and runs it, publishes the .NET engine for win-arm64, and type-checks the real front end
+# (iced + wgpu) for aarch64-pc-windows-msvc. Delete this job once its answer is recorded in docs/backlog.md.
   windows-arm-runner-probe:
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v4
 
-      - name: What the image is
+      - name: What the image is, and where its C tools live
         shell: pwsh
         run: |
-          "OSArchitecture = $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
-          "PROCESSOR_ARCHITECTURE = $env:PROCESSOR_ARCHITECTURE"
-          "pwsh = $($PSVersionTable.PSVersion)"
-          "image = $env:ImageVersion"
+          "arch = $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)  pwsh = $($PSVersionTable.PSVersion)  image = $env:ImageVersion"
+          foreach ($root in @("${env:ProgramFiles}\Microsoft Visual Studio\2022", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022")) {
+              if (Test-Path $root) {
+                  "VS root $root : " + ((Get-ChildItem $root -Directory | ForEach-Object Name) -join ', ')
+              } else { "VS root $root : absent" }
+          }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+              & $vswhere -all -products * -property displayName | ForEach-Object { "  install: $_" }
+              & $vswhere -all -products * -property installedBuildToolsVersion | ForEach-Object { "  buildtools: $_" }
+          } else { 'vswhere absent' }
+          # cl.exe for arm64 sits in bin\Hostx64\arm64 or bin\Hostarm64\arm64 under the VC tools.
+          $cl = @(Get-ChildItem "${env:ProgramFiles}", "${env:ProgramFiles(x86)}" -Recurse -Filter cl.exe -ErrorAction SilentlyContinue |
+              Where-Object FullName -match '\\Host(x64|arm64|X64)\\arm64\\cl\.exe$')
+          if ($cl.Count) { "arm64 cl.exe: $($cl[0].FullName)" } else { 'arm64 cl.exe: NOT FOUND' }
+          "Windows SDK um\arm64 libs (26100) = $(Test-Path 'C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\arm64')"
+          "rustc  = $(if (Get-Command rustc -ErrorAction SilentlyContinue) { rustc --version } else { 'absent' })"
+          "cargo  = $(if (Get-Command cargo -ErrorAction SilentlyContinue) { cargo --version } else { 'absent' })"
+          "rust targets = $((rustup target list --installed) -join ', ')"
 
-      - name: .NET
+      - name: Link and run a native arm64 Rust binary
         shell: pwsh
         run: |
-          "dotnet on PATH = $(if (Get-Command dotnet -ErrorAction SilentlyContinue) { (dotnet --version) } else { 'absent' })"
-          "installed SDKs: " + ((dotnet --list-sdks) -join '; ')
+          $d = Join-Path $env:RUNNER_TEMP 'arm64hello'
+          cargo new $d --quiet | Out-Null
+          Push-Location $d
+          cargo build --target aarch64-pc-windows-msvc 2>&1 | Select-Object -Last 12 | ForEach-Object { "  $_" }
+          $exe = Join-Path $d 'target\aarch64-pc-windows-msvc\debug\arm64hello.exe'
+          "built = $(Test-Path $exe)"
+          if (Test-Path $exe) { & $exe; "ran on this machine, exit = $LASTEXITCODE" }
+          Pop-Location
 
       - uses: actions/setup-dotnet@v4
         with:
-          # The generation the engine targets, read the same way the build job reads it: a self-contained
-          # win-arm64 publish needs the SDK, not just a runtime.
           dotnet-version: 10.x
 
-      - name: Rust
+      - name: Publish the engine for win-arm64
         shell: pwsh
         run: |
-          if (Get-Command rustc -ErrorAction SilentlyContinue) { "rustc = $(rustc --version)" } else { "rustc = absent" }
-          if (Get-Command cargo -ErrorAction SilentlyContinue) { "cargo = $(cargo --version)" } else { "cargo = absent" }
-          if (Get-Command rustup -ErrorAction SilentlyContinue) {
-            "installed targets: " + ((rustup target list --installed) -join '; ')
-          } else { "rustup = absent" }
+          $out = Join-Path $env:RUNNER_TEMP 'eng-arm64'
+          dotnet publish PowerShellEngineHost/PowerShellEngineHost/PowerShellEngineHost.csproj `
+              -c Release -r win-arm64 --self-contained true -o $out --nologo 2>&1 |
+              Select-Object -Last 14 | ForEach-Object { "  $_" }
+          $exe = Join-Path $out 'PowerShellEngineHost.exe'
+          "engine host exe = $(Test-Path $exe)  size = $(if (Test-Path $exe) { [Math]::Round((Get-Item $exe).Length / 1KB) } else { 0 }) KB"
+          "System.Management.Automation.dll = $(Test-Path (Join-Path $out 'System.Management.Automation.dll'))"
+          "files published = $(@(Get-ChildItem $out -Recurse -File).Count)"
 
-      - name: C toolchain for arm64 (rustc needs link.exe for aarch64-pc-windows-msvc)
+      - name: Does the front end compile for aarch64-pc-windows-msvc
         shell: pwsh
         run: |
-          $cl = @(Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter cl.exe -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -match '\\Host(x64|arm64)\\arm64\\cl\.exe$' })
-          if ($cl.Count) { "arm64 link.exe/cl.exe: $($cl[0].FullName)" } else { 'arm64 cl.exe: NOT FOUND' }
-          $lib = @(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Lib' -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
-          "Windows SDK Lib versions: $($lib -join ', ')"
-          $sdkArm = Test-Path 'C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\arm64'
-          "SDK um\arm64 present = $sdkArm"
-
-      - name: Packagers (choco, makensis, makeappx)
-        shell: pwsh
-        run: |
-          "choco = $(if (Get-Command choco -ErrorAction SilentlyContinue) { (choco --version) } else { 'absent' })"
-          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          "makensis before install = $(if (Test-Path $nsis) { (Get-Item $nsis).VersionInfo.ProductVersion } else { 'absent' })"
-          choco install nsis -y 2>&1 | Select-Object -Last 3 | ForEach-Object { "  choco: $_" }
-          "makensis after install = $(if (Test-Path $nsis) { (Get-Item $nsis).VersionInfo.ProductVersion } else { 'still absent' })"
-          # NSIS grew Windows ARM64 target support in 3.08, so the number is the fact that matters here, not
-          # whether the file exists.
-          if (Test-Path $nsis) { & $nsis /VERSION | ForEach-Object { "  makensis /VERSION: $_" } }
-          $mk = @(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -match '\\arm64\\makeappx\.exe$' })
-          "makeappx for arm64 = $(if ($mk.Count) { $mk[0].FullName } else { 'not under an arm64 folder' })"
+          # The real question: iced and wgpu pulling in ash/DX12 path code for arm64 Windows.
+          cargo check --target aarch64-pc-windows-msvc --quiet --message-format short 2>&1 |
+              Select-Object -Last 25 | ForEach-Object { "  $_" }
+          "cargo check exit = $LASTEXITCODE"
 
   build:
     strategy:
