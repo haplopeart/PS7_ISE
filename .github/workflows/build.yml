@@ -53,6 +53,16 @@ jobs:
         include:
           - os: windows
             runner: windows-latest
+            # The Store package is packed where build.ps1 finds makeappx under an x64 folder, and only for the
+            # architecture the Store listing exists for today.
+            store: true
+          # Measured 12 December 2026 (docs/backlog.md, *Build for Windows ARM64*): this image carries an arm64
+          # cl.exe, ships the aarch64-pc-windows-msvc Rust target, links and runs an arm64 binary, and publishes
+          # the engine for win-arm64. Like the Linux arm leg, it builds the payload it is named for rather than
+          # cross-compiling it, and build.ps1 needs no flag because it asks the host.
+          - os: windows-arm64
+            runner: windows-11-arm
+            store: false
           - os: linux
             runner: ubuntu-24.04
           # Free on public repositories, and the same Ubuntu, so the arm64 payload has the same glibc
@@ -140,7 +150,7 @@ jobs:
         run: choco install nsis -y
 
       - name: Store packager (Windows)
-        if: runner.os == 'Windows'
+        if: matrix.store
         # makeappx, which build.ps1 -Msix looks for under Windows Kits\10\bin. It ships with the SDK the
         # runner image carries, so this step installs nothing: it says out loud, before a build that takes
         # minutes, whether the image still has the tool the Store package is made with.
@@ -193,7 +203,12 @@ jobs:
           # -Installer is NSIS: it packages the payload in dist, and it is Windows-only, so asking
           #   for it elsewhere would throw. -Msix is the Microsoft Store package from the same payload:
           #   the Store signs it, so it is the one Windows artifact that needs no certificate.
-          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs.Installer = $true; $buildArgs.Msix = $true }
+          if ($env:RUNNER_OS -eq 'Windows') {
+            $buildArgs.Installer = $true
+            # -Msix only on the leg the Store listing serves: build.ps1 looks makeappx up under an x64 folder,
+            # and an arm64 package has nowhere to be submitted to yet (docs/backlog.md).
+            if ('${{ matrix.store }}' -eq 'true') { $buildArgs.Msix = $true }
+          }
           ./build.ps1 @buildArgs
 
       - name: Move the Windows installer in with the other artifacts
@@ -210,7 +225,9 @@ jobs:
           Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-$arch-Setup.exe")
 
       - name: Chocolatey package (Windows)
-        if: runner.os == 'Windows'
+        # The x64 leg only: the package's url64 points at the win-x64 Setup.exe, so an arm64 leg would pack a
+        # byte-identical copy of it into a second artifact for nothing.
+        if: matrix.os == 'windows'
         shell: pwsh
         run: |
           # Chocolatey carries no binary of its own: the package downloads the release's Setup.exe and verifies
