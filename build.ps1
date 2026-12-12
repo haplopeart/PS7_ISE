@@ -593,8 +593,18 @@ function Build-MacBundle {
     Invoke-Tool hdiutil @('create', '-volname', ($appName + ' ' + $Version), '-srcfolder', $stage,
                          '-ov', '-format', 'UDZO', $dmg)
     if ($LASTEXITCODE -ne 0) { throw "hdiutil failed with exit code $LASTEXITCODE" }
-    Invoke-Tool hdiutil @('verify', $dmg)
-    if ($LASTEXITCODE -ne 0) { throw "hdiutil verify failed for $dmg" }
+    # The image is the artifact, so verify it rather than trusting `create` reported success. Retry the read:
+    # hdiutil asks diskarbitration, and a busy runner can answer "Resource temporarily unavailable" seconds
+    # after the image was written - CI measured exactly that on the Test branch, 12 December 2026, on a file
+    # whose create had just printed `created:`. One read of a busy helper is not a reason to fail a release;
+    # three failed reads are a reason to refuse the artifact.
+    $verified = $false
+    foreach ($try in 1..3) {
+        Invoke-Tool hdiutil @('verify', $dmg)
+        if ($LASTEXITCODE -eq 0) { $verified = $true; break }
+        if ($try -lt 3) { Start-Sleep -Seconds (5 * $try) }
+    }
+    if (-not $verified) { throw "hdiutil verify failed for $dmg" }
 
     Remove-Item $tmp -Recurse -Force
 }
