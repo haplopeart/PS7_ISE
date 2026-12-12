@@ -189,21 +189,16 @@ impractical - which is also why Microsoft ships its own `.deb` and `.rpm`.
 Submitted:
 
 - **winget: [microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411)**, opened for
-  2.3.3 from `packaging/winget/2.3.3/` (three added paths, nothing else). Two things it still needs, and the
-  first one only you can do: the CLA bot has asked on the PR, and its acceptance is a comment from
-  `@haplopeart` - `@microsoft-github-policy-service agree` - which is a legal statement by the account owner,
-  so I have not posted it. The second is patience for `08. Installation Validation`, which is the job that
-  installs and uninstalls the package silently - the test this machine could not run for want of an App
-  Installer, so it is written into the PR body rather than ticked. As of this writing the checks behind it are
-  green: `01`-`10` **all success**, including `02. Manifest Validation` after the two naming fixes below, `04.
-  URL Domain Validation` (the check that ties the installer's download domain to the package), `07. Installers
-  Scan`, Microsoft's anti-malware pass over the unsigned payload, and `08. Installation Validation` - the job
-  that installs the package and then uninstalls it silently, which is what this machine could not run for want
-  of an App Installer. `09. Installer Metadata Validation` is green too, so the `AppsAndFeaturesEntries`
-  (DisplayName, Publisher, InstallLocation) agree with what the NSIS installer really writes. Labels are
-  `Azure-Pipeline-Passed`, `Validation-Completed`, `New-Package`, and `mergeable_state` is `clean`. The CLA was
-  accepted on 12 December, so `license/cla` is success and **no later release from this account will be asked
-  for it again**.
+  2.3.3 from `packaging/winget/2.3.3/` (three added paths, nothing else). Nothing is outstanding on it any more.
+  The CLA was accepted on 12 December by a comment from the account owner - `@microsoft-github-policy-service
+  agree` is a legal statement, so it could only come from you, and **no later release from this account will be
+  asked for it again** - and all ten validation jobs are success: `02. Manifest Validation` after the two naming
+  fixes below, `04. URL Domain Validation` (the check that ties the installer's download domain to the package),
+  `07. Installers Scan`, Microsoft's anti-malware pass over the unsigned payload, `08. Installation Validation` -
+  the silent install and uninstall this machine could not run for want of an App Installer - and
+  `09. Installer Metadata Validation`, so the `AppsAndFeaturesEntries` (DisplayName, Publisher, InstallLocation)
+  agree with what the NSIS installer really writes. Labels are `Azure-Pipeline-Passed`, `Validation-Completed`,
+  `New-Package`, and `mergeable_state` is `clean`.
 
   Nothing technical is left on this PR: the policy bot says a community **moderator** has to approve it, which
   is a volunteer's act on their own schedule, not something to chase. Once it merges,
