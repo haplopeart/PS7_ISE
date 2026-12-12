@@ -181,6 +181,12 @@ the honest bit"), the whole of §8, and a pinned comment with the issue template
 your Floatplane membership instead of Patreon, and keep Patreon in the description — the platforms' membership
 systems do not like each other.
 
+Both links are the ones `README.md` already carries — `patreon.com/haplopeart` and
+`buymeacoffee.com/haplopeart` — written here without the `utm_…` tracking parameters the README's copy picked up
+from the creator-share button, because a viewer reads a description, they do not click through a share card.
+`.github/FUNDING.yml` carries the same two, which is what puts the **Sponsor** button on the repository page and
+makes the ask in this segment something the repo already shows.
+
 ## 9. `demo.ps1`, the file everything is shown with
 
 Short enough to read on camera, long enough to have a function to step into.
@@ -218,7 +224,7 @@ Studio Code, and no Windows.
 
 Get it: https://github.com/haplopeart/PS7_ISE/releases
 Source (MIT): https://github.com/haplopeart/PS7_ISE
-Support the project: <Patreon> · <Buy Me a Coffee>
+Support the project: https://patreon.com/haplopeart · https://buymeacoffee.com/haplopeart
 Issues: https://github.com/haplopeart/PS7_ISE/issues
 
 winget install Hcw.PS7ISE        # Windows
@@ -257,7 +263,7 @@ ise, linux, wayland, rust, iced, debugger, winget.
 | The limitations list | `README.md`, *Known limitations* |
 | `Start-Job` needs `enable-jobs` once | `README.md`, *Background jobs* |
 | Unsigned Windows installer and macOS build | `README.md`, *Signing* |
-| winget works yet | the winget PR is merged: <https://github.com/microsoft/winget-pkgs/pull/503411> |
+| winget works yet | the PR is **validated end to end and the CLA is signed**, but a community moderator still has to approve it: <https://github.com/microsoft/winget-pkgs/pull/503411>. Confirm it merged before publishing, do not assume it - `gh api repos/microsoft/winget-pkgs/contents/manifests/h/Hcw/PS7ISE` answers in one call |
 
 If winget has not merged by the day you publish, change that line to the release download and say so out loud —
 a viewer who types a command that 404s does not come back.

@@ -20,7 +20,7 @@ raised again until it is actually dealt with:
   first run (SmartScreen, Gatekeeper) and a hand-installable MSIX; it is not what blocks winget, the Store or
   any Linux channel.
 - [`docs/filming-script.md`](filming-script.md) - **written**: running order, narration, the demo script, the
-  description and chapters. What it still waits on is the Patreon and Buy Me a Coffee URLs and a screen
+  description and chapters, and the support links the README already carries. What it still waits on is a screen
   recording on each of the three platforms.
 
 ## The command pane is a line prompt, not a terminal
@@ -195,10 +195,21 @@ Submitted:
   so I have not posted it. The second is patience for `08. Installation Validation`, which is the job that
   installs and uninstalls the package silently - the test this machine could not run for want of an App
   Installer, so it is written into the PR body rather than ticked. As of this writing the checks behind it are
-  green: `01`-`07` all success, including `02. Manifest Validation` after the two naming fixes below, `04. URL
-  Domain Validation` (the check that ties the installer's download domain to the package), and `07. Installers
-  Scan`, Microsoft's anti-malware pass over the unsigned payload. Labels on the PR are `New-Package` and
-  `Validation-Guide`; the `Manifest-Validation-Error` label is gone.
+  green: `01`-`10` **all success**, including `02. Manifest Validation` after the two naming fixes below, `04.
+  URL Domain Validation` (the check that ties the installer's download domain to the package), `07. Installers
+  Scan`, Microsoft's anti-malware pass over the unsigned payload, and `08. Installation Validation` - the job
+  that installs the package and then uninstalls it silently, which is what this machine could not run for want
+  of an App Installer. `09. Installer Metadata Validation` is green too, so the `AppsAndFeaturesEntries`
+  (DisplayName, Publisher, InstallLocation) agree with what the NSIS installer really writes. Labels are
+  `Azure-Pipeline-Passed`, `Validation-Completed`, `New-Package`, and `mergeable_state` is `clean`. The CLA was
+  accepted on 12 December, so `license/cla` is success and **no later release from this account will be asked
+  for it again**.
+
+  Nothing technical is left on this PR: the policy bot says a community **moderator** has to approve it, which
+  is a volunteer's act on their own schedule, not something to chase. Once it merges,
+  `winget install Hcw.PS7ISE` works against the Microsoft source within about a day, and the way to confirm it
+  rather than assume it is that `manifests/h/Hcw/PS7ISE/` exists on `winget-pkgs` `master`:
+  `gh api repos/microsoft/winget-pkgs/contents/manifests/h/Hcw/PS7ISE`.
 
   Two round trips already, and both rules are in the files now. First the pipeline's
   `02. Manifest Validation` failed with *"The filename must match the PackageIdentifier and ManifestType
@@ -247,13 +258,17 @@ and unpacked again here, and what was not:
 
 Still unauthored, because the missing thing is work rather than an account: snap and Flathub (Flathub's
 generative-AI policy applies to manifests and to who may open the submission - read
-that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR push needs your SSH key. And
+that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR is authored and waiting on
+an account that currently cannot be created (`docs/aur.md`). And
 the Gentoo and Homebrew files need a repository each - both are one `git push` from being installable, and
 neither has run on real hardware: the first `emerge`, and the first `brew install --cask` on a Mac, are the
 checks still owed.
 
-What each first submission needs is an account that only the project owner can create: GitHub for the AUR
-and winget, Chocolatey, OBS, snapcraft, Launchpad. Nothing here is technically blocked.
+What each first submission needs is an account that only the project owner can create: GitHub for winget
+(done, the PR is open), Chocolatey, OBS, snapcraft, Launchpad. One channel is blocked by something other than
+an account: **the AUR has stopped issuing new accounts**, since June 2026, with no ETA - see
+[`docs/aur.md`](aur.md), which records what was measured, what Arch users can install today without it, and
+how to tell when sign-ups reopen. Nothing else here is technically blocked.
 
 ## Publish `PowerShellEngineHost` to a NuGet feed
 

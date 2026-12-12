@@ -5,6 +5,18 @@ Everything the AUR needs is in this repository already: `packaging/arch/PKGBUILD
 container. The one thing that cannot be done from here is the push, which needs **your** AUR account
 and SSH key. Two commands of yours and it is published.
 
+> [!IMPORTANT]
+> **Blocked from outside, as of 12 December 2026: the AUR is not issuing accounts.** New registration was
+> switched off on 11–12 June 2026 during a wave of malicious package uploads
+> ([LWN, 19 June 2026](https://lwn.net/Articles/1077619/)), reopened on 13 July with harder sign-up
+> (disposable domains rejected, mandatory time-limited email verification), and closed again. There is no
+> ETA, and the project says the closure is open-ended: the October 2026
+> [monthly report](https://monthly-reports.archlinux.page/2026/10) says account creation stays restricted
+> while "old users remain able to create and adopt new packages", and that they "are not confident that we
+> can reopen account creation". So this document is parked, not abandoned: **nothing in `packaging/arch/`
+> changes when the closure ends**, and the two commands below are still the whole job. What to do until then
+> is at the end, under [Checking whether registration has reopened](#checking-whether-registration-has-reopened).
+
 ## What is being submitted
 
 | | |
@@ -26,8 +38,8 @@ which is what this repository runs against an installed package before calling i
 
 ## Once: publish it
 
-Needs a [registered AUR account](https://aur.archlinux.org/) — the registration is free and takes an
-email confirmation — and an SSH key added to it.
+Needs a [registered AUR account](https://aur.archlinux.org/) — which is what is currently unavailable — and
+an SSH key added to it.
 
 ```sh
 # 1. Clone the (initially empty) repository for the name you want.
@@ -135,6 +147,42 @@ with the version and the three files of *that build* rather than of the tag — 
 because a file that has not been published yet cannot be checksummed against its own committed number.
 The number CI prints in that step is the one to commit here. So the attached package and the AUR's are
 the same recipe with the same contents; the only difference is which release's tarball each was fed.
+
+## Checking whether registration has reopened
+
+The state is **not machine-readable**, which was checked rather than assumed on 12 December 2026:
+
+- `https://aur.archlinux.org/register` answers anything that does not run JavaScript with Anubis'
+  proof-of-work challenge page, so `curl`, a CI job, or this project's tooling cannot read what is behind it.
+  A real browser solves that in a few seconds and shows the page; a script never sees the answer.
+- The site's own links are no help: the live front page still carries a `Register` link today, while
+  sign-ups are closed. A link in the navigation says nothing about the toggle.
+- The RPC endpoint answers a plain request (no challenge) and serves package records; it has no site-state
+  field to ask.
+
+So the check is a person opening <https://aur.archlinux.org/register> in a browser: a registration form means
+it is open again. The announcement will land on
+[`aur-general`](https://lists.archlinux.org/archives/list/aur-general@lists.archlinux.org/) — the last one did
+— and the work that has to finish before it can is public in
+[aurweb's open work items](https://gitlab.archlinux.org/archlinux/aurweb/-/work_items?sort=created_date&state=opened&first_page_size=20).
+Worth an occasional look, not a schedule: the closure has already run six months.
+
+**What Arch users do in the meantime** — none of it needs an AUR account:
+
+| Route | Works today |
+| --- | --- |
+| `ps7ise-bin-<version>-1-x86_64.pkg.tar.zst` on the release | `sudo pacman -U` it. Built by CI from this same `PKGBUILD`, and named the way `makepkg` names things |
+| `packaging/arch/PKGBUILD` from this repository | `makepkg -si` on any Arch, `x86_64` or `aarch64`. This is the only route for Arch on ARM regardless of the AUR |
+| An OBS project, once it exists | OBS has Arch build roots, so a hosted repository is possible without the AUR at all (`docs/packaging-channels.md`) |
+
+The AUR adds one thing those do not: `yay`/`paru` resolution, which is how most Arch users install anything
+that is not in the official repositories. That is why this document stays rather than being deleted.
+
+An in-closure workaround is circulating on `aur-general` — upstream authors asking someone with an existing
+account to upload their package and hand it over later, since established accounts can still create packages.
+It is available for `ps7ise-bin` too, and it has a real cost: the package would start under a stranger's
+name, and handover now goes through AUR's reviewed *adoption request* queue. Not worth taking for a package
+whose only blocker is a six-month closure that ends whenever it ends.
 
 ## Open questions for the AUR round
 
