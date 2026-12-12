@@ -205,9 +205,14 @@ jobs:
           #   the Store signs it, so it is the one Windows artifact that needs no certificate.
           if ($env:RUNNER_OS -eq 'Windows') {
             $buildArgs.Installer = $true
-            # -Msix only on the leg the Store listing serves: build.ps1 looks makeappx up under an x64 folder,
-            # and an arm64 package has nowhere to be submitted to yet (docs/backlog.md).
-            if ('${{ matrix.store }}' -eq 'true') { $buildArgs.Msix = $true }
+            # -Msix on the release flavour's x64 leg only. Two reasons, both binding: build.ps1 looks makeappx
+            # up under an x64 folder and an arm64 package has nowhere to be submitted to yet (docs/backlog.md);
+            # and AppxManifest.xml's Identity is the release's, Hcw.PS7ISE, with no flavour in it, so a Test
+            # build would pack a pre-release payload wearing the release's name - a file someone could upload
+            # to the Store product by following the newest release page. packaging/flavor is the switch, read
+            # the way the Chocolatey step reads it.
+            $flavor = ((Get-Content packaging\flavor -TotalCount 1) -join '').Trim()
+            if ('${{ matrix.store }}' -eq 'true' -and $flavor -eq 'release') { $buildArgs.Msix = $true }
           }
           ./build.ps1 @buildArgs
 

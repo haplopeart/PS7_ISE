@@ -61,9 +61,9 @@ sha256sums=('7deb3a33e92fafc2a6c6da0fccc6a22de72b3c25a615931861a87c23350fbc14'
 # array of the same name, so an ARM machine downloads the arm64 tarball and compares it to the arm64 number
 # - which is why these are two arrays rather than one URL built out of _rid.
 source_x86_64=("PS7ISE-${pkgver}-linux-x64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-x64.tar.gz")
-sha256sums_x86_64=('320d6dfe41b3c1d9764d80c4742cf884542bd42a76cd7e1b5c3b2145845fb762')
+sha256sums_x86_64=('111a58dced2e55cc7977a1db78e126ebd496ee3aabc34e129df43e633f366850')
 source_aarch64=("PS7ISE-${pkgver}-linux-arm64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-arm64.tar.gz")
-sha256sums_aarch64=('bd23ebf81ee36c01712d2d0c0a4ef1340fc01fe39dda68934df619e7ca1a9cc8')
+sha256sums_aarch64=('1b9dec22a53f07220d0ef9ba6422c8f481b496cdb802f99791ad28f95213e36e')
 
 package() {
   install -d "$pkgdir/opt/$_pkgname" "$pkgdir/usr/bin" \

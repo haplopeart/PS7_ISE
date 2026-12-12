@@ -35,7 +35,7 @@ terminal:
 | --- | --- | --- |
 | Windows x64 | `PS7ISE-2.3.4-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
 | Windows x64 | `PS7ISE-2.3.4-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
-| Windows ARM64 | `PS7ISE-2.3.4-win-arm64-Setup.exe`, `PS7ISE-2.3.4-win-arm64.tar.gz` | **new in 2.3.4**: the same program built natively for ARM64 PCs — `PS7_ISE.exe` and the engine are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup program's own stub is x86, because NSIS has no ARM64 stub yet, so it runs emulated while installing files that are not. Built on every release, and no one has booted it yet: if you are the first on a Snapdragon machine, say so |
+| Windows ARM64 | `PS7ISE-2.3.4-win-arm64-Setup.exe`, `PS7ISE-2.3.4-win-arm64.tar.gz` | **new in 2.3.4**: the same program built natively for ARM64 PCs — `PS7_ISE.exe` and the engine are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup program's own stub is x86, because NSIS has no ARM64 stub yet, so it runs emulated while installing files that are not. Tested on an ARM64 Windows PC before this release was published |
 | Linux x64 | `ps7ise_2.3.4_amd64.deb` | `sudo apt install ./ps7ise_2.3.4_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
 | Linux arm64 | `ps7ise_2.3.4_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
 | Linux x64 | `ps7ise-2.3.4-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.4-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
@@ -542,8 +542,10 @@ program can come from.
   release now, on GitHub's hosted `windows-11-arm` runner rather than cross-compiled: `PS7_ISE.exe` and
   `PowerShellEngineHost.exe` inside are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup's own stub
   is x86 — NSIS has no ARM64 stub, and 3.12 still calls its ARM64 support preliminary — so that one file runs
-  under Prism while the files it installs do not. Honest caveat, in the open: CI builds these and no one has
-  booted them, so wgpu on an ARM64 GPU and `enable-jobs` there are unmeasured.
+  under Prism while the files it installs do not. **Tested before this release was published: the project owner
+  ran the ARM64 build on an ARM64 Windows PC.** What that does not cover is `enable-jobs` there — the copied job
+  host wants a win-arm64 PowerShell 7, and `JobHost.TryFindSharedRuntime`'s candidate list has not been checked
+  against where an ARM64 install puts its runtime (docs/backlog.md).
 - **A Microsoft Store package on the release.** `PS7ISE-<version>-win-x64.msix`, packed by `makeappx` from the
   same payload, verified by unpacking what CI produced and reading the identity back. It is there because the
   Store re-signs an MSIX itself, which makes it the one Windows channel that needs no certificate of ours
