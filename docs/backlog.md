@@ -10,9 +10,9 @@ raised again until it is actually dealt with:
   - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
 - [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - built and launched in CI; what it
   owes is a hand-test on a Mac someone is sitting at.
-- [Build for Windows ARM64](#build-for-windows-arm64) - **unblocked, and measured on 12 December 2026**: GitHub's
-  hosted `windows-11-arm` runner links and *runs* arm64 binaries, publishes the engine for `win-arm64`, and
-  type-checks this front end for `aarch64-pc-windows-msvc`. What is left is a matrix leg, not hardware.
+- [Build for Windows ARM64](#build-for-windows-arm64) - **building in CI since 12 December 2026**: GitHub's hosted
+  `windows-11-arm` leg produces `PS7ISE-<version>-win-arm64-Setup.exe` and the tarball with native ARM64
+  executables inside. What it waits on is someone running one on an ARM64 machine - CI can build it, not boot it.
 - [Other people's package managers](#other-peoples-package-managers) - the map is drawn
   (`docs/packaging-channels.md`), winget has a PR open, and the Store artifact is built by CI. What every
   remaining one needs is an account, not a signature; the Store also needs a Partner Center product and its
@@ -107,29 +107,47 @@ takes a job, and the image carries what the build needs - run
 | the engine | `dotnet publish -r win-arm64 --self-contained` → 450 files, `PowerShellEngineHost.exe` and `System.Management.Automation.dll` there (SDK 10.0.405 win-arm64 installs from builds.dotnet.microsoft.com) |
 | **this repository's front end** | `cargo check --target aarch64-pc-windows-msvc` on the real iced + wgpu crate: **exit 0** |
 
-What is left, in the order that gets a testable artifact fastest:
+**The leg is in.** `build.yml`'s matrix carries `windows-arm64` on `windows-11-arm` from commit `a5c115c`, and run
+[48968886634](https://github.com/haplopeart/PS7_ISE/actions/runs/48968886634) built it: `== PS7 ISE 2.3.3 build ->
+dist (win-arm64)`, `…\bin\Release\net10.0\win-arm64\PowerShellEngineHost.dll`, and the artifact set is
 
-1. **A matrix entry.** `build.ps1` derives `$Arch` and `$Rid` from the host, so `windows-11-arm` needs no flag -
-   the same way the Linux `aarch64` leg needs none. One bug stands in the way: the workflow's rename step names
-   the setup `PS7ISE-<version>-win-x64-Setup.exe` whatever the runner is, which on an arm64 leg would publish
-   "a Windows payload wearing the wrong name" - the exact thing that file's own header comment warns about.
-2. **The installer, or not.** The image's `makensis` is **v3.10**, and NSIS's ARM64 target support is still
-   preliminary upstream (3.12's changelog calls it exactly that). An x86/x64 stub installs an ARM64 payload
-   correctly under emulation, which is what several large projects ship, but the honest first artifact is the
-   **tarball**: `PS7ISE-<version>-win-arm64.tar.gz`, unpack and run, no installer tooling involved. The Store's
-   MSIX route also needs no NSIS - `makeappx` with `ProcessorArchitecture="arm64"` - and CI already packs one
-   for x64.
-3. **`enable-jobs` on ARM64**, unmeasured: the copied job host wants a PowerShell 7 install (Microsoft ships a
-   win-arm64 one), and `JobHost.TryFindSharedRuntime`'s candidate list needs checking against where an ARM64
+```
+52.4 MB  PS7ISE-2.3.3-win-arm64-Setup.exe
+52.2 MB  PS7ISE-2.3.3-win-arm64.tar.gz
+```
+
+Those are not x64 files wearing an arm64 name - read out of the payload inside the tarball:
+
+```
+PS7_ISE.exe                PE machine = 0xAA64  ARM64 (native)
+PowerShellEngineHost.exe   PE machine = 0xAA64  ARM64 (native)
+```
+
+What is left, and what changed since this entry was written:
+
+1. ~~A matrix entry~~ **done**, and the rename bug with it: the setup's name now comes from the runner's own
+   architecture, which is how the arm leg produced `…-win-arm64-Setup.exe` without anyone editing a name.
+2. **The installer stub is x86, measured, not guessed.** `makensis` on that image is v3.10 and NSIS has no ARM64
+   stub (3.12 called its ARM64 support "preliminary" in its own changelog), so `PS7ISE-2.3.3-win-arm64-Setup.exe`
+   reports `PE machine = 0x014C` - x86. It runs under Prism emulation on ARM64 Windows and installs the ARM64
+   payload; the install directory (`$PROGRAMFILES64`) and registry view (`SetRegView 64`) are already the 64-bit
+   ones, which is what the entry used to worry about. If a native stub ever matters, the answer is a different
+   packager or NSIS 3.12+, not a change here.
+3. **The Store package is x64 only, deliberately.** `build.ps1` looks `makeappx` up under `bin\<sdk>\x64`, and the
+   Store listing that would consume an arm64 package does not exist yet, so the matrix sets `store: true` only on
+   the x64 leg. Adding ARM64 to a Store product later is a manifest identity question (`ProcessorArchitecture`),
+   not a CI one.
+4. **`enable-jobs` on ARM64**, still unmeasured: the copied job host wants a PowerShell 7 install (Microsoft ships
+   a win-arm64 one), and `JobHost.TryFindSharedRuntime`'s candidate list needs checking against where an ARM64
    install actually puts its runtime.
-4. **Runtime behaviour, which CI cannot measure:** wgpu and DX12 on the tester's GPU. A crate that
-   type-checks is not a window on screen.
+5. **Runtime behaviour, which no CI can measure:** wgpu and DX12 on the tester's GPU. `cargo check` passing and a
+   binary that links are not a window on screen - which is why the artifact exists.
 
 The question this entry closed with - is there an ARM64 Windows machine to test on - is answered: **yes, the
-project owner has one** (asked for a test artifact on 12 December 2026). So the sequence is the leg, then
-`win-arm64` tarball and MSIX into that machine's hands, then the installer question, then what reaches the
-repositories - where a second architecture is a second entry rather than a changed one, since winget's
-`InstallerSha256` and Chocolatey's `checksum64` are per file.
+project owner has one** (asked for a test artifact on 12 December 2026). The repositories side of it is still
+ahead: a second architecture is a second entry everywhere, since winget's `InstallerSha256` and Chocolatey's
+`checksum64` are per file - and for Chocolatey that means an `install-arm64` script or an
+`arch`-choosing one, not a changed `url64`.
 
 **The AUR carries both architectures since 2.3.3.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
 spelling (`x64` for `x86_64`, `arm64` for `aarch64`) and keeps the tarball in `source_x86_64` /
