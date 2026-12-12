@@ -123,6 +123,12 @@ PS7_ISE.exe                PE machine = 0xAA64  ARM64 (native)
 PowerShellEngineHost.exe   PE machine = 0xAA64  ARM64 (native)
 ```
 
+The Test branch proves the same on the next framework: run
+[48971409572](https://github.com/haplopeart/PS7_ISE/actions/runs/48971409572) published `net11.0` for
+`win-arm64` (`PowerShellEngineHost -> bin\Release\net11.0\win-arm64\`), named its setup
+`PS7ISE-2.4.1-test-win-arm64-Setup.exe` - flavour and architecture in one name, both taken from the build -
+and inside that tarball both executables read `0xAA64` again. So the leg is not a quirk of one framework.
+
 What is left, and what changed since this entry was written:
 
 1. ~~A matrix entry~~ **done**, and the rename bug with it: the setup's name now comes from the runner's own
@@ -140,11 +146,13 @@ What is left, and what changed since this entry was written:
 4. **`enable-jobs` on ARM64**, still unmeasured: the copied job host wants a PowerShell 7 install (Microsoft ships
    a win-arm64 one), and `JobHost.TryFindSharedRuntime`'s candidate list needs checking against where an ARM64
    install actually puts its runtime.
-5. **Runtime behaviour, which no CI can measure:** wgpu and DX12 on the tester's GPU. `cargo check` passing and a
-   binary that links are not a window on screen - which is why the artifact exists.
+5. ~~Runtime behaviour, which no CI can measure~~ **answered by a human on 12 December 2026**: the project
+   owner tested the ARM64 build on an ARM64 Windows PC, and v2.3.4 was published with that test behind it. What
+   a working window does not settle is item 4 above, which is a code path rather than a rendering one.
 
-The question this entry closed with - is there an ARM64 Windows machine to test on - is answered: **yes, the
-project owner has one** (asked for a test artifact on 12 December 2026). The repositories side of it is still
+The question this entry closed with - is there an ARM64 Windows machine to test on - is answered, and the test
+has been run: **the project owner booted the ARM64 payload on an ARM64 Windows PC**, and 2.3.4 shipped with
+both Windows architectures in it. The repositories side is still
 ahead: a second architecture is a second entry everywhere, since winget's `InstallerSha256` and Chocolatey's
 `checksum64` are per file - and for Chocolatey that means an `install-arm64` script or an
 `arch`-choosing one, not a changed `url64`.

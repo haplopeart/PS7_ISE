@@ -205,9 +205,14 @@ jobs:
           #   the Store signs it, so it is the one Windows artifact that needs no certificate.
           if ($env:RUNNER_OS -eq 'Windows') {
             $buildArgs.Installer = $true
-            # -Msix only on the leg the Store listing serves: build.ps1 looks makeappx up under an x64 folder,
-            # and an arm64 package has nowhere to be submitted to yet (docs/backlog.md).
-            if ('${{ matrix.store }}' -eq 'true') { $buildArgs.Msix = $true }
+            # -Msix on the release flavour's x64 leg only. Two reasons, both binding: build.ps1 looks makeappx
+            # up under an x64 folder and an arm64 package has nowhere to be submitted to yet (docs/backlog.md);
+            # and AppxManifest.xml's Identity is the release's, Hcw.PS7ISE, with no flavour in it, so a Test
+            # build would pack a pre-release payload wearing the release's name - a file someone could upload
+            # to the Store product by following the newest release page. packaging/flavor is the switch, read
+            # the way the Chocolatey step reads it.
+            $flavor = ((Get-Content packaging\flavor -TotalCount 1) -join '').Trim()
+            if ('${{ matrix.store }}' -eq 'true' -and $flavor -eq 'release') { $buildArgs.Msix = $true }
           }
           ./build.ps1 @buildArgs
 
@@ -247,8 +252,33 @@ jobs:
             throw "packaging/chocolatey/ps7ise.nuspec says $declared while Cargo.toml says $v - bump the nuspec and the checksum with the release"
           }
           "nuspec version $declared agrees with Cargo.toml"
+          # Write this build's own url and digest into the install script, in a copy rather than in the tree.
+          # A tag is cut before its assets exist, so the tracked chocolateyinstall.ps1 can only ever name the
+          # *previous* release: packed as-is it would put a package labelled $v on the release page that
+          # downloads the file before it. A wrong checksum is a moderation rejection; a right checksum on the
+          # wrong file is worse, because it installs quietly. The setup this leg just built is the same bytes
+          # the release serves, so its hash is the digest the release reports for that asset.
+          $setup = Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe"
+          $checksum = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$v/PS7ISE-$v-win-x64-Setup.exe"
+          $work = Join-Path $env:RUNNER_TEMP 'choco-pack'
+          if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+          Copy-Item packaging\chocolatey $work -Recurse
+          $install = Join-Path $work 'tools\chocolateyinstall.ps1'
+          $text = Get-Content $install -Raw
+          $text = [regex]::Replace($text, '(?m)^\$url64\s*=.*$', "`$url64       = '$url'")
+          $text = [regex]::Replace($text, '(?m)^\$checksum64\s*=.*$', "`$checksum64  = '$checksum'")
+          Set-Content $install -Value $text
+          # Read it back: a regex that matched nothing rewrites nothing, silently, and the whole point of this
+          # step is that the package names the file it is released with.
+          $back = Get-Content $install -Raw
+          if ($back -notlike "*'$url'*" -or $back -notlike "*'$checksum'*") {
+            throw "chocolateyinstall.ps1 did not take this release's url64/checksum64 - fix the step, do not ship the package"
+          }
+          "url64      = $url"
+          "checksum64 = $checksum"
           # choco writes the package to the current directory, not beside the nuspec, and names it id.version.
-          choco pack (Join-Path $PWD 'packaging\chocolatey\ps7ise.nuspec')
+          choco pack (Join-Path $work 'ps7ise.nuspec')
           Move-Item "ps7ise.$v.nupkg" artifacts\
           $pkg = Join-Path artifacts "ps7ise.$v.nupkg"
           "package: $((Get-Item $pkg).Length) bytes"

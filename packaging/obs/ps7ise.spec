@@ -43,7 +43,7 @@ ExclusiveArch: x86_64 aarch64
 Name:           ps7ise
 # Bumped per release, together with the release's tarballs being added to the package. `osc` keeps the
 # history; docs/packaging-channels.md is the checklist.
-Version:        2.3.3
+Version:        2.3.4
 Release:        1%{?dist}
 Summary:        PowerShell 7 integrated scripting environment
 License:        MIT
@@ -163,6 +163,10 @@ install -m 644 %{SOURCE3} "%{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Sat Dec 12 2026 haplopeart <haplopeart@users.noreply.github.com> - 2.3.4-1
+- Same program, more ways to install it: this release also carries a native ARM64 Windows payload, a
+  Microsoft Store .msix and a Chocolatey .nupkg. The Linux payloads are unchanged in behaviour and this
+  spec builds them the same way, both architectures, with the ICU dependency and the glibc floor stated.
 * Thu Dec 10 2026 haplopeart <haplopeart@users.noreply.github.com> - 2.3.3-1
 - First packaging of a published release for OBS and COPR: the release tarball in /opt/ps7ise, command
   ps7ise, one desktop entry, one icon. No maintainer scripts, no accounts, no services. x86_64 and
