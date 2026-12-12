@@ -36,8 +36,12 @@ row - these processes change, so re-read the link before a first submission.
 4. **AUR.** Built and verified, and blocked on something we do not control: the AUR has not issued new
    accounts since June 2026 and gives no ETA. `docs/aur.md` says what Arch users install in the meantime and
    how to tell when sign-ups reopen.
-5. **Microsoft Store: the artifact exists, the listing does not.** `build.ps1 -Msix` and the CI Windows job
-   produce a Store-ready `.msix` on every release, registration is free, and the Store signs the package for
+5. **Microsoft Store: the artifact exists and CI makes it, the listing does not.** `build.ps1 -Msix` and the CI
+   Windows job produce a Store-ready `.msix` on every release - proven on a runner, not just here: dispatch run
+   [48962334952](https://github.com/haplopeart/PS7_ISE/actions/runs/48962334952) found
+   `makeappx.exe` under `Windows Kits\10\bin\10.0.26100.0\x64` on `windows-latest`, packed 304 payload files, and
+   uploaded a 55.7 MB `PS7ISE-2.3.3-win-x64.msix` that unpacks clean. Registration is free, and the Store signs
+   the package for
    us, so no purchase is involved (see its row above). What is left is a Partner Center product whose identity
    matches `Hcw.PS7ISE`, the age rating and privacy answers, and the listing screenshots.
 6. **Homebrew cask.** The `.dmg` of a `.app` it asks for is built now, so this is a cask file and a PR once a

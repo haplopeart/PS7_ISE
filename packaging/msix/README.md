@@ -22,6 +22,20 @@ The CI Windows job passes `-Msix` next to `-Installer`, so every release already
 `makeappx`. Nothing in CI uploads it to the Store: a submission is a person's act, like publishing a release
 (`AGENTS.md`).
 
+**Both of those have run on a runner** — dispatch run
+[48962334952](https://github.com/haplopeart/PS7_ISE/actions/runs/48962334952) on `main`, 12 December 2026, all
+four legs success:
+
+```
+makeappx: C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe
+-- Packaging D:\a\PS7_ISE\PS7_ISE\artifacts\PS7ISE-2.3.3-win-x64.msix (makeappx)
+   304 payload files packed, 305 read back (the format adds its own block map)
+```
+
+and the `ps7ise-windows` artifact that run uploaded contains `PS7ISE-2.3.3-win-x64.msix` at 55.7 MB, beside the
+54.3 MB `Setup.exe` and the 54.2 MB tarball. That run also showed the `release` job correctly `skipped`, which
+is the tag gate working: a dispatch builds and uploads, it never publishes.
+
 Nothing here is edited per release. `@VERSION@` and `@ARCH@` come from `Cargo.toml` and the host architecture,
 and the identity is meant to be stable — a package that changes its `Identity Name` is a different app to
 Windows, not an update.
@@ -51,6 +65,21 @@ On Windows, against the payload in `dist` (the 2.3.3 build), with `makeappx` fro
 | files the manifest names | `Assets\StoreLogo.png` (50×50), `Assets\Square44x44Logo.png` (44×44), `Assets\Square150x150Logo.png` (150×150), `PS7_ISE.exe`, `PowerShellEngineHost.exe` all present — they came from `packaging/icons/ps7ise.png`, the same artwork the installer and the desktop entry use |
 | writes inside the package | none: the engine log and unsaved tabs go to `temp_dir()`, settings to `%APPDATA%\ps7ise`, and `exe_dir` is only read to find the engine host (`docs/backlog.md`). This is the check MSIX normally fails, and it passes before submission |
 | `pwsh .\scripts\check-workflow-blocks.ps1` | OK, so the CI edit is a valid workflow |
+
+### The package CI built, checked on the same machine afterwards
+
+The table above was made against a local `dist`, which on this machine is a **framework-dependent** build: 113
+files, 56.3 MB, because the .NET 10 runtime is already installed here. CI builds with `-SelfContained`, so its
+payload is the one a release ships — 304 files — and its `.msix` is 55.7 MB rather than 21.1 MB. So the
+downloaded artifact was unpacked with the same SDK tool, which validates rather than merely lists (`/nv` was
+not passed):
+
+| Checked on `PS7ISE-2.3.3-win-x64.msix` from run 48962334952 | Result |
+| --- | --- |
+| `makeappx unpack` | `Package extraction succeeded`, exit 0 |
+| `AppxManifest.xml` inside it | `<Identity Name="Hcw.PS7ISE" Publisher="CN=HCW" Version="2.3.3.0" ProcessorArchitecture="x64" />` |
+| files the manifest names | `PS7_ISE.exe`, `PowerShellEngineHost.exe`, `System.Management.Automation.dll`, and all three `Assets\*.png` present |
+| what the self-contained payload brought | 305 files read back, 258 of them `.dll`, plus `Modules\` (14 files) and `runtimes\` (18) and 20 `.psd1` module manifests, so the packaged copy is the engine the `.deb` and the installer carry, not a thinner build |
 
 ## What that does not cover
 

@@ -20,6 +20,10 @@
 # same ubuntu-24.04 image exists for aarch64, so both Linux legs share one glibc floor and the payload
 # is built - not cross-compiled - on the architecture it is named for. Windows on arm64 is not open
 # this way: there is no generally available Windows arm64 hosted runner (docs/backlog.md).
+# The Windows leg prints a warning that checkout@v4, setup-dotnet@v4 and upload-artifact@v4 target Node 20 and
+# are being forced onto Node 24 (measured in run 48962334952, 12 December 2026). Nothing fails: it is notice that
+# a future image will drop those runners, so bumping the three pins is a CI change to prove with one dispatch run,
+# not an emergency to fix inside someone's release build.
 name: build
 
 on:
