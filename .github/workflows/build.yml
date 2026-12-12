@@ -217,20 +217,12 @@ jobs:
         run: |
           $v = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
           # makensis writes to the repository root; the release should say which version and
-          # makensis writes to the repository root; the release should say which version and
           # architecture the file is, the way the tarballs and the .deb already do.
           # Test's installer is named PS7ISE-Test-Setup.exe by design: it installs beside a release
           # rather than on top of it (PS7ISE-Installer.nsi). The artifact says the same thing, and the
           # architecture comes from the machine that built it, exactly as build.ps1 derives $Rid.
           $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
           Move-Item PS7ISE-Test-Setup.exe (Join-Path artifacts "PS7ISE-$v-test-win-$arch-Setup.exe")
-
-          # architecture the file is, the way the tarballs and the .deb already do. The architecture comes
-          # from the machine that built it, exactly as build.ps1 derives $Rid: hardcoding win-x64 here would
-          # name an arm64 setup after the wrong architecture, which is the one failure mode this file's
-          # header says a per-platform build must not produce.
-          $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
-          Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-$arch-Setup.exe")
 
       - name: Chocolatey package (Windows)
         # The x64 leg only: the package's url64 points at the win-x64 Setup.exe, so an arm64 leg would pack a
