@@ -36,6 +36,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Does GitHub give this repository a hosted Windows arm64 runner, and does that image carry what build.ps1
+  # needs for aarch64-pc-windows-msvc? Asked because the answer decides whether a Windows-on-ARM artifact is a
+  # CI change or a hardware purchase, and because AGENTS.md has long claimed there is none. Delete this job once
+  # the arm64 entry is in the matrix above: it prints facts, it builds nothing.
+  windows-arm-runner-probe:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What the image is
+        shell: pwsh
+        run: |
+          "OSArchitecture = $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
+          "PROCESSOR_ARCHITECTURE = $env:PROCESSOR_ARCHITECTURE"
+          "pwsh = $($PSVersionTable.PSVersion)"
+          "image = $env:ImageVersion"
+
+      - name: .NET
+        shell: pwsh
+        run: |
+          "dotnet on PATH = $(if (Get-Command dotnet -ErrorAction SilentlyContinue) { (dotnet --version) } else { 'absent' })"
+          "installed SDKs: " + ((dotnet --list-sdks) -join '; ')
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # The generation the engine targets, read the same way the build job reads it: a self-contained
+          # win-arm64 publish needs the SDK, not just a runtime.
+          dotnet-version: 10.x
+
+      - name: Rust
+        shell: pwsh
+        run: |
+          if (Get-Command rustc -ErrorAction SilentlyContinue) { "rustc = $(rustc --version)" } else { "rustc = absent" }
+          if (Get-Command cargo -ErrorAction SilentlyContinue) { "cargo = $(cargo --version)" } else { "cargo = absent" }
+          if (Get-Command rustup -ErrorAction SilentlyContinue) {
+            "installed targets: " + ((rustup target list --installed) -join '; ')
+          } else { "rustup = absent" }
+
+      - name: C toolchain for arm64 (rustc needs link.exe for aarch64-pc-windows-msvc)
+        shell: pwsh
+        run: |
+          $cl = @(Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter cl.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\Host(x64|arm64)\\arm64\\cl\.exe$' })
+          if ($cl.Count) { "arm64 link.exe/cl.exe: $($cl[0].FullName)" } else { 'arm64 cl.exe: NOT FOUND' }
+          $lib = @(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Lib' -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+          "Windows SDK Lib versions: $($lib -join ', ')"
+          $sdkArm = Test-Path 'C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\arm64'
+          "SDK um\arm64 present = $sdkArm"
+
+      - name: Packagers (choco, makensis, makeappx)
+        shell: pwsh
+        run: |
+          "choco = $(if (Get-Command choco -ErrorAction SilentlyContinue) { (choco --version) } else { 'absent' })"
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          "makensis before install = $(if (Test-Path $nsis) { (Get-Item $nsis).VersionInfo.ProductVersion } else { 'absent' })"
+          choco install nsis -y 2>&1 | Select-Object -Last 3 | ForEach-Object { "  choco: $_" }
+          "makensis after install = $(if (Test-Path $nsis) { (Get-Item $nsis).VersionInfo.ProductVersion } else { 'still absent' })"
+          # NSIS grew Windows ARM64 target support in 3.08, so the number is the fact that matters here, not
+          # whether the file exists.
+          if (Test-Path $nsis) { & $nsis /VERSION | ForEach-Object { "  makensis /VERSION: $_" } }
+          $mk = @(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\arm64\\makeappx\.exe$' })
+          "makeappx for arm64 = $(if ($mk.Count) { $mk[0].FullName } else { 'not under an arm64 folder' })"
+
   build:
     strategy:
       fail-fast: false
@@ -197,6 +261,38 @@ jobs:
           # makensis writes to the repository root; the release should say which version and
           # architecture the file is, the way the tarballs and the .deb already do.
           Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-x64-Setup.exe")
+
+      - name: Chocolatey package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Chocolatey carries no binary of its own: the package downloads the release's Setup.exe and verifies
+          # its checksum, so packing it is a metadata job that needs the version and the digest written into the
+          # files first. Doing it here proves the two things a human moderator would otherwise check by hand: that
+          # ps7ise.nuspec still packs with the real tool, and that its version was bumped with the release rather
+          # than left behind (docs/packaging-channels.md, "Every release"). The result lands in artifacts, so the
+          # release carries the file `choco push` takes.
+          $flavor = ((Get-Content packaging\flavor -TotalCount 1) -join '').Trim()
+          if ($flavor -ne 'release') {
+            "packaging/flavor says '$flavor' - Chocolatey carries the release identity only, so there is nothing to pack here"
+            exit 0
+          }
+          $v = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
+          $declared = ([regex]::Match((Get-Content packaging\chocolatey\ps7ise.nuspec -Raw), '<version>([0-9.]+)</version>')).Groups[1].Value
+          if ($declared -ne $v) {
+            throw "packaging/chocolatey/ps7ise.nuspec says $declared while Cargo.toml says $v - bump the nuspec and the checksum with the release"
+          }
+          "nuspec version $declared agrees with Cargo.toml"
+          # choco writes the package to the current directory, not beside the nuspec, and names it id.version.
+          choco pack (Join-Path $PWD 'packaging\chocolatey\ps7ise.nuspec')
+          Move-Item "ps7ise.$v.nupkg" artifacts\
+          $pkg = Join-Path artifacts "ps7ise.$v.nupkg"
+          "package: $((Get-Item $pkg).Length) bytes"
+          # A .nupkg is a zip, and its entry list is what the repository's validator reads, so print it rather
+          # than trusting that tools\** reached the right target folder.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg)
+          try { $zip.Entries | ForEach-Object { "  entry: $($_.FullName)" } } finally { $zip.Dispose() }
 
       - name: Arch package (x86_64)
         # x86_64 only, and the reason is upstream's: Arch publishes one container image and it is
