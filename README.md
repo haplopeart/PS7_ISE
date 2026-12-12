@@ -24,36 +24,39 @@ you start the application again:
 
 ## Releases
 
-**[v2.3.3](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.3)** is the release for all three
+**[v2.3.4](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.4)** is the release for all three
 platforms, and the one to install. Every artifact is built on its own platform's runner — the .NET apphost
 and the Rust binary are not portable — and every one is self-contained, so nothing has to be installed
-first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say, and macOS installs by
-dragging a `.app` instead of running a tarball out of a terminal:
+first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say, Windows now comes in
+**`x64` and `ARM64`** too, and macOS installs by dragging a `.app` instead of running a tarball out of a
+terminal:
 
 | Platform | Artifact | How it lands |
 | --- | --- | --- |
-| Windows x64 | `PS7ISE-2.3.3-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
-| Windows x64 | `PS7ISE-2.3.3-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
-| Windows ARM64 | `PS7ISE-<version>-win-arm64-Setup.exe`, `…-win-arm64.tar.gz` | **from the next release**: the same program built natively for ARM64 PCs (`PS7_ISE.exe` and the engine are ARM64 PEs, not x64 under an emulator). The setup program's own stub is x86 — NSIS has no ARM64 stub yet — so it runs emulated while installing files that are not |
-| Linux x64 | `ps7ise_2.3.3_amd64.deb` | `sudo apt install ./ps7ise_2.3.3_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
-| Linux arm64 | `ps7ise_2.3.3_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
-| Linux x64 | `ps7ise-2.3.3-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.3-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
-| Linux arm64 | `ps7ise-2.3.3-1.aarch64.rpm` | the same, on `aarch64` |
-| Linux x64 | `PS7ISE-2.3.3-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
-| Linux arm64 | `PS7ISE-2.3.3-aarch64.AppImage` | the same, on `aarch64` |
-| Linux, either arch | `PS7ISE-2.3.3-linux-x64.tar.gz`, `PS7ISE-2.3.3-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| Windows x64 | `PS7ISE-2.3.4-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.4-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Windows ARM64 | `PS7ISE-2.3.4-win-arm64-Setup.exe`, `PS7ISE-2.3.4-win-arm64.tar.gz` | **new in 2.3.4**: the same program built natively for ARM64 PCs — `PS7_ISE.exe` and the engine are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup program's own stub is x86, because NSIS has no ARM64 stub yet, so it runs emulated while installing files that are not. Built on every release, and no one has booted it yet: if you are the first on a Snapdragon machine, say so |
+| Linux x64 | `ps7ise_2.3.4_amd64.deb` | `sudo apt install ./ps7ise_2.3.4_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
+| Linux arm64 | `ps7ise_2.3.4_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
+| Linux x64 | `ps7ise-2.3.4-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.4-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
+| Linux arm64 | `ps7ise-2.3.4-1.aarch64.rpm` | the same, on `aarch64` |
+| Linux x64 | `PS7ISE-2.3.4-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
+| Linux arm64 | `PS7ISE-2.3.4-aarch64.AppImage` | the same, on `aarch64` |
+| Linux, either arch | `PS7ISE-2.3.4-linux-x64.tar.gz`, `PS7ISE-2.3.4-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
 | Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that — and on `aarch64` this is the way, since the recipe is built by your own `makepkg` |
-| Arch Linux x64 | `ps7ise-bin-2.3.3-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
-| macOS, Apple Silicon | `PS7ISE-2.3.3-osx-arm64.dmg` | drag `PS7 ISE.app` into `Applications`. Unsigned, so clear the quarantine flag once: `xattr -dr com.apple.quarantine "/Applications/PS7 ISE.app"` |
-| macOS, Apple Silicon | `PS7ISE-2.3.3-osx-arm64.tar.gz` | unpack and run `./PS7_ISE` in a terminal, if you would rather install nothing |
+| Arch Linux x64 | `ps7ise-bin-2.3.4-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
+| macOS, Apple Silicon | `PS7ISE-2.3.4-osx-arm64.dmg` | drag `PS7 ISE.app` into `Applications`. Unsigned, so clear the quarantine flag once: `xattr -dr com.apple.quarantine "/Applications/PS7 ISE.app"` |
+| macOS, Apple Silicon | `PS7ISE-2.3.4-osx-arm64.tar.gz` | unpack and run `./PS7_ISE` in a terminal, if you would rather install nothing |
 
 ```sh
-gh release download v2.3.3 --pattern '*'       # or take just what you need by the names above
+gh release download v2.3.4 --pattern '*'       # or take just what you need by the names above
 ```
 
-From the next release, CI's Windows job also attaches `PS7ISE-<version>-win-x64.msix` for the Microsoft Store.
-That format is there because the Store re-signs an MSIX itself, so this is the one Windows channel that needs
-no certificate of ours (`packaging/msix/README.md`).
+Two more files ride along on every release, neither of them a way to install today:
+`PS7ISE-<version>-win-x64.msix` for the Microsoft Store, which is there because the Store re-signs an MSIX
+itself, so it is the one Windows channel that needs no certificate of ours (`packaging/msix/README.md`); and
+`ps7ise.<version>.nupkg`, the Chocolatey package, packed with the checksum of the Setup.exe this release
+serves, which is the file `choco push` takes (`packaging/chocolatey/`).
 
 Every Linux format is built by its own distribution's tooling (`dpkg-deb`, `rpmbuild`, `makepkg`,
 `appimagetool`) over the one staged payload, and each one has been installed in that distribution's
@@ -96,8 +99,8 @@ rather than on top of it:
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
 | PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
-| Front end | 2.3.3 | 2.4.1 |
-| Release | [v2.3.3](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.3) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
+| Front end | 2.3.4 | 2.4.1 |
+| Release | [v2.3.4](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.4) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
 | Windows folder | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
 | Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
 | Linux package / command | `ps7ise` / `ps7ise` | `ps7ise-test` / `ps7ise-test` |
@@ -529,6 +532,35 @@ its payload is read-only at `/app/lib/ps7ise`.
 MIT.
 
 ## Changelog
+
+### 2.3.4
+
+The window is unchanged — same engine (PowerShell 7.6.11 on .NET 10), same behaviour. What changed is where the
+program can come from.
+
+- **Windows on ARM64.** `PS7ISE-<version>-win-arm64-Setup.exe` and `…-win-arm64.tar.gz` are built on every
+  release now, on GitHub's hosted `windows-11-arm` runner rather than cross-compiled: `PS7_ISE.exe` and
+  `PowerShellEngineHost.exe` inside are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup's own stub
+  is x86 — NSIS has no ARM64 stub, and 3.12 still calls its ARM64 support preliminary — so that one file runs
+  under Prism while the files it installs do not. Honest caveat, in the open: CI builds these and no one has
+  booted them, so wgpu on an ARM64 GPU and `enable-jobs` there are unmeasured.
+- **A Microsoft Store package on the release.** `PS7ISE-<version>-win-x64.msix`, packed by `makeappx` from the
+  same payload, verified by unpacking what CI produced and reading the identity back. It is there because the
+  Store re-signs an MSIX itself, which makes it the one Windows channel that needs no certificate of ours
+  (`packaging/msix/README.md`).
+- **A Chocolatey package on the release.** `ps7ise.<version>.nupkg`, packed by `choco pack` in CI with the
+  digest of the Setup.exe that same build produced, and refused if the nuspec's version has not been bumped
+  with the release. That is the file `choco push` takes.
+- **`hdiutil verify` is retried**, three reads with back-off, so a busy macOS runner can no longer fail a
+  release over an image it wrote correctly. CI measured the failure this fixes: `create` reporting success and
+  `verify` answering `Resource temporarily unavailable` on the same file, minutes apart from the same step
+  passing elsewhere.
+- **winget, and the channels that only need a person.** The 2.3.3 submission
+  ([microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411)) cleared every automated
+  gate, including Microsoft's installer scan and its silent install-and-uninstall, and waits now on a community
+  moderator. `docs/packaging-channels.md` says what each remaining channel asks for and which of them are a
+  submission rather than a design. GitHub Sponsors, Patreon and Buy Me a Coffee are wired into
+  `.github/FUNDING.yml`.
 
 ### 2.3.3
 macOS installs by dragging now, and the Arch recipe carries both architectures.

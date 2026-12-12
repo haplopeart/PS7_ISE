@@ -16,7 +16,7 @@
 
 _pkgname=ps7ise
 pkgname=$_pkgname-bin
-pkgver=2.3.3
+pkgver=2.3.4
 pkgrel=1
 pkgdesc='PowerShell 7 console and script editor in one window'
 # Both architectures from 2.3.3, the first published release carrying an aarch64 payload (2.3.2 built one too,
