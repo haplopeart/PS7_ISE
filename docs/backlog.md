@@ -233,9 +233,16 @@ Still in the tree, needing only an account:
   `app-editors/ps7ise-bin/` with its `metadata.xml`. Copy the folder to `/var/db/repos/ps7ise` and `emerge`
   it, or publish it as its own overlay repository (`packaging/gentoo/README.md`).
 
-**The Microsoft Store package is authored now.** `build.ps1 -Msix` fills `packaging/msix/AppxManifest.xml` and
-packs the publish folder with `makeappx` from the Windows SDK; CI's Windows job runs it, so every release
-carries `PS7ISE-<version>-win-<arch>.msix`. Registration is free and the Store signs the package, so no
+**The Microsoft Store package is authored and made by CI.** `build.ps1 -Msix` fills `packaging/msix/AppxManifest.xml`
+and packs the publish folder with `makeappx` from the Windows SDK; CI's Windows job runs it, so every release
+carries `PS7ISE-<version>-win-<arch>.msix` - and the job has run it on a runner (dispatch run
+[48962334952](https://github.com/haplopeart/PS7_ISE/actions/runs/48962334952), 12 December 2026, four legs
+success, `release` correctly skipped): the probe found
+`C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe` on `windows-latest`, the build packed
+304 files, and the artifact held `PS7ISE-2.3.3-win-x64.msix` at 55.7 MB. That downloaded package was unpacked
+here with the SDK: `Package extraction succeeded`, `Name="Hcw.PS7ISE" Publisher="CN=HCW" Version="2.3.3.0"
+ProcessorArchitecture="x64"`, both executables, all three logos, `Modules\` and `runtimes\` and 258 dlls inside.
+Registration is free and the Store signs the package, so no
 purchase is involved (`docs/packaging-channels.md`), and the two facts about our payload that made the format
 safe turned out to hold: nothing writes inside the install folder - the engine log and unsaved tabs go to
 `std::env::temp_dir()` (`src/engine.rs`, `src/main.rs`) and settings to `%APPDATA%\ps7ise` or XDG
