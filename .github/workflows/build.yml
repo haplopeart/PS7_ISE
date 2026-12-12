@@ -18,8 +18,11 @@
 #
 # Linux has two architectures because GitHub gives public repositories arm64 runners at no cost: the
 # same ubuntu-24.04 image exists for aarch64, so both Linux legs share one glibc floor and the payload
-# is built - not cross-compiled - on the architecture it is named for. Windows on arm64 is not open
-# this way: there is no generally available Windows arm64 hosted runner (docs/backlog.md).
+# is built - not cross-compiled - on the architecture it is named for. Windows on arm64 is open the same way,
+# and that is now measured rather than assumed: GitHub hosts `windows-11-arm`, its image carries an arm64 MSVC
+# (`Visual Studio\18\...\bin\HostX64\arm64\cl.exe`) and the `aarch64-pc-windows-msvc` Rust target, it links and
+# runs an arm64 binary, the engine publishes for `win-arm64`, and this front end type-checks for that target
+# (docs/backlog.md, *Build for Windows ARM64*). The leg is not in the matrix yet.
 # The Windows leg prints a warning that checkout@v4, setup-dotnet@v4 and upload-artifact@v4 target Node 20 and
 # are being forced onto Node 24 (measured in run 48962334952, 12 December 2026). Nothing fails: it is notice that
 # a future image will drop those runners, so bumping the three pins is a CI change to prove with one dispatch run,
@@ -36,6 +39,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Does GitHub give this repository a hosted Windows arm64 runner, and does that image carry what build.ps1
+  # needs for aarch64-pc-windows-msvc? Asked because the answer decides whether a Windows-on-ARM artifact is a
+  # CI change or a hardware purchase, and because AGENTS.md has long claimed there is none. Delete this job once
+  # the arm64 entry is in the matrix above: it prints facts, it builds nothing.
   build:
     strategy:
       fail-fast: false
@@ -46,6 +53,16 @@ jobs:
         include:
           - os: windows
             runner: windows-latest
+            # The Store package is packed where build.ps1 finds makeappx under an x64 folder, and only for the
+            # architecture the Store listing exists for today.
+            store: true
+          # Measured 12 December 2026 (docs/backlog.md, *Build for Windows ARM64*): this image carries an arm64
+          # cl.exe, ships the aarch64-pc-windows-msvc Rust target, links and runs an arm64 binary, and publishes
+          # the engine for win-arm64. Like the Linux arm leg, it builds the payload it is named for rather than
+          # cross-compiling it, and build.ps1 needs no flag because it asks the host.
+          - os: windows-arm64
+            runner: windows-11-arm
+            store: false
           - os: linux
             runner: ubuntu-24.04
           # Free on public repositories, and the same Ubuntu, so the arm64 payload has the same glibc
@@ -133,7 +150,7 @@ jobs:
         run: choco install nsis -y
 
       - name: Store packager (Windows)
-        if: runner.os == 'Windows'
+        if: matrix.store
         # makeappx, which build.ps1 -Msix looks for under Windows Kits\10\bin. It ships with the SDK the
         # runner image carries, so this step installs nothing: it says out loud, before a build that takes
         # minutes, whether the image still has the tool the Store package is made with.
@@ -186,7 +203,12 @@ jobs:
           # -Installer is NSIS: it packages the payload in dist, and it is Windows-only, so asking
           #   for it elsewhere would throw. -Msix is the Microsoft Store package from the same payload:
           #   the Store signs it, so it is the one Windows artifact that needs no certificate.
-          if ($env:RUNNER_OS -eq 'Windows') { $buildArgs.Installer = $true; $buildArgs.Msix = $true }
+          if ($env:RUNNER_OS -eq 'Windows') {
+            $buildArgs.Installer = $true
+            # -Msix only on the leg the Store listing serves: build.ps1 looks makeappx up under an x64 folder,
+            # and an arm64 package has nowhere to be submitted to yet (docs/backlog.md).
+            if ('${{ matrix.store }}' -eq 'true') { $buildArgs.Msix = $true }
+          }
           ./build.ps1 @buildArgs
 
       - name: Move the Windows installer in with the other artifacts
@@ -195,10 +217,54 @@ jobs:
         run: |
           $v = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
           # makensis writes to the repository root; the release should say which version and
+          # makensis writes to the repository root; the release should say which version and
           # architecture the file is, the way the tarballs and the .deb already do.
           # Test's installer is named PS7ISE-Test-Setup.exe by design: it installs beside a release
-          # rather than on top of it (PS7ISE-Installer.nsi). The artifact says the same thing.
-          Move-Item PS7ISE-Test-Setup.exe (Join-Path artifacts "PS7ISE-$v-test-win-x64-Setup.exe")
+          # rather than on top of it (PS7ISE-Installer.nsi). The artifact says the same thing, and the
+          # architecture comes from the machine that built it, exactly as build.ps1 derives $Rid.
+          $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+          Move-Item PS7ISE-Test-Setup.exe (Join-Path artifacts "PS7ISE-$v-test-win-$arch-Setup.exe")
+
+          # architecture the file is, the way the tarballs and the .deb already do. The architecture comes
+          # from the machine that built it, exactly as build.ps1 derives $Rid: hardcoding win-x64 here would
+          # name an arm64 setup after the wrong architecture, which is the one failure mode this file's
+          # header says a per-platform build must not produce.
+          $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+          Move-Item PS7ISE-Setup.exe (Join-Path artifacts "PS7ISE-$v-win-$arch-Setup.exe")
+
+      - name: Chocolatey package (Windows)
+        # The x64 leg only: the package's url64 points at the win-x64 Setup.exe, so an arm64 leg would pack a
+        # byte-identical copy of it into a second artifact for nothing.
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          # Chocolatey carries no binary of its own: the package downloads the release's Setup.exe and verifies
+          # its checksum, so packing it is a metadata job that needs the version and the digest written into the
+          # files first. Doing it here proves the two things a human moderator would otherwise check by hand: that
+          # ps7ise.nuspec still packs with the real tool, and that its version was bumped with the release rather
+          # than left behind (docs/packaging-channels.md, "Every release"). The result lands in artifacts, so the
+          # release carries the file `choco push` takes.
+          $flavor = ((Get-Content packaging\flavor -TotalCount 1) -join '').Trim()
+          if ($flavor -ne 'release') {
+            "packaging/flavor says '$flavor' - Chocolatey carries the release identity only, so there is nothing to pack here"
+            exit 0
+          }
+          $v = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
+          $declared = ([regex]::Match((Get-Content packaging\chocolatey\ps7ise.nuspec -Raw), '<version>([0-9.]+)</version>')).Groups[1].Value
+          if ($declared -ne $v) {
+            throw "packaging/chocolatey/ps7ise.nuspec says $declared while Cargo.toml says $v - bump the nuspec and the checksum with the release"
+          }
+          "nuspec version $declared agrees with Cargo.toml"
+          # choco writes the package to the current directory, not beside the nuspec, and names it id.version.
+          choco pack (Join-Path $PWD 'packaging\chocolatey\ps7ise.nuspec')
+          Move-Item "ps7ise.$v.nupkg" artifacts\
+          $pkg = Join-Path artifacts "ps7ise.$v.nupkg"
+          "package: $((Get-Item $pkg).Length) bytes"
+          # A .nupkg is a zip, and its entry list is what the repository's validator reads, so print it rather
+          # than trusting that tools\** reached the right target folder.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg)
+          try { $zip.Entries | ForEach-Object { "  entry: $($_.FullName)" } } finally { $zip.Dispose() }
 
       - name: Arch package (x86_64)
         # x86_64 only, and the reason is upstream's: Arch publishes one container image and it is

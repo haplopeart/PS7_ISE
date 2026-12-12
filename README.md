@@ -34,6 +34,7 @@ dragging a `.app` instead of running a tarball out of a terminal:
 | --- | --- | --- |
 | Windows x64 | `PS7ISE-2.3.3-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
 | Windows x64 | `PS7ISE-2.3.3-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Windows ARM64 | `PS7ISE-<version>-win-arm64-Setup.exe`, `…-win-arm64.tar.gz` | **from the next release**: the same program built natively for ARM64 PCs (`PS7_ISE.exe` and the engine are ARM64 PEs, not x64 under an emulator). The setup program's own stub is x86 — NSIS has no ARM64 stub yet — so it runs emulated while installing files that are not |
 | Linux x64 | `ps7ise_2.3.3_amd64.deb` | `sudo apt install ./ps7ise_2.3.3_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
 | Linux arm64 | `ps7ise_2.3.3_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
 | Linux x64 | `ps7ise-2.3.3-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.3-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
