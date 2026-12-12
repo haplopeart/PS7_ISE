@@ -123,6 +123,12 @@ PS7_ISE.exe                PE machine = 0xAA64  ARM64 (native)
 PowerShellEngineHost.exe   PE machine = 0xAA64  ARM64 (native)
 ```
 
+The Test branch proves the same on the next framework: run
+[48971409572](https://github.com/haplopeart/PS7_ISE/actions/runs/48971409572) published `net11.0` for
+`win-arm64` (`PowerShellEngineHost -> bin\Release\net11.0\win-arm64\`), named its setup
+`PS7ISE-2.4.1-test-win-arm64-Setup.exe` - flavour and architecture in one name, both taken from the build -
+and inside that tarball both executables read `0xAA64` again. So the leg is not a quirk of one framework.
+
 What is left, and what changed since this entry was written:
 
 1. ~~A matrix entry~~ **done**, and the rename bug with it: the setup's name now comes from the runner's own
