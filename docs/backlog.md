@@ -10,8 +10,9 @@ raised again until it is actually dealt with:
   - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
 - [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - built and launched in CI; what it
   owes is a hand-test on a Mac someone is sitting at.
-- [Build for Windows ARM64](#build-for-windows-arm64) - deferred. Linux `aarch64` was done in its place and
-  is built for every format; the Windows half needs an arm64 machine, not a switch.
+- [Build for Windows ARM64](#build-for-windows-arm64) - **unblocked, and measured on 12 December 2026**: GitHub's
+  hosted `windows-11-arm` runner links and *runs* arm64 binaries, publishes the engine for `win-arm64`, and
+  type-checks this front end for `aarch64-pc-windows-msvc`. What is left is a matrix leg, not hardware.
 - [Other people's package managers](#other-peoples-package-managers) - the map is drawn
   (`docs/packaging-channels.md`), winget has a PR open, and the Store artifact is built by CI. What every
   remaining one needs is an account, not a signature; the Store also needs a Partner Center product and its
@@ -91,33 +92,44 @@ The decisions, for the record:
 
 ## Build for Windows ARM64
 
-**Still tabled. Linux `aarch64` is done; this half is not.** From the round after 2.3.1 the Linux job is a
-two-architecture matrix - GitHub gives public repositories `ubuntu-24.04-arm` at no cost, and both legs
-run the same Ubuntu, so both share one glibc floor - and it produces the tarball, `.deb` (`arm64`),
-`.rpm` (`aarch64`), `.AppImage` (`aarch64`, whose packager is fetched per machine architecture) and the Arch
-package for both. `build.ps1` needed no change: it already publishes for the host.
+**No longer blocked on hardware: measured on GitHub's hosted `windows-11-arm` runner, 12 December 2026.** This
+entry used to say the Windows half needed an ARM64 box rather than a switch. It was wrong. The label exists, it
+takes a job, and the image carries what the build needs - run
+[48966120599](https://github.com/haplopeart/PS7_ISE/actions/runs/48966120599), job `windows-arm-runner-probe`:
 
-Windows is the remaining half, and it is still an arm64 machine rather than a config:
+| Question | The runner's answer |
+| --- | --- |
+| arch and shell | `arch = Arm64`, `pwsh 7.6.10`, image `20261207.238.1` |
+| MSVC for arm64 | `C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.29.30133\bin\HostX64\arm64\cl.exe`. The tree is `Visual Studio\18`, not `Visual Studio\2022` - which is why a first probe that looked under `2022` reported NOT FOUND and nearly ended this |
+| Windows SDK | `Lib\10.0.26100.0\um\arm64` present; `makeappx.exe` present under `bin\10.0.22621.0\arm64` |
+| Rust | rustc and cargo 1.100.1 with **`aarch64-pc-windows-msvc` installed out of the box** (and `aarch64-pc-windows-gnullvm`) |
+| link **and run** | `cargo build --target aarch64-pc-windows-msvc` → `built = True`, and the binary then ran on that machine, `exit = 0` |
+| the engine | `dotnet publish -r win-arm64 --self-contained` → 450 files, `PowerShellEngineHost.exe` and `System.Management.Automation.dll` there (SDK 10.0.405 win-arm64 installs from builds.dotnet.microsoft.com) |
+| **this repository's front end** | `cargo check --target aarch64-pc-windows-msvc` on the real iced + wgpu crate: **exit 0** |
 
-- **A runner.** `windows-latest` is x64 and there is no hosted Windows ARM64 image, so either a
-  Windows-on-ARM box added as a [self-hosted runner](https://docs.github.com/actions/self-hosted-runners),
-  or cross compilation. The .NET side cross-builds easily (`dotnet publish -r win-arm64`); the Rust side
-  needs `rustup target add aarch64-pc-windows-msvc` and the ARM64 MSVC linker from the same VS workload. A
-  cross-built payload cannot be *run* here, which is the whole objection: an ARM64 artifact nobody has
-  booted is a claim, not a test result.
-- **The build already supports it in principle.** `build.ps1` derives `$Arch`/`$Rid` from the host, so an
-  ARM64 build means naming the RID instead of asking the host - a small change, and worth making even
-  before a runner exists so the cross-build is at least reproducible from a script.
-- **What is likely to break, unmeasured:** the NSIS installer (`makensis` builds an x64 setup that would
-  run under the x64 emulator on ARM64 Windows - workable, but the install directory and registry view need
-  checking); the copied job host from `enable-jobs`, which must come from an ARM64 PowerShell install
-  (Microsoft ships one), and `JobHost.TryFindSharedRuntime`, whose candidate list would need the ARM64
-  runtime path if it differs.
-- **Naming:** the artifacts carry the architecture in their names already (`*-win-x64-*`), so an ARM64
-  pair drops in beside them without renaming, and the release table gains a row rather than a fork.
+What is left, in the order that gets a testable artifact fastest:
 
-Ask first, before spending time: is there an ARM64 Windows machine available to test on? Without one,
-this entry should stay unbuilt rather than ship untested.
+1. **A matrix entry.** `build.ps1` derives `$Arch` and `$Rid` from the host, so `windows-11-arm` needs no flag -
+   the same way the Linux `aarch64` leg needs none. One bug stands in the way: the workflow's rename step names
+   the setup `PS7ISE-<version>-win-x64-Setup.exe` whatever the runner is, which on an arm64 leg would publish
+   "a Windows payload wearing the wrong name" - the exact thing that file's own header comment warns about.
+2. **The installer, or not.** The image's `makensis` is **v3.10**, and NSIS's ARM64 target support is still
+   preliminary upstream (3.12's changelog calls it exactly that). An x86/x64 stub installs an ARM64 payload
+   correctly under emulation, which is what several large projects ship, but the honest first artifact is the
+   **tarball**: `PS7ISE-<version>-win-arm64.tar.gz`, unpack and run, no installer tooling involved. The Store's
+   MSIX route also needs no NSIS - `makeappx` with `ProcessorArchitecture="arm64"` - and CI already packs one
+   for x64.
+3. **`enable-jobs` on ARM64**, unmeasured: the copied job host wants a PowerShell 7 install (Microsoft ships a
+   win-arm64 one), and `JobHost.TryFindSharedRuntime`'s candidate list needs checking against where an ARM64
+   install actually puts its runtime.
+4. **Runtime behaviour, which CI cannot measure:** wgpu and DX12 on the tester's GPU. A crate that
+   type-checks is not a window on screen.
+
+The question this entry closed with - is there an ARM64 Windows machine to test on - is answered: **yes, the
+project owner has one** (asked for a test artifact on 12 December 2026). So the sequence is the leg, then
+`win-arm64` tarball and MSIX into that machine's hands, then the installer question, then what reaches the
+repositories - where a second architecture is a second entry rather than a changed one, since winget's
+`InstallerSha256` and Chocolatey's `checksum64` are per file.
 
 **The AUR carries both architectures since 2.3.3.** `packaging/arch/PKGBUILD` reads `CARCH` for the payload's
 spelling (`x64` for `x86_64`, `arm64` for `aarch64`) and keeps the tarball in `source_x86_64` /

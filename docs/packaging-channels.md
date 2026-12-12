@@ -9,7 +9,7 @@ row - these processes change, so re-read the link before a first submission.
 | --- | --- | --- | --- |
 | GitHub Releases | download and install | nothing | - (shipped: Windows x64 exe + tarball, Linux x64 **and** arm64 deb/rpm/tarball/AppImage, macOS arm64 tarball **and** `.dmg` with the `.app` in it; the `pkg.tar.zst` is x86_64 only — Arch builds arm64 from the AUR) |
 | winget | `winget install Hcw.PS7ISE` | a multi-file manifest PR per release, three files whose **names the validator checks**: `Hcw.PS7ISE.yaml` (the version manifest, no `.version` in the name), `Hcw.PS7ISE.installer.yaml`, `Hcw.PS7ISE.locale.en-US.yaml`. Plus `InstallerSha256`, `/S` on install **and** uninstall, `ElevationRequirement: elevatesSelf` | **submitted for 2.3.3**: [microsoft/winget-pkgs#503411](https://github.com/microsoft/winget-pkgs/pull/503411). Signing is **not** required for an `.exe` installer ([Policies.md](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md), [repository](https://learn.microsoft.com/windows/package-manager/package/repository)). Three things per release after this, all three learned the hard way on that PR: the schema header must be the **first line** of every file (`# yaml-language-server: $schema=https://aka.ms/winget-manifest.<type>.1.28.0.schema.json`); the version manifest is named `Hcw.PS7ISE.yaml`, **not** `.version.yaml`; and the `ManifestVersion` must be one winget-pkgs *accepts* (1.28.0 today - its `doc/manifest/schema` stops there, behind winget-cli's `latest`). None of the three is something a JSON-schema check can tell you: ajv validated all three files clean before their pipeline rejected them twice. The CLA comment was posted on 12 December and **every gate is now green**: jobs `01`-`10` all success, including `07. Installers Scan` (Microsoft's anti-malware pass over the unsigned payload) and `08. Installation Validation` (it installs and uninstalls the package silently), plus `09. Installer Metadata Validation`, so `AppsAndFeaturesEntries` agrees with what NSIS really writes. Labels `Azure-Pipeline-Passed` + `Validation-Completed`, `mergeable_state: clean`. What remains is a **community moderator's approval** - a volunteer's act, not something to chase |
-| Chocolatey | `choco install ps7ise` | a `.nuspec` whose script downloads the same Setup.exe, checksummed; icon hosted on a CDN; tags under 10; a community account and `choco push` | an account only you can make. Every version is human-moderated until the package is marked trusted ([create](https://docs.chocolatey.org/en-us/create/create-packages), [moderation](https://docs.chocolatey.org/en-us/community-repository/moderation)) |
+| Chocolatey | `choco install ps7ise` | a `.nuspec` whose script downloads the same Setup.exe, checksummed; icon hosted on a CDN; tags under 10; a community account and `choco push` | **an account only you can make** - CI already packs the `.nupkg` into every release's artifacts (`ps7ise.<version>.nupkg`, 3.9 KB), so `choco push` has something to push. Every version is human-moderated until the package is marked trusted ([create](https://docs.chocolatey.org/en-us/create/create-packages), [moderation](https://docs.chocolatey.org/en-us/community-repository/moderation)) |
 | NuGet — nuget.org, and **GitHub Packages** (`nuget.pkg.github.com`) | - | not an install path for a GUI application, on either host | nuget.org serves libraries and `dotnet tool` console apphosts. A GitHub NuGet feed is worse for a public download than that: **a personal access token (classic) is needed to install, publish and delete private, internal and public packages** ([Authenticating to GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#about-scopes-and-permissions-for-package-registries)) — only the Container registry allows anonymous pulls — so a user following a README would be asked for a token before getting the app. It is also v3-only, while `choco` installs from NuGet **v2** OData ([Chocolatey API](https://docs.chocolatey.org/en-us/community-repository/api)), so it cannot host the Chocolatey package for a team either. What NuGet *is* good for here, and worth a look: publishing `PowerShellEngineHost` as a library so another .NET project can host the engine without this front end. See [the backlog](backlog.md) |
 | Microsoft Store | `winget install` from `msstore` | an **MSIX** package - not our `Setup.exe` - a Partner account, age rating and privacy questionnaire answers | **no purchase**, which is new: registration is free ([storedeveloper.microsoft.com](https://storedeveloper.microsoft.com), the $19 individual and $99 company fees have been removed), and for an MSIX submission **Microsoft re-signs the package itself**, so there is no certificate to buy and no SmartScreen warning for users ([Code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), updated 10 Nov 2026). What it does ask for is the format: the Store's MSI/EXE path *does* require the installer and its PE files to chain to a [Trusted Root Program](https://learn.microsoft.com/en-us/security/trusted-root/participants-list) CA and refuses self-signed. So this channel is packaging work, not money, and **the packaging is done**: `build.ps1 -Msix` fills `packaging/msix/AppxManifest.xml` and packs the publish folder with `makeappx`, CI's Windows job runs it on every release, and the result is `artifacts\PS7ISE-<version>-win-<arch>.msix` ([packaging/msix/README.md](../packaging/msix/README.md) has the evidence, including that an unsigned package cannot be sideloaded - the Store's signature is the point). The check MSIX normally fails - an app that writes inside its own install location - is already clean here (temp and settings only, see [the backlog](backlog.md)); what a packaged build must exercise is the elevated relaunch |
 | OBS (build.opensuse.org) | `apt install ps7ise` / `dnf install ps7ise` after one repo line | one project holding `packaging/obs/ps7ise.spec`, the release's two tarballs and the tag's `ps7ise.desktop` / `ps7ise.png`, built for Debian, Ubuntu, Fedora, openSUSE and Arch, x86_64 **and** aarch64. Building from an upstream *binary* tarball is a documented mode, not a workaround ([Publishing Upstream Binaries](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-best-practices-upstream)) | an OBS account and a per-release trigger; `packaging/obs/README.md` is the `osc` sequence. **The biggest Linux win for the least new work** — and its Arch build roots cover aarch64, so it is also the way to get an arm64 `.pkg.tar.zst` built by Arch's own tooling, which CI cannot do (`PLATFORMS.md`) |
@@ -32,7 +32,8 @@ row - these processes change, so re-read the link before a first submission.
 2. **OBS.** `packaging/obs/ps7ise.spec` is written and verified in a Fedora container; one project gives an
    apt repo and an rpm repo, both architectures, and it is the difference
    between "download a .deb" and "it updates with your system".
-3. **Chocolatey.** Same installer, one nuspec, one account.
+3. **Chocolatey.** Same installer, one nuspec, one account. CI packs the `.nupkg` into every release's
+   artifacts already, so the account and the `choco push` are the whole remaining job.
 4. **AUR.** Built and verified, and blocked on something we do not control: the AUR has not issued new
    accounts since June 2026 and gives no ETA. `docs/aur.md` says what Arch users install in the meantime and
    how to tell when sign-ups reopen.
@@ -87,7 +88,22 @@ that asks who owns the software, and the answer here is this repository.
 
 `packaging/chocolatey/` holds `ps7ise.nuspec` with its install and uninstall scripts: the same Setup.exe,
 downloaded and checksummed, which is what the community repository asks of a package that wraps an upstream
-binary. `choco pack` in that folder makes the `.nupkg`, `choco push` needs a community account, and every
+binary. **CI packs it on every release**, so the file `choco push` takes exists without anyone remembering to
+build it - run [48965247978](https://github.com/haplopeart/PS7_ISE/actions/runs/48965247978):
+
+```
+nuspec version 2.3.3 agrees with Cargo.toml
+Attempting to build package from 'ps7ise.nuspec'.
+Successfully created package 'D:\a\PS7_ISE\PS7_ISE\ps7ise.2.3.3.nupkg'
+package: 3870 bytes
+entry: ps7ise.nuspec                    entry: tools/chocolateyinstall.ps1
+entry: tools/chocolateyuninstall.ps1    entry: _rels/.rels
+entry: [Content_Types].xml              entry: package/services/metadata/core-properties/c2ce…dbde.psmdcp
+```
+
+That step also **refuses the build** when `ps7ise.nuspec`'s `<version>` and `Cargo.toml` disagree - the drift a
+moderator would catch by hand and a release manager would rather not meet after `choco push` - and it skips on
+the Test flavour, which is not what Chocolatey carries. `choco push` itself needs a community account, and every
 version of a new package is human-moderated before it goes live. A `.nupkg` is also the answer to "and
 NuGet": nothing on nuget.org installs a GUI application, and a package whose payload is a `tools\` pair of
 scripts *is* the Chocolatey shape.
@@ -125,7 +141,8 @@ Neither has been run on its own platform, and both READMEs say so instead of imp
   (the `latest` schemas are ahead of what the repository accepts). ajv passing is necessary and not sufficient:
   it cannot see the file names or the schema header, so check those three against the paragraph above.
 - Chocolatey: `ps7ise.nuspec`'s `<version>` and `releaseNotes`, `chocolateyinstall.ps1`'s URL and
-  `checksum64`, then `choco pack && choco push`.
+  `checksum64`. CI then packs it and refuses the build if the nuspec's version is not the release's; the push
+  is `choco push` on the `ps7ise.<version>.nupkg` from the release's artifacts.
 - OBS: `osc commit` a bumped spec, or a `_service` that pulls the release, and their workers rebuild every
   distribution from it. Concretely: `Version:` in `packaging/obs/ps7ise.spec`, and the two release tarballs
   and the tag's `ps7ise.desktop` / `ps7ise.png` added to the OBS package
