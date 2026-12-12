@@ -235,6 +235,11 @@ flag, so the `xattr` line stays in the release notes.
   Measured on the `macos-15` runner: the app started from the bundle and stayed up, `hdiutil verify`
   reported the `.dmg` checksum VALID. **No human has yet dragged it into `/Applications` on a real Mac**, so
   what is proven is that the bundle launches, not that it behaves once installed.
+- `build.ps1` retries `hdiutil verify` three times, which is not defensiveness for its own sake: on
+  12 December 2026 CI saw `create` print `created:` and `verify` answer `unable to recognize … (Resource
+  temporarily unavailable)` on that file, on the Test leg, while the same step passed on the other leg
+  minutes earlier. The helper asks diskarbitration, and a busy runner holds it. Three failed reads still
+  fail the build, so a genuinely broken image is still refused.
 - A `.dmg` of a `.app` is also what a Homebrew cask asks for, so that channel is no longer blocked on
   packaging, only on the signature it would prefer (`docs/packaging-channels.md`).
 
