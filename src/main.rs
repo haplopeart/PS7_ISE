@@ -1506,12 +1506,18 @@ impl App {
     }
 
     /// Parses the update-check response from the engine. The response text is
-    /// prefixed with our marker and contains a JSON string (the GitHub tag_name).
+    /// prefixed with our marker followed by `{}` and a JSON string (the GitHub tag_name).
     /// Returns the tag name without the marker, or None if parsing fails.
     fn parse_update_response(text: &str, marker: &str) -> Option<String> {
-        let prefix = format!("{}{{", marker);
+        let prefix = format!("{}", marker); // just the marker
         let json_start = text.find(&prefix)?;
         let json_str = &text[json_start + marker.len()..];
+        // Engine outputs marker + "{}" + JSON_string, so json_str starts with "{}"
+        // Skip the "{}" prefix and parse the remaining JSON string.
+        if !json_str.starts_with("{}") {
+            return None;
+        }
+        let json_str = &json_str[2..]; // skip "{}"
         // JSON string is quoted, so we need to unescape it.
         serde_json::from_str::<String>(json_str).ok()
     }
@@ -2866,6 +2872,47 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn update_check_works() {
+        let marker = "PS7ISE_UPDATE_CHECK_TEST";
+        // The engine outputs: marker + "{}" + JSON string (quoted tag name)
+        let json = format!("{}{{}}\"{}\"", marker, "v2.3.6");
+        let tag = App::parse_update_response(&json, marker).expect("parse");
+        assert_eq!(tag, "v2.3.6");
+    }
+
+    #[test]
+    fn update_check_handles_error() {
+        let marker = "PS7ISE_UPDATE_CHECK_TEST";
+        let json = format!("{}{{}}\"ERROR\"", marker);
+        let tag = App::parse_update_response(&json, marker);
+        assert_eq!(tag.unwrap(), "ERROR");
+    }
+
+    #[test]
+    fn update_check_ignores_older_version() {
+        let mut lines = Vec::new();
+        App::handle_update_found(&mut lines, "v2.3.3");
+        assert!(lines.is_empty(), "older version should not add notice");
+    }
+
+    #[test]
+    fn update_check_adds_notice_for_newer() {
+        let mut lines = Vec::new();
+        App::handle_update_found(&mut lines, "v2.3.6");
+        assert!(!lines.is_empty(), "newer version should add notice");
+        assert!(lines[0].text.contains("Update available"));
+        assert!(lines[0].text.contains("v2.3.6"));
+    }
+
+    #[test]
+    fn update_check_adds_notice_for_major_bump() {
+        let mut lines = Vec::new();
+        App::handle_update_found(&mut lines, "v3.0.0");
+        assert!(!lines.is_empty());
+        assert!(lines[0].text.contains("v3.0.0"));
+    }
+
     fn the_job_offer_runs_the_engines_command_once_and_dismisses() {
         // The engine's offer, as the wire record leaves it. There is no engine in a test, so what
         // is observable is what the window does with it: hand the command to the same path a typed
