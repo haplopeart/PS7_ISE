@@ -12,10 +12,11 @@ belong in this video.
 
 | | |
 | --- | --- |
-| Target runtime | 8–10 min main cut, 50–60 s short cut |
+| Target runtime | **5 min main cut**, 50–60 s short cut |
 | Aspect | 16:9 at 1920×1080 or better; the app window is the content, so record the window, not the desktop |
 | Voice | first person, present tense, no marketing adjectives. Say what is on screen and why it is there |
 | Honesty rule | name the missing things out loud (their own segment, §7). This is the part that gets shared in comments |
+| **Production** | **Filmed on this Windows 11 workstation** (Ryzen 9 5950X, 64 GB). **Windows segments**: native + a Windows 11 x86-64 VM for clean install shots. **Linux/macOS**: Wayland session on Ubuntu 24.04 VM, macOS on Apple Silicon (separate machine). **Capture**: OBS Studio (window capture, no desktop). **Edit**: DaVinci Resolve (cut, color, audio). **Audio**: sound byte + logo pre-roll (assets stored locally, added in post). |
 
 ---
 
@@ -26,14 +27,24 @@ belong in this video.
 - **Linux: a Wayland session.** X11 is not a supported target and the window will simply not open — that is a
   story you do not want to be telling mid-take. macOS: the `.dmg`, drag to Applications, and clear quarantine
   once (`xattr -dr com.apple.quarantine`) before the take, since the build is unsigned.
+- **Windows clean-install shot**: use a fresh Windows 11 x86-64 VM (Hyper-V or VMware), snapshot before
+  install, record the `winget install` → first launch → SmartScreen click-through in one take.
+- **Linux shot**: Ubuntu 24.04 Wayland VM (GNOME), record `sudo apt install ./ps7ise_2.3.4_amd64.deb`
+  → launch from app grid.
+- **macOS shot**: Apple Silicon Mac, drag `.dmg` → Applications → `xattr` → first launch (Gatekeeper dialog).
 - Theme: dark, and set the font size one notch above comfortable — a 1080p capture of a 10 pt editor is unread
   on a phone.
 - Turn off every notification, hide any personal files in the MRU list (the File menu shows your five most
   recent scripts — clear it or use a scratch folder), and close tabs you do not intend to show.
 - Have `demo.ps1` (§9) open in one tab and one empty tab in another. Two tabs is what makes the tab strip
   visible in the first shot.
-- Capture tool: whatever grabs a Wayland window without a frame on that machine (see `PLATFORMS.md` for what
-  worked where). Record the app window only; a full desktop means blurring things you did not plan for.
+- Capture tool: **OBS Studio** — Window Capture (not Display Capture) for each platform's VM/window.
+  Linux: Wayland session, capture the app window. macOS: capture the .app window. Windows: native + VM.
+  Record the app window only; a full desktop means blurring things you did not plan for.
+- **OBS settings**: 1920×1080 @ 30 fps, CBR 10–15 Mbps, NVENC (or x264 if needed), audio 48 kHz mono.
+  Separate scenes per platform; transition with a 0.3 s cross-dissolve for the split-screen segment.
+- **Edit**: DaVinci Resolve — cut page for assembly, color page for matching VM/window grading,
+  fairlight for voice leveling + music bed (low, -24 dB). Export: H.264 High Profile, 1080p30, 8–12 Mbps.
 - Say the version out loud once per segment where it matters, not once at the start where it is lost.
 
 ## 2. Hook — 0:00–0:35
@@ -271,3 +282,113 @@ ise, linux, wayland, rust, iced, debugger, winget.
 
 If winget has not merged by the day you publish, change that line to the release download and say so out loud —
 a viewer who types a command that 404s does not come back.
+
+---
+
+## Appendix: 5-Minute Condensed Cut
+
+**Target runtime: 5:00** — same honesty rule, same demo file, same platforms. Every segment is one take; if you
+stumble, restart the segment, not the sentence.
+
+> **Pre-roll (0:00–0:05):** Channel logo/splash screen + sound byte (~5 s, you have the assets).  
+> **Hold frame** on the logo for the full 5 seconds; let the audio breathe. Cut straight to the hook.
+
+### 0:05–0:35  Hook + Why (merged)
+**On screen:** the window mid-debug on Linux, variables panel full.
+
+> "This is PS7 ISE — a script editor, console and debugger for PowerShell 7. This copy is running on Linux,
+> no Windows in the loop. Same window, same shortcuts, on Windows, Linux and macOS. It doesn't need .NET,
+> VS Code, or PowerShell already installed. I wrote it because the ISE I wanted stopped shipping. Here's
+> what it does, what it doesn't, and how to get it in five minutes."
+
+### 0:35–2:05  The Tour (one continuous take)
+**Script + Console (70 s):** Type `Get-` → complete to `Get-Process` → `-Na` → `-Name`.  
+> "Completion asks the running shell — same `TabExpansion2` the console uses."  
+`Ctrl+F` find → replace → replace-all. Scroll gutter. `Ctrl+Z` twice.  
+Type `whoami`, `Write-Warning 'streams'`, `Get-Process | Select-Object -First 3`.  
+> "Engine is a real PowerShell 7 in its own process. Engine crash takes the engine, not the window."
+
+**Debugger + Jobs (50 s):** `demo.ps1` open. `F9` breakpoint → `F5` Run → stop.  
+Click **Step Into** twice (function header stop). Click call-stack frame → variables change.  
+Type `2+2` in Immediate.  
+> "Line breakpoints, stepping, call stack, variables, immediate eval in the stopped frame. Honest limits:
+> no conditions, no hit counts, breakpoints live in the shell."  
+`.\enable-jobs.ps1` once → `Start-Job {1..5} | Wait-Job | Receive-Job`.  
+> "Start-Job needs that script once — hosted runspace has no job host. `ForEach-Object -Parallel` works without it."
+
+### 2:05–2:50  Cross-Platform (split-screen, one narration)
+**On screen:** three windows side-by-side (Windows / Ubuntu / macOS), same script `demo.ps1` running.
+
+> "Windows, Ubuntu, macOS — same Rust front end drawing with wgpu, no GTK/Qt/Electron. Linux gets .deb,
+> .rpm, AppImage, AUR, both x86_64 and arm64. macOS gets a .dmg. Wayland only — X11 won't open a window.
+> Linux modules are a subset (no Get-Service, no Cim), but completion still works because it goes through
+> the engine's API, not PSReadLine."
+
+### 2:50–3:20  Getting It (type each line as you say it)
+| Platform | On screen |
+|---|---|
+| Windows | `winget install Hcw.PS7ISE` |
+| Debian/Ubuntu | `sudo apt install ./ps7ise_2.3.4_amd64.deb` |
+| Fedora | `sudo dnf install ./PS7ISE-2.3.4-1.x86_64.rpm` |
+| Arch | `yay -S ps7ise-bin` |
+| Any shell | `./PS7ISE-2.3.4-x86_64.AppImage` |
+| macOS | drag app to Applications, `xattr -dr com.apple.quarantine` |
+
+### 3:20–3:50  What It Doesn't Do (bullet list on screen, read once)
+- Console `Tab` completion (script pane has it)
+- Theme "follow system"
+- Draggable pane splitter
+- Debugger: line breakpoints only
+- **Unsigned:** Windows → SmartScreen once; macOS → `xattr` once
+- Code signing is a funding decision, not technical
+
+### 3:50–4:20  Close + Ask
+**On screen:** window → repo page → support links.
+
+> "2.3.4, MIT, one repo with app, packaging, CI. Three things that help: **open an issue** when it breaks — a bug
+> report from a machine I don't own is worth more than a kind comment; **tell someone on Linux or macOS** that a
+> PowerShell ISE exists for them; **Patreon** and **Buy Me a Coffee** buy the certs and the Mac for testing.
+> Links in the description. Thanks for watching."
+
+### 4:20–5:00  Buffer / End Card
+Hold the repo URL on screen. Pin a comment with the issue template link.
+
+---
+
+### 5-Minute Description/Chapters (ready to paste)
+
+```
+PS7 ISE — a PowerShell 7 script editor, console and debugger for Windows, Linux and macOS. Self-contained,
+no .NET, no VS Code, no Windows required.
+
+Get it: https://github.com/haplopeart/PS7_ISE/releases
+Source (MIT): https://github.com/haplopeart/PS7_ISE
+Support: https://patreon.com/haplopeart · https://buymeacoffee.com/haplopeart
+Issues: https://github.com/haplopeart/PS7_ISE/issues
+
+0:00 Channel logo + sound byte (5 s)
+0:05 What you're looking at (Linux, mid-debug) + why
+0:35 Script pane + console: completion that asks the shell
+1:45 Debugger + jobs: breakpoints, stepping, immediate, enable-jobs
+2:05 Same app on Windows, Linux, macOS (split-screen)
+2:50 Install on your platform
+3:20 What it doesn't do (honest list)
+3:50 Close + the three things that help
+
+Wayland only. Windows 5.1 not supported. Unsigned builds → SmartScreen / xattr once.
+```
+
+---
+
+### 5-Minute Facts Checklist (verify against release day-of)
+
+| Claim | Source |
+|---|---|
+| Version, asset names | `gh release view --json assets` |
+| Engine version, self-contained | `README.md` *Which PowerShell you get* |
+| Formats, both Linux arches | `README.md` *Platform support* |
+| Wayland only, XDG portals | `README.md` *Platform support* |
+| Limitations list | `README.md` *Known limitations* |
+| `enable-jobs` once | `README.md` *Background jobs* |
+| Unsigned → SmartScreen / xattr | `README.md` *Signing* |
+| winget status | PR #503411 — confirm merged or use release URL |

@@ -82,8 +82,8 @@ src_install() {
 	# named for ${P} so a new release cannot silently reuse a stale download. newmenu and newicon are where
 	# one name becomes the other, and they are also what puts the entry in the right directory and validate
 	# the file's shape on the way in.
-	newmenu "${WORKDIR}/${P}.desktop" ps7ise.desktop
-	newicon -s 256 "${WORKDIR}/${P}.png" ps7ise.png
+	newmenu "${DISTDIR}/${P}.desktop" ps7ise.desktop
+	newicon -s 256 "${DISTDIR}/${P}.png" ps7ise.png
 }
 
 pkg_postinst() {

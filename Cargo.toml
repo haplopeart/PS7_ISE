@@ -1,6 +1,6 @@
 [package]
 name = "powershell_ise_clone"
-version = "2.4.4"
+version = "2.4.5"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/haplopeart/PS7_ISE"
@@ -22,6 +22,7 @@ rfd = "0.18.0"
 # already pulls it in through usvg, so reading XML costs nothing to ship. The writing is done by hand
 # in src/settings.rs, for the reason recorded there.
 roxmltree = "0.20"
+serde_json = "1.0"
 
 [profile.release]
 opt-level = 2
