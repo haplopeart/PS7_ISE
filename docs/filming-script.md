@@ -16,6 +16,7 @@ belong in this video.
 | Aspect | 16:9 at 1920×1080 or better; the app window is the content, so record the window, not the desktop |
 | Voice | first person, present tense, no marketing adjectives. Say what is on screen and why it is there |
 | Honesty rule | name the missing things out loud (their own segment, §7). This is the part that gets shared in comments |
+| **Production** | **Filmed on this Windows 11 workstation** (Ryzen 9 5950X, 64 GB). **Windows segments**: native + a Windows 11 x86-64 VM for clean install shots. **Linux/macOS**: Wayland session on Ubuntu 24.04 VM, macOS on Apple Silicon (separate machine). **Capture**: OBS Studio (window capture, no desktop). **Edit**: DaVinci Resolve (cut, color, audio). **Audio**: sound byte + logo pre-roll (assets stored locally, added in post). |
 
 ---
 
@@ -26,14 +27,24 @@ belong in this video.
 - **Linux: a Wayland session.** X11 is not a supported target and the window will simply not open — that is a
   story you do not want to be telling mid-take. macOS: the `.dmg`, drag to Applications, and clear quarantine
   once (`xattr -dr com.apple.quarantine`) before the take, since the build is unsigned.
+- **Windows clean-install shot**: use a fresh Windows 11 x86-64 VM (Hyper-V or VMware), snapshot before
+  install, record the `winget install` → first launch → SmartScreen click-through in one take.
+- **Linux shot**: Ubuntu 24.04 Wayland VM (GNOME), record `sudo apt install ./ps7ise_2.3.4_amd64.deb`
+  → launch from app grid.
+- **macOS shot**: Apple Silicon Mac, drag `.dmg` → Applications → `xattr` → first launch (Gatekeeper dialog).
 - Theme: dark, and set the font size one notch above comfortable — a 1080p capture of a 10 pt editor is unread
   on a phone.
 - Turn off every notification, hide any personal files in the MRU list (the File menu shows your five most
   recent scripts — clear it or use a scratch folder), and close tabs you do not intend to show.
 - Have `demo.ps1` (§9) open in one tab and one empty tab in another. Two tabs is what makes the tab strip
   visible in the first shot.
-- Capture tool: whatever grabs a Wayland window without a frame on that machine (see `PLATFORMS.md` for what
-  worked where). Record the app window only; a full desktop means blurring things you did not plan for.
+- Capture tool: **OBS Studio** — Window Capture (not Display Capture) for each platform's VM/window.
+  Linux: Wayland session, capture the app window. macOS: capture the .app window. Windows: native + VM.
+  Record the app window only; a full desktop means blurring things you did not plan for.
+- **OBS settings**: 1920×1080 @ 30 fps, CBR 10–15 Mbps, NVENC (or x264 if needed), audio 48 kHz mono.
+  Separate scenes per platform; transition with a 0.3 s cross-dissolve for the split-screen segment.
+- **Edit**: DaVinci Resolve — cut page for assembly, color page for matching VM/window grading,
+  fairlight for voice leveling + music bed (low, -24 dB). Export: H.264 High Profile, 1080p30, 8–12 Mbps.
 - Say the version out loud once per segment where it matters, not once at the start where it is lost.
 
 ## 2. Hook — 0:00–0:35
