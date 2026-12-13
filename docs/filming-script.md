@@ -279,7 +279,10 @@ a viewer who types a command that 404s does not come back.
 **Target runtime: 5:00** — same honesty rule, same demo file, same platforms. Every segment is one take; if you
 stumble, restart the segment, not the sentence.
 
-### 0:00–0:30  Hook + Why (merged)
+> **Pre-roll (0:00–0:05):** Channel logo/splash screen + sound byte (~5 s, you have the assets).  
+> **Hold frame** on the logo for the full 5 seconds; let the audio breathe. Cut straight to the hook.
+
+### 0:05–0:35  Hook + Why (merged)
 **On screen:** the window mid-debug on Linux, variables panel full.
 
 > "This is PS7 ISE — a script editor, console and debugger for PowerShell 7. This copy is running on Linux,
@@ -287,7 +290,7 @@ stumble, restart the segment, not the sentence.
 > VS Code, or PowerShell already installed. I wrote it because the ISE I wanted stopped shipping. Here's
 > what it does, what it doesn't, and how to get it in five minutes."
 
-### 0:30–2:00  The Tour (one continuous take)
+### 0:35–2:05  The Tour (one continuous take)
 **Script + Console (70 s):** Type `Get-` → complete to `Get-Process` → `-Na` → `-Name`.  
 > "Completion asks the running shell — same `TabExpansion2` the console uses."  
 `Ctrl+F` find → replace → replace-all. Scroll gutter. `Ctrl+Z` twice.  
@@ -302,7 +305,7 @@ Type `2+2` in Immediate.
 `.\enable-jobs.ps1` once → `Start-Job {1..5} | Wait-Job | Receive-Job`.  
 > "Start-Job needs that script once — hosted runspace has no job host. `ForEach-Object -Parallel` works without it."
 
-### 2:00–2:45  Cross-Platform (split-screen, one narration)
+### 2:05–2:50  Cross-Platform (split-screen, one narration)
 **On screen:** three windows side-by-side (Windows / Ubuntu / macOS), same script `demo.ps1` running.
 
 > "Windows, Ubuntu, macOS — same Rust front end drawing with wgpu, no GTK/Qt/Electron. Linux gets .deb,
@@ -310,7 +313,7 @@ Type `2+2` in Immediate.
 > Linux modules are a subset (no Get-Service, no Cim), but completion still works because it goes through
 > the engine's API, not PSReadLine."
 
-### 2:45–3:15  Getting It (type each line as you say it)
+### 2:50–3:20  Getting It (type each line as you say it)
 | Platform | On screen |
 |---|---|
 | Windows | `winget install Hcw.PS7ISE` |
@@ -320,7 +323,7 @@ Type `2+2` in Immediate.
 | Any shell | `./PS7ISE-2.3.4-x86_64.AppImage` |
 | macOS | drag app to Applications, `xattr -dr com.apple.quarantine` |
 
-### 3:15–3:45  What It Doesn't Do (bullet list on screen, read once)
+### 3:20–3:50  What It Doesn't Do (bullet list on screen, read once)
 - Console `Tab` completion (script pane has it)
 - Theme "follow system"
 - Draggable pane splitter
@@ -328,7 +331,7 @@ Type `2+2` in Immediate.
 - **Unsigned:** Windows → SmartScreen once; macOS → `xattr` once
 - Code signing is a funding decision, not technical
 
-### 3:45–4:15  Close + Ask
+### 3:50–4:20  Close + Ask
 **On screen:** window → repo page → support links.
 
 > "2.3.4, MIT, one repo with app, packaging, CI. Three things that help: **open an issue** when it breaks — a bug
@@ -336,7 +339,7 @@ Type `2+2` in Immediate.
 > PowerShell ISE exists for them; **Patreon** and **Buy Me a Coffee** buy the certs and the Mac for testing.
 > Links in the description. Thanks for watching."
 
-### 4:15–5:00  Buffer / End Card
+### 4:20–5:00  Buffer / End Card
 Hold the repo URL on screen. Pin a comment with the issue template link.
 
 ---
@@ -352,13 +355,14 @@ Source (MIT): https://github.com/haplopeart/PS7_ISE
 Support: https://patreon.com/haplopeart · https://buymeacoffee.com/haplopeart
 Issues: https://github.com/haplopeart/PS7_ISE/issues
 
-0:00 What you're looking at (Linux, mid-debug)
-0:30 Script pane + console: completion that asks the shell
-1:40 Debugger + jobs: breakpoints, stepping, immediate, enable-jobs
-2:00 Same app on Windows, Linux, macOS (split-screen)
-2:45 Install on your platform
-3:15 What it doesn't do (honest list)
-3:45 Close + the three things that help
+0:00 Channel logo + sound byte (5 s)
+0:05 What you're looking at (Linux, mid-debug) + why
+0:35 Script pane + console: completion that asks the shell
+1:45 Debugger + jobs: breakpoints, stepping, immediate, enable-jobs
+2:05 Same app on Windows, Linux, macOS (split-screen)
+2:50 Install on your platform
+3:20 What it doesn't do (honest list)
+3:50 Close + the three things that help
 
 Wayland only. Windows 5.1 not supported. Unsigned builds → SmartScreen / xattr once.
 ```
