@@ -18,10 +18,10 @@ class Ps7ise < Formula
   # `ps7ise-test` formula with a different bundle identifier and install path.
 
   homepage "https://github.com/haplopeart/PS7_ISE"
-  url "https://github.com/haplopeart/PS7_ISE/releases/download/v2.3.4/PS7ISE-2.3.4-osx-arm64.tar.gz"
-  sha256 "9f37c0b918c2ac8785375855de49b50710948f9254107eda522c5c20541bc9f1"
+  url "https://github.com/haplopeart/PS7_ISE/releases/download/v2.3.5/PS7ISE-2.3.5-osx-arm64.tar.gz"
+  sha256 "d6caa15546d15c8e756ad84a6e4697ead37586ee95a4ba18216ad4cde29c892e"
   license "MIT"
-  version "2.3.4"
+  version "2.3.5"
 
   depends_on arch: :arm64
   depends_on macos: :>= :ventura # 13.0+, the minimum .NET 10 supports on macOS
