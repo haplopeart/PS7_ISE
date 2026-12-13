@@ -12,7 +12,7 @@ belong in this video.
 
 | | |
 | --- | --- |
-| Target runtime | 8–10 min main cut, 50–60 s short cut |
+| Target runtime | **5 min main cut**, 50–60 s short cut |
 | Aspect | 16:9 at 1920×1080 or better; the app window is the content, so record the window, not the desktop |
 | Voice | first person, present tense, no marketing adjectives. Say what is on screen and why it is there |
 | Honesty rule | name the missing things out loud (their own segment, §7). This is the part that gets shared in comments |
@@ -271,3 +271,109 @@ ise, linux, wayland, rust, iced, debugger, winget.
 
 If winget has not merged by the day you publish, change that line to the release download and say so out loud —
 a viewer who types a command that 404s does not come back.
+
+---
+
+## Appendix: 5-Minute Condensed Cut
+
+**Target runtime: 5:00** — same honesty rule, same demo file, same platforms. Every segment is one take; if you
+stumble, restart the segment, not the sentence.
+
+### 0:00–0:30  Hook + Why (merged)
+**On screen:** the window mid-debug on Linux, variables panel full.
+
+> "This is PS7 ISE — a script editor, console and debugger for PowerShell 7. This copy is running on Linux,
+> no Windows in the loop. Same window, same shortcuts, on Windows, Linux and macOS. It doesn't need .NET,
+> VS Code, or PowerShell already installed. I wrote it because the ISE I wanted stopped shipping. Here's
+> what it does, what it doesn't, and how to get it in five minutes."
+
+### 0:30–2:00  The Tour (one continuous take)
+**Script + Console (70 s):** Type `Get-` → complete to `Get-Process` → `-Na` → `-Name`.  
+> "Completion asks the running shell — same `TabExpansion2` the console uses."  
+`Ctrl+F` find → replace → replace-all. Scroll gutter. `Ctrl+Z` twice.  
+Type `whoami`, `Write-Warning 'streams'`, `Get-Process | Select-Object -First 3`.  
+> "Engine is a real PowerShell 7 in its own process. Engine crash takes the engine, not the window."
+
+**Debugger + Jobs (50 s):** `demo.ps1` open. `F9` breakpoint → `F5` Run → stop.  
+Click **Step Into** twice (function header stop). Click call-stack frame → variables change.  
+Type `2+2` in Immediate.  
+> "Line breakpoints, stepping, call stack, variables, immediate eval in the stopped frame. Honest limits:
+> no conditions, no hit counts, breakpoints live in the shell."  
+`.\enable-jobs.ps1` once → `Start-Job {1..5} | Wait-Job | Receive-Job`.  
+> "Start-Job needs that script once — hosted runspace has no job host. `ForEach-Object -Parallel` works without it."
+
+### 2:00–2:45  Cross-Platform (split-screen, one narration)
+**On screen:** three windows side-by-side (Windows / Ubuntu / macOS), same script `demo.ps1` running.
+
+> "Windows, Ubuntu, macOS — same Rust front end drawing with wgpu, no GTK/Qt/Electron. Linux gets .deb,
+> .rpm, AppImage, AUR, both x86_64 and arm64. macOS gets a .dmg. Wayland only — X11 won't open a window.
+> Linux modules are a subset (no Get-Service, no Cim), but completion still works because it goes through
+> the engine's API, not PSReadLine."
+
+### 2:45–3:15  Getting It (type each line as you say it)
+| Platform | On screen |
+|---|---|
+| Windows | `winget install Hcw.PS7ISE` |
+| Debian/Ubuntu | `sudo apt install ./ps7ise_2.3.4_amd64.deb` |
+| Fedora | `sudo dnf install ./PS7ISE-2.3.4-1.x86_64.rpm` |
+| Arch | `yay -S ps7ise-bin` |
+| Any shell | `./PS7ISE-2.3.4-x86_64.AppImage` |
+| macOS | drag app to Applications, `xattr -dr com.apple.quarantine` |
+
+### 3:15–3:45  What It Doesn't Do (bullet list on screen, read once)
+- Console `Tab` completion (script pane has it)
+- Theme "follow system"
+- Draggable pane splitter
+- Debugger: line breakpoints only
+- **Unsigned:** Windows → SmartScreen once; macOS → `xattr` once
+- Code signing is a funding decision, not technical
+
+### 3:45–4:15  Close + Ask
+**On screen:** window → repo page → support links.
+
+> "2.3.4, MIT, one repo with app, packaging, CI. Three things that help: **open an issue** when it breaks — a bug
+> report from a machine I don't own is worth more than a kind comment; **tell someone on Linux or macOS** that a
+> PowerShell ISE exists for them; **Patreon** and **Buy Me a Coffee** buy the certs and the Mac for testing.
+> Links in the description. Thanks for watching."
+
+### 4:15–5:00  Buffer / End Card
+Hold the repo URL on screen. Pin a comment with the issue template link.
+
+---
+
+### 5-Minute Description/Chapters (ready to paste)
+
+```
+PS7 ISE — a PowerShell 7 script editor, console and debugger for Windows, Linux and macOS. Self-contained,
+no .NET, no VS Code, no Windows required.
+
+Get it: https://github.com/haplopeart/PS7_ISE/releases
+Source (MIT): https://github.com/haplopeart/PS7_ISE
+Support: https://patreon.com/haplopeart · https://buymeacoffee.com/haplopeart
+Issues: https://github.com/haplopeart/PS7_ISE/issues
+
+0:00 What you're looking at (Linux, mid-debug)
+0:30 Script pane + console: completion that asks the shell
+1:40 Debugger + jobs: breakpoints, stepping, immediate, enable-jobs
+2:00 Same app on Windows, Linux, macOS (split-screen)
+2:45 Install on your platform
+3:15 What it doesn't do (honest list)
+3:45 Close + the three things that help
+
+Wayland only. Windows 5.1 not supported. Unsigned builds → SmartScreen / xattr once.
+```
+
+---
+
+### 5-Minute Facts Checklist (verify against release day-of)
+
+| Claim | Source |
+|---|---|
+| Version, asset names | `gh release view --json assets` |
+| Engine version, self-contained | `README.md` *Which PowerShell you get* |
+| Formats, both Linux arches | `README.md` *Platform support* |
+| Wayland only, XDG portals | `README.md` *Platform support* |
+| Limitations list | `README.md` *Known limitations* |
+| `enable-jobs` once | `README.md` *Background jobs* |
+| Unsigned → SmartScreen / xattr | `README.md` *Signing* |
+| winget status | PR #503411 — confirm merged or use release URL |
