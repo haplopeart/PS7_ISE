@@ -2824,6 +2824,7 @@ dependencies = [
  "iced-code-editor",
  "rfd",
  "roxmltree 0.20.0",
+ "serde_json",
  "spellbook",
  "syntect",
  "two-face 0.5.3+bat-0.27.0",

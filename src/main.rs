@@ -101,6 +101,8 @@ struct App {
     /// running command stays readable. View > Follow Output releases the pin: without it, a
     /// scrollback read mid-stream is impossible, the next line snaps back.
     follow_output: bool,
+    /// Whether we've already checked for updates this session (once per launch).
+    update_checked: bool,
     // Commands column: the v1 right-hand pane over the `commands` store.
     show_commands: bool,
     cmds: commands::CommandStore,
@@ -416,6 +418,7 @@ impl App {
                 settings_file,
                 show_script: true,
                 show_console: true,
+                update_checked: false,
                 show_commands: false,
                 cmds: commands::CommandStore::default(),
                 cmd_find: String::new(),
@@ -1341,6 +1344,16 @@ impl App {
             self.jobs_offer = eng.take_jobs_offer();
         }
 
+        // One-time update check: after engine is ready and jobs offer is known,
+        // ask the engine to query GitHub for the latest release.
+        if !self.update_checked {
+            if self.jobs_offer.is_some() || eng.update_check_pending().is_some() {
+                // Engine is ready enough; fire the check.
+                let _marker = eng.check_for_updates();
+                self.update_checked = true;
+            }
+        }
+
         self.poll_completions(eng);
 
         // Drain output events.
@@ -1381,10 +1394,27 @@ impl App {
                     }
                 }
                 _ => {
-                    self.console_lines.push(ConsoleLine {
-                        fg: ev.fg,
-                        text: ev.text,
-                    });
+                    // Check if this is an update check response (prefixed with our marker).
+                    if let Some(marker) = eng.update_check_pending() {
+                        let prefix = format!("{}{{", marker); // marker + JSON opening
+                        if ev.text.starts_with(&prefix) {
+                            // This is our update check response. Parse it.
+                            eng.clear_update_check_pending();
+                            if let Some(tag_name) = Self::parse_update_response(&ev.text, &marker) {
+                                Self::handle_update_found(&mut self.console_lines, &tag_name);
+                            }
+                        } else {
+                            self.console_lines.push(ConsoleLine {
+                                fg: ev.fg,
+                                text: ev.text,
+                            });
+                        }
+                    } else {
+                        self.console_lines.push(ConsoleLine {
+                            fg: ev.fg,
+                            text: ev.text,
+                        });
+                    }
                 }
             }
         }
@@ -1472,6 +1502,43 @@ impl App {
         if self.console_lines.len() > 10_000 {
             let excess = self.console_lines.len() - 8_000;
             self.console_lines.drain(..excess);
+        }
+    }
+
+    /// Parses the update-check response from the engine. The response text is
+    /// prefixed with our marker and contains a JSON string (the GitHub tag_name).
+    /// Returns the tag name without the marker, or None if parsing fails.
+    fn parse_update_response(text: &str, marker: &str) -> Option<String> {
+        let prefix = format!("{}{{", marker);
+        let json_start = text.find(&prefix)?;
+        let json_str = &text[json_start + marker.len()..];
+        // JSON string is quoted, so we need to unescape it.
+        serde_json::from_str::<String>(json_str).ok()
+    }
+
+    /// Handles a successful update check: if the tag is newer than our version,
+    /// push a single notice line to the console. Called on the UI thread.
+    fn handle_update_found(console_lines: &mut Vec<ConsoleLine>, tag_name: &str) {
+        use std::cmp::Ordering;
+        let current = env!("CARGO_PKG_VERSION");
+        // Compare semver-ish: split by dot, compare numerically.
+        let cmp = current.split('.')
+            .map(|s| s.parse::<u32>().unwrap_or(0))
+            .collect::<Vec<_>>();
+        let new = tag_name.trim_start_matches('v').split('.')
+            .map(|s| s.parse::<u32>().unwrap_or(0))
+            .collect::<Vec<_>>();
+        let is_newer = cmp.iter().zip(new.iter())
+            .find_map(|(a, b)| match a.cmp(b) {
+                Ordering::Less => Some(true),
+                Ordering::Greater => Some(false),
+                Ordering::Equal => None,
+            }).unwrap_or(false);
+        if is_newer {
+            console_lines.push(ConsoleLine {
+                fg: [0xf9, 0xe2, 0xaf],
+                text: format!("Update available: {} (current {}) — https://github.com/haplopeart/PS7_ISE/releases/latest", tag_name, current),
+            });
         }
     }
 

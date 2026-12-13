@@ -164,6 +164,9 @@ struct EngineState {
     ended: bool,
     /// True between CommandStarted and CommandFinished.
     busy: bool,
+    /// A pending update-check request: the unique marker we sent, so we can
+    /// recognise the engine's JSON response when it arrives.
+    update_check_pending: Option<String>,
     /// True while the shell waits for a line of input.
     input_requested: bool,
     /// The engine's exit code once it is over.
@@ -423,6 +426,46 @@ impl Engine {
 
     pub fn exit_code(&self) -> i32 {
         self.state.0.lock().map(|s| s.exit_code).unwrap_or(0)
+    }
+
+    /// Sends a command to the engine to check for a newer release on GitHub.
+    /// The engine runs `Invoke-RestMethod` against the GitHub API and returns
+    /// a JSON object with the latest tag name. We tag the output with a unique
+    /// marker so the UI can recognise it when it arrives via drain_events.
+    /// Returns the marker used, so the caller can match the response.
+    pub fn check_for_updates(&mut self) -> String {
+        let marker = format!("PS7ISE_UPDATE_CHECK_{}", std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos());
+        
+        // The command: query GitHub API, extract tag_name, output as JSON with our marker.
+        // We use a try/catch so a network failure doesn't break the prompt.
+        let cmd = format!(
+            "try {{ $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/haplopeart/PS7_ISE/releases/latest' -Headers @{{'User-Agent'='PS7ISE-UpdateCheck'}} -UseBasicParsing; $r.tag_name | ConvertTo-Json -Compress }} catch {{ 'ERROR' | ConvertTo-Json -Compress }} | ForEach-Object {{ '{}' + $_ }}",
+            marker
+        );
+        
+        self.send(&format!("L {}\n", crate::engine::encode(&cmd)));
+        
+        // Mark that we're waiting for this specific marker
+        if let Ok(mut state) = self.state.0.lock() {
+            state.update_check_pending = Some(marker.clone());
+        }
+        
+        marker
+    }
+
+    /// If an update check is pending, returns the marker; otherwise None.
+    pub fn update_check_pending(&self) -> Option<String> {
+        self.state.0.lock().map(|s| s.update_check_pending.clone()).unwrap_or(None)
+    }
+
+    /// Clears the pending update check marker.
+    pub fn clear_update_check_pending(&mut self) {
+        if let Ok(mut state) = self.state.0.lock() {
+            state.update_check_pending = None;
+        }
     }
 
     /// Asks the engine to shut down, then reaps it.
