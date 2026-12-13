@@ -1,6 +1,6 @@
 # Filming script — "PS7 ISE: the PowerShell 7 ISE that runs on Linux and macOS too"
 
-For YouTube and Floatplane, one recording, two outputs. Everything below is true of **2.3.3**; check the
+For YouTube and Floatplane, one recording, two outputs. Everything below is true of **2.3.5**; check the
 numbers against `README.md` and the release before you record, because a video says the old version forever.
 
 **The one sentence the video has to land:** *PS7 ISE is a script editor, console and debugger for PowerShell 7
@@ -29,7 +29,7 @@ belong in this video.
   once (`xattr -dr com.apple.quarantine`) before the take, since the build is unsigned.
 - **Windows clean-install shot**: use a fresh Windows 11 x86-64 VM (Hyper-V or VMware), snapshot before
   install, record the `winget install` → first launch → SmartScreen click-through in one take.
-- **Linux shot**: Ubuntu 24.04 Wayland VM (GNOME), record `sudo apt install ./ps7ise_2.3.4_amd64.deb`
+- **Linux shot**: Ubuntu 24.04 Wayland VM (GNOME), record `sudo apt install ./ps7ise_2.3.5_amd64.deb`
   → launch from app grid.
 - **macOS shot**: Apple Silicon Mac, drag `.dmg` → Applications → `xattr` → first launch (Gatekeeper dialog).
 - Theme: dark, and set the font size one notch above comfortable — a 1080p capture of a 10 pt editor is unread
@@ -149,10 +149,10 @@ Type each line as you say it, on that platform. Keep each install shot under 12 
 | Platform | On screen |
 | --- | --- |
 | Windows | `winget install Hcw.PS7ISE` |
-| Debian / Ubuntu | `sudo apt install ./ps7ise_2.3.3_amd64.deb` |
-| Fedora | `sudo dnf install ./PS7ISE-2.3.3-1.x86_64.rpm` |
+| Debian / Ubuntu | `sudo apt install ./ps7ise_2.3.5_amd64.deb` |
+| Fedora | `sudo dnf install ./PS7ISE-2.3.5-1.x86_64.rpm` |
 | Arch | `yay -S ps7ise-bin` (or `makepkg -si` from the AUR recipe) |
-| Anything with a shell | `./PS7ISE-2.3.3-x86_64.AppImage` |
+| Anything with a shell | `./PS7ISE-2.3.5-x86_64.AppImage` |
 | macOS | drag `PS7 ISE.app` to Applications, then `xattr -dr com.apple.quarantine` once |
 
 > "And if none of that is your situation, the release page has a tarball for every platform and both
@@ -180,7 +180,7 @@ Slow down here. Read the list off the screen (put the README's *Known limitation
 
 **On screen:** the window, then the GitHub repo page, then the support page.
 
-> "It's 2.3.3, MIT licensed, one repository with the app, the packaging and the CI in it. If it's useful, the
+> "It's 2.3.5, MIT licensed, one repository with the app, the packaging and the CI in it. If it's useful, the
 > three things that help most: **open an issue** when something breaks — a bug report from a machine I don't
 > own is worth more than a kind comment; **tell someone on Linux or macOS** that a PowerShell ISE exists for
 > them; and if you want this to keep getting updates on weekends, **Patreon** and **Buy Me a Coffee** are the
@@ -243,8 +243,8 @@ Support the project: https://patreon.com/haplopeart · https://buymeacoffee.com/
 Issues: https://github.com/haplopeart/PS7_ISE/issues
 
 winget install Hcw.PS7ISE        # Windows
-sudo apt install ./ps7ise_2.3.3_amd64.deb      # Debian, Ubuntu
-sudo dnf install ./PS7ISE-2.3.3-1.x86_64.rpm   # Fedora
+sudo apt install ./ps7ise_2.3.5_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./PS7ISE-2.3.5-1.x86_64.rpm   # Fedora
 yay -S ps7ise-bin                              # Arch
 
 00:00 What you're looking at
@@ -328,10 +328,10 @@ Type `2+2` in Immediate.
 | Platform | On screen |
 |---|---|
 | Windows | `winget install Hcw.PS7ISE` |
-| Debian/Ubuntu | `sudo apt install ./ps7ise_2.3.4_amd64.deb` |
-| Fedora | `sudo dnf install ./PS7ISE-2.3.4-1.x86_64.rpm` |
+| Debian/Ubuntu | `sudo apt install ./ps7ise_2.3.5_amd64.deb` |
+| Fedora | `sudo dnf install ./PS7ISE-2.3.5-1.x86_64.rpm` |
 | Arch | `yay -S ps7ise-bin` |
-| Any shell | `./PS7ISE-2.3.4-x86_64.AppImage` |
+| Any shell | `./PS7ISE-2.3.5-x86_64.AppImage` |
 | macOS | drag app to Applications, `xattr -dr com.apple.quarantine` |
 
 ### 3:20–3:50  What It Doesn't Do (bullet list on screen, read once)
@@ -345,7 +345,7 @@ Type `2+2` in Immediate.
 ### 3:50–4:20  Close + Ask
 **On screen:** window → repo page → support links.
 
-> "2.3.4, MIT, one repo with app, packaging, CI. Three things that help: **open an issue** when it breaks — a bug
+> "2.3.5, MIT, one repo with app, packaging, CI. Three things that help: **open an issue** when it breaks — a bug
 > report from a machine I don't own is worth more than a kind comment; **tell someone on Linux or macOS** that a
 > PowerShell ISE exists for them; **Patreon** and **Buy Me a Coffee** buy the certs and the Mac for testing.
 > Links in the description. Thanks for watching."
