@@ -28,6 +28,11 @@ use iced::widget::{
     button, column, container, mouse_area, pick_list, row, scrollable, space, stack, svg, text,
     text_input, tooltip,
 };
+// The scrollable ids that the `follow_output` pin targets.
+const CONSOLE_OUTPUT: &str = "ps7ise-console-output";
+const IMMEDIATE_OUTPUT: &str = "ps7ise-immediate";
+const DEBUG_PANEL: &str = "ps7ise-debug-panel";
+
 use iced::{Element, Fill, Length, Task, Theme};
 
 use iced_code_editor::{
@@ -92,6 +97,10 @@ struct App {
     settings_file: Option<PathBuf>,
     show_script: bool,
     show_console: bool,
+    /// The console and Immediate panes are pinned to their end while output arrives, so a
+    /// running command stays readable. View > Follow Output releases the pin: without it, a
+    /// scrollback read mid-stream is impossible, the next line snaps back.
+    follow_output: bool,
     // Commands column: the v1 right-hand pane over the `commands` store.
     show_commands: bool,
     cmds: commands::CommandStore,
@@ -299,6 +308,7 @@ enum Message {
     DebugEvaluate,
     DebugInputChanged(String),
     ToggleDebugPanel,
+    ToggleFollowOutput,
     // Commands column
     CommandsToggled,
     CmdFindChanged(String),
@@ -381,6 +391,7 @@ impl App {
             Self {
                 tabs,
                 current: 0,
+                follow_output: true,
                 console_lines: Vec::new(),
                 console_input: String::new(),
                 console_history: Vec::new(),
@@ -543,6 +554,7 @@ impl App {
                         "Show/Hide Debugger Column",
                         Some(Message::ToggleDebugPanel),
                     ),
+                    ("Follow Output", Some(Message::ToggleFollowOutput)),
                     ("Refresh Command List", Some(Message::CmdRefresh)),
                     ("Light Mode", Some(Message::SetTheme(false))),
                     ("Dark Mode", Some(Message::SetTheme(true))),
@@ -559,7 +571,37 @@ impl App {
         ]
     }
 
+    /// Runs the message, then pins to their end the panes output was written to. Kept
+    /// apart from the match so every append is followed, including the ones a message
+    /// reaches through `self.update`.
     fn update(&mut self, message: Message) -> Task<Message> {
+        let before = (self.console_lines.len(), self.debug.immediate.len());
+        let task = self.update_message(message);
+        Task::batch(
+            self.grown_panes(before)
+                .into_iter()
+                .map(iced::widget::operation::snap_to_end),
+        )
+        .chain(task)
+    }
+
+    /// The scrollable ids written to since `before`, empty when the pin is off. A pane
+    /// that did not grow is left exactly where the reader put it.
+    fn grown_panes(&self, before: (usize, usize)) -> Vec<&'static str> {
+        if !self.follow_output {
+            return Vec::new();
+        }
+        let mut grown = Vec::new();
+        if self.console_lines.len() > before.0 {
+            grown.push(CONSOLE_OUTPUT);
+        }
+        if self.debug.immediate.len() > before.1 {
+            grown.extend([IMMEDIATE_OUTPUT, DEBUG_PANEL]);
+        }
+        grown
+    }
+
+    fn update_message(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::EditorEvent(event) => self
                 .tab_mut()
@@ -1098,6 +1140,11 @@ impl App {
 
             Message::ToggleDebugPanel => {
                 self.show_debug_panel = !self.show_debug_panel;
+                Task::none()
+            }
+
+            Message::ToggleFollowOutput => {
+                self.follow_output = !self.follow_output;
                 Task::none()
             }
 
@@ -1842,7 +1889,7 @@ impl App {
             })
             .collect();
 
-        let output = scrollable(column(lines).spacing(0)).height(Fill);
+        let output = scrollable(column(lines).spacing(0)).id(CONSOLE_OUTPUT).height(Fill);
 
         let mut input = text_input("Type a command...", &self.console_input)
             .on_input(Message::ConsoleInputChanged)
@@ -2228,6 +2275,7 @@ impl App {
             .collect();
         panel_parts.push(
             scrollable(column(imm_content).spacing(0))
+                .id(IMMEDIATE_OUTPUT)
                 .height(Length::FillPortion(1))
                 .into(),
         );
@@ -2240,7 +2288,7 @@ impl App {
             .padding(3);
         panel_parts.push(eval_input.into());
 
-        container(scrollable(column(panel_parts).spacing(2)).height(Fill))
+        container(scrollable(column(panel_parts).spacing(2)).id(DEBUG_PANEL).height(Fill))
             .width(Length::Fixed(320.0))
             .padding(8)
             .into()
