@@ -6,7 +6,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>ps7ise</id>
-    <version>2.3.4</version>
+    <version>2.3.5</version>
     <title>PS7 ISE</title>
     <authors>haplopeart</authors>
     <owners>haplopeart</owners>
@@ -24,7 +24,7 @@ prompt line and coloured output streams, and the recent-files list of the old Wi
 prompt line rather than a terminal emulator: no PSReadLine at the prompt, and no cursor keys through a TUI.
 
 This package installs the Windows build from the project's GitHub release.</description>
-    <releaseNotes>https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.4</releaseNotes>
+    <releaseNotes>https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.5</releaseNotes>
     <!-- The admin tag tells Chocolatey the install needs elevation, which the NSIS installer does: it asks
          for itself. Every version of a new package is human-moderated before it goes live. -->
     <tags>powershell pwsh ise editor admin</tags>
