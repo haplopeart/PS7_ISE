@@ -196,6 +196,17 @@ yay -S ps7ise-bin                                    # Arch, from the AUR (paru 
 chmod +x PS7ISE-<version>-x86_64.AppImage && ./PS7ISE-<version>-x86_64.AppImage    # anything else
 ```
 
+### Fedora / RHEL / CentOS via COPR
+
+Enable the COPR repository and install with dnf:
+
+```sh
+sudo dnf copr enable haplopeart/ps7ise
+sudo dnf install ps7ise
+```
+
+The COPR repository provides `.rpm` packages for both `x86_64` and `aarch64` on Fedora 40, 41, Rawhide, and EPEL 9.
+
 The `AppImage` carries its own ICU, because there is no package manager behind it to ask, and starts on a
 machine that has none of .NET's dependencies installed. It runs from where it is downloaded; extracting
 it (`--appimage-extract`) is how you get at the payload, which is also how you make a background-job host
