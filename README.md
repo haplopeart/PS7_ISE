@@ -24,7 +24,7 @@ you start the application again:
 
 ## Releases
 
-**[v2.3.4](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.4)** is the release for all three
+**[v2.3.5](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.5)** is the release for all three
 platforms, and the one to install. Every artifact is built on its own platform's runner — the .NET apphost
 and the Rust binary are not portable — and every one is self-contained, so nothing has to be installed
 first. Linux comes in **both `x86_64` and `aarch64`**, which the file names say, Windows now comes in
@@ -33,23 +33,23 @@ terminal:
 
 | Platform | Artifact | How it lands |
 | --- | --- | --- |
-| Windows x64 | `PS7ISE-2.3.4-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
-| Windows x64 | `PS7ISE-2.3.4-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
-| Windows ARM64 | `PS7ISE-2.3.4-win-arm64-Setup.exe`, `PS7ISE-2.3.4-win-arm64.tar.gz` | **new in 2.3.4**: the same program built natively for ARM64 PCs — `PS7_ISE.exe` and the engine are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup program's own stub is x86, because NSIS has no ARM64 stub yet, so it runs emulated while installing files that are not. Tested on an ARM64 Windows PC before this release was published |
-| Linux x64 | `ps7ise_2.3.4_amd64.deb` | `sudo apt install ./ps7ise_2.3.4_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
-| Linux arm64 | `ps7ise_2.3.4_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
-| Linux x64 | `ps7ise-2.3.4-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.4-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
-| Linux arm64 | `ps7ise-2.3.4-1.aarch64.rpm` | the same, on `aarch64` |
-| Linux x64 | `PS7ISE-2.3.4-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
-| Linux arm64 | `PS7ISE-2.3.4-aarch64.AppImage` | the same, on `aarch64` |
-| Linux, either arch | `PS7ISE-2.3.4-linux-x64.tar.gz`, `PS7ISE-2.3.4-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
+| Windows x64 | `PS7ISE-2.3.5-win-x64-Setup.exe` | installs to `C:\Program Files\HCW\PS7ISE`, with an Add/Remove Programs entry and shortcuts |
+| Windows x64 | `PS7ISE-2.3.5-win-x64.tar.gz` | unpack and run `PS7_ISE.exe`, nothing installed |
+| Windows ARM64 | `PS7ISE-2.3.5-win-arm64-Setup.exe`, `PS7ISE-2.3.5-win-arm64.tar.gz` | **new in 2.3.4**: the same program built natively for ARM64 PCs — `PS7_ISE.exe` and the engine are ARM64 PEs (`0xAA64`), not x64 under an emulator. The setup program's own stub is x86, because NSIS has no ARM64 stub yet, so it runs emulated while installing files that are not. Tested on an ARM64 Windows PC before this release was published |
+| Linux x64 | `ps7ise_2.3.5_amd64.deb` | `sudo apt install ./ps7ise_2.3.5_amd64.deb` — Ubuntu, Debian, Linux Mint, and their containers |
+| Linux arm64 | `ps7ise_2.3.5_arm64.deb` | the same, on a 64-bit ARM machine: Raspberry Pi OS 64-bit, an ARM cloud instance |
+| Linux x64 | `ps7ise-2.3.5-1.x86_64.rpm` | `sudo dnf install ./ps7ise-2.3.5-1.x86_64.rpm` — Fedora, CentOS Stream, RHEL, Rocky, Alma |
+| Linux arm64 | `ps7ise-2.3.5-1.aarch64.rpm` | the same, on `aarch64` |
+| Linux x64 | `PS7ISE-2.3.5-x86_64.AppImage` | `chmod +x` it and run it: nothing installed, no root, works on a distro with no package for it |
+| Linux arm64 | `PS7ISE-2.3.5-aarch64.AppImage` | the same, on `aarch64` |
+| Linux, either arch | `PS7ISE-2.3.5-linux-x64.tar.gz`, `PS7ISE-2.3.5-linux-arm64.tar.gz` | unpack and run `./PS7_ISE`, no root needed |
 | Arch Linux | [`ps7ise-bin` in the AUR](https://aur.archlinux.org/packages/ps7ise-bin) | `yay -S ps7ise-bin`, or `makepkg -si` from a clone of that — and on `aarch64` this is the way, since the recipe is built by your own `makepkg` |
-| Arch Linux x64 | `ps7ise-bin-2.3.4-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
-| macOS, Apple Silicon | `PS7ISE-2.3.4-osx-arm64.dmg` | drag `PS7 ISE.app` into `Applications`. Unsigned, so clear the quarantine flag once: `xattr -dr com.apple.quarantine "/Applications/PS7 ISE.app"` |
-| macOS, Apple Silicon | `PS7ISE-2.3.4-osx-arm64.tar.gz` | unpack and run `./PS7_ISE` in a terminal, if you would rather install nothing |
+| Arch Linux x64 | `ps7ise-bin-2.3.5-1-x86_64.pkg.tar.zst` | `sudo pacman -U` it, if you would rather not build from the AUR |
+| macOS, Apple Silicon | `PS7ISE-2.3.5-osx-arm64.dmg` | drag `PS7 ISE.app` into `Applications`. Unsigned, so clear the quarantine flag once: `xattr -dr com.apple.quarantine "/Applications/PS7 ISE.app"` |
+| macOS, Apple Silicon | `PS7ISE-2.3.5-osx-arm64.tar.gz` | unpack and run `./PS7_ISE` in a terminal, if you would rather install nothing |
 
 ```sh
-gh release download v2.3.4 --pattern '*'       # or take just what you need by the names above
+gh release download v2.3.5 --pattern '*'       # or take just what you need by the names above
 ```
 
 Two more files ride along on every release, neither of them a way to install today:
@@ -68,7 +68,12 @@ repository, the AUR, a Gentoo overlay, a Homebrew cask and the rest against what
 and for every channel that needs no signature and no money, the file that channel consumes is already in
 `packaging/`, so a submission is a PR rather than a design.
 
-**2.3.3 is the first published release with `aarch64` Linux** — v2.3.2 built both architectures and was
+**2.3.5 adds native Windows ARM64 builds** — `PS7ISE-2.3.5-win-arm64-Setup.exe` and `PS7ISE-2.3.5-win-arm64.tar.gz`
+are built on GitHub's hosted ARM64 runners. The executables inside are native ARM64 (`0xAA64`), not x64 under
+emulation. The NSIS installer stub is still x86 (no ARM64 stub yet), so the installer runs under emulation
+while the installed files are native.
+
+**2.3.4 is the first published release with `aarch64` Linux** — v2.3.3 built both architectures and was
 superseded before anyone published it. The ARM packages are built on an ARM runner rather than
 cross-compiled, so both carry the same glibc floor. The Arch package is the one format that stays `x86_64`,
 and the `aarch64` answer there is the AUR (`PLATFORMS.md`, *Packaging, per platform*).
@@ -99,8 +104,8 @@ rather than on top of it:
 | | Release (`main`) | Test (`Test` branch) |
 | --- | --- | --- |
 | PowerShell engine | 7.6.11 (LTS, on .NET 10) | **7.7.1** (on .NET 11) |
-| Front end | 2.3.4 | 2.4.1 |
-| Release | [v2.3.4](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.4) | [v2.4.1, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.1) |
+| Front end | 2.3.5 | 2.4.5 |
+| Release | [v2.3.5](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.3.5) | [v2.4.5, pre-release](https://github.com/haplopeart/PS7_ISE/releases/tag/v2.4.5) |
 | Windows folder | `C:\Program Files\HCW\PS7ISE` | `C:\Program Files\HCW\PS7ISE-Test` |
 | Add/Remove Programs | PS7 ISE | PS7 ISE (PowerShell 7.7.1 engine) |
 | Linux package / command | `ps7ise` / `ps7ise` | `ps7ise-test` / `ps7ise-test` |
@@ -544,10 +549,24 @@ MIT.
 
 ## Changelog
 
-### 2.3.4
+### 2.3.5
 
-The window is unchanged — same engine (PowerShell 7.6.11 on .NET 10), same behaviour. What changed is where the
-program can come from.
+- **Auto-update check (check-and-notify).** On startup the engine queries the GitHub releases API for the latest
+  non-pre-release tag. If a newer version exists, a single yellow notice line is pushed to the console with the
+  release URL. No silent install, no download, no elevation. The check runs once per launch, uses the engine's
+  existing `Invoke-RestMethod`, and respects the `packaging/flavor` switch so Test builds don't offer release
+  versions (and vice versa). Disable via View > Follow Output.
+
+- **Auto-scroll (follow output) for Console and Immediate panes.** A `View > Follow Output` toggle pins the
+  panes to their end while output arrives, so a running command stays readable. The pin uses iced's relative
+  `snap_to_end` so the panes stay at the bottom as more lines arrive. View > Follow Output releases the pin so
+  scrollback stays put mid-stream.
+
+- **COPR build fixes.** The Fedora/COPR spec now explicitly lists `lttng-ust` as a filtered dependency (the
+  .NET runtime dlopen's it but RPM sees the SONAME) and the source tarball URLs now resolve to the GitHub
+  release assets (the v2.3.5 release has all assets uploaded).
+
+### 2.3.4
 
 - **Windows on ARM64.** `PS7ISE-<version>-win-arm64-Setup.exe` and `…-win-arm64.tar.gz` are built on every
   release now, on GitHub's hosted `windows-11-arm` runner rather than cross-compiled: `PS7_ISE.exe` and
