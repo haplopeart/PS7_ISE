@@ -299,10 +299,10 @@ and unpacked again here, and what was not:
 Still unauthored, because the missing thing is work rather than an account: snap and Flathub (Flathub's
 generative-AI policy applies to manifests and to who may open the submission - read
 that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR is authored and waiting on
-an account that currently cannot be created (`docs/aur.md`). And
-the Gentoo and Homebrew files need a repository each - both are one `git push` from being installable, and
-neither has run on real hardware: the first `emerge`, and the first `brew install --cask` on a Mac, are the
-checks still owed.
+an account that currently cannot be created (`docs/aur.md`). The Gentoo overlay still needs a repository of
+its own - one `git push` from being installable, and the first `emerge` is the check still owed. Homebrew is
+done: `haplopeart/homebrew-ps7ise` carries `Formula/ps7ise.rb` and it was verified on real macOS hardware on
+29 December 2026.
 
 What each first submission needs is an account that only the project owner can create: GitHub for winget
 (done, the PR is open), Chocolatey, OBS, snapcraft, Launchpad. One channel is blocked by something other than

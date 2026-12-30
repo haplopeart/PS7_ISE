@@ -20,7 +20,7 @@ row - these processes change, so re-read the link before a first submission.
 | Gentoo | `emerge ps7ise-bin` after adding the overlay | `packaging/gentoo/` - which **is** an overlay as files (`profiles/repo_name`, `metadata/layout.conf`, `app-editors/ps7ise-bin/` with `metadata.xml`): an ebuild over the release tarball, `RESTRICT="mirror strip"`, `QA_PREBUILT` for the runtime's own ELFs | a repository for it (the folder is one `git subtree split` away, `packaging/gentoo/README.md`) and the first real `emerge`: there is no Gentoo machine here, so `pkgcheck` has not run. A prebuilt binary is **not** what bars the main tree - `app-shells/pwsh-bin` and `app-editors/vscode` ship exactly that there - what it wants is a maintainer to adopt the package, and a source build of this one needs cargo plus an offline NuGet restore of a package nobody mirrors |
 | Flathub | `flatpak install flathub …` | built from source with no network at build time; exceptions are at reviewer discretion and aimed at well-known vendors | two things: the offline source build, **and** the generative-AI policy ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements), revised 8 Oct 2026) - manifests must contain no AI-generated or AI-assisted content, and agents must not open or automate submission pull requests or write their text. Application material must be disclosed with parts and extent. This is your call to make and your hands to do it with, not mine |
 | snap | `sudo snap install ps7ise` | a `snapcraft.yaml` and a Snap Store account | snapd is not on every distribution and the store review is its own process. Optional |
-| Homebrew cask | `brew install --cask ps7ise` | `packaging/homebrew/Casks/ps7ise.rb` - version, the release's `.dmg` digest, `app "PS7 ISE.app"`, `livecheck` on the GitHub releases | a tap to put it in (`homebrew-ps7ise`, your account) and a hand-test on a real Mac. `ruby -c` says it parses; `brew audit --cask --strict` needs Homebrew, which needs macOS. An unsigned cask still meets Gatekeeper, so its `caveats` carries the `xattr` line until there is a Developer ID |
+| Homebrew | `brew install haplopeart/ps7ise/ps7ise` | the `homebrew-ps7ise` tap with `Formula/ps7ise.rb` - version, the tarball digest, an install that builds the `.app` bundle from the raw files | - **shipped and hand-tested on real macOS hardware, 29 December 2026**: engine starts in ~3 s from the installed bundle. Unsigned, so the formula's `caveats` carries the `xattr` line until there is a Developer ID. `packaging/homebrew/Casks/ps7ise.rb` is the `.dmg`-based cask variant, untested |
 | Nixpkgs | `nix profile install nixpkgs#ps7ise` | a small `-bin` derivation over the release tarball | a human-reviewed PR to nixpkgs. Small, and the Nix crowd is this product's crowd |
 
 ## Order worth doing them in
@@ -45,8 +45,8 @@ row - these processes change, so re-read the link before a first submission.
    the package for
    us, so no purchase is involved (see its row above). What is left is a Partner Center product whose identity
    matches `Hcw.PS7ISE`, the age rating and privacy answers, and the listing screenshots.
-6. **Homebrew cask.** The `.dmg` of a `.app` it asks for is built now, so this is a cask file and a PR once a
-   release carries the image. An unsigned cask still meets Gatekeeper, so the `xattr` line stays in the notes.
+6. **Homebrew is shipped.** The tap `haplopeart/homebrew-ps7ise` carries `Formula/ps7ise.rb`, which builds the `.app` bundle from the release tarball; verified on real macOS hardware on 29 December 2026.
+   Unsigned, so the `xattr` line stays in the caveats.
 7. Flathub, snap, Nix, Gentoo overlay when there is demand from users on those systems - each is its own
    account and its own review, and none of them reaches anyone the first four have not already reached.
 
@@ -124,10 +124,10 @@ lessons, so changing one means changing the other; `packaging/obs/README.md` is 
 what the Fedora container check does and does not cover.
 
 `packaging/gentoo/` is an overlay in folder form - `profiles/repo_name` names it, `metadata/layout.conf` says
-what it masters off - and `packaging/homebrew/Casks/ps7ise.rb` is a cask file in the layout a tap expects.
-Neither can be *used* until it sits at the root of a repository of its own, which is why both READMEs start
-with the local route (copy it into `/var/db/repos/ps7ise`; `brew tap ... <url>`) and then the published one.
-Neither has been run on its own platform, and both READMEs say so instead of implying an install was tested.
+what it masters off. It cannot be *used* until it sits at the root of a repository of its own, which is why
+its README starts with the local route (copy it into `/var/db/repos/ps7ise`) and then the published one; it
+has not been run on its own platform yet. Homebrew is the exception now: the tap `haplopeart/homebrew-ps7ise`
+exists, and its `Formula/ps7ise.rb` was verified on real macOS hardware on 29 December 2026.
 
 ## Per release, once the tag is published
 
@@ -159,8 +159,8 @@ Neither has been run on its own platform, and both READMEs say so instead of imp
   runner. Uploading that file to Partner Center is a person's act, and `packaging/msix/README.md` says what a
   first submission also needs (screenshots, age rating, privacy answers) and which one feature to test on the
   installed package.
-- Homebrew: `version` and `sha256` in `packaging/homebrew/Casks/ps7ise.rb`, both read off the release
-  (`gh release view … --json assets`), then `brew livecheck --cask ps7ise` agrees.
+- Homebrew: `url`, `version` and `sha256` in the tap's `Formula/ps7ise.rb`, both read off the release
+  (`gh release view … --json assets`), then push the tap repository.
 
 Keep the version string plain digits (`2.3.1`, never `2.3.1-rc1`): winget, Chocolatey and OBS each parse
 it their own way, and a suffix is where those parsers disagree with us.
