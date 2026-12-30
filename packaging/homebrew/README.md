@@ -1,46 +1,47 @@
-# The Homebrew cask
+# The Homebrew tap
 
-`Casks/ps7ise.rb` installs `PS7 ISE.app` from the release's `.dmg` - the image `build.ps1 -Package`
-assembles on the macOS runner, with the bundle and an `Applications` drag target at its root, verified there
-by launching the program from inside the bundle and by `hdiutil verify`.
-
-## Publish it as a tap
-
-A cask file needs a tap before it can be installed, and a tap is a repository whose root contains `Casks/`:
+The channel is the tap [`haplopeart/homebrew-ps7ise`](https://github.com/haplopeart/homebrew-ps7ise), which
+carries `Formula/ps7ise.rb`:
 
 ```sh
-# one-time, in the account that will own it: create github.com/haplopeart/homebrew-ps7ise,
-# with Casks/ps7ise.rb in it - this folder's file, unchanged.
-brew tap haplopeart/ps7ise https://github.com/haplopeart/homebrew-ps7ise
-brew install --cask ps7ise
+brew install haplopeart/ps7ise/ps7ise
 ```
 
-Getting into `homebrew/cask` itself is a different ask: Homebrew's acceptance criteria for casks are about
-notability (their own wording, [Acceptable Casks](https://docs.brew.sh/Acceptable-Casks)), so the tap is the
-route now and a PR to the mainline is something to revisit once there are users to point at.
+The file in this folder mirrors the tap's. The tap is the live copy users install; this one exists so the
+product repo records what shipped and gives the release process a starting point. Keep them identical.
+
+## Why a formula and not a cask
+
+The macOS release tarball is a folder of raw files - executable, engine, libraries, `enable-jobs.sh` - not a
+`.app` bundle, so the formula builds the bundle at install time: everything into `Contents/MacOS` beside the
+executable (where the front end looks for the engine), an `Info.plist`, and a `ps7ise` symlink in `bin`.
+
+A `.dmg`-based cask was drafted first and removed: it was never tested on hardware, and the tap never carried
+a `Casks/` folder. The `.dmg` itself stays a release artifact for manual download. The cask draft is in git
+history (`packaging/homebrew/Casks/ps7ise.rb`) if a Mac ever verifies that route.
+
+## What the install asks of the user
+
+The build is unsigned and unnotarised, so the formula's `caveats` carries the one-line `xattr` that clears
+Gatekeeper's first-run refusal (a Developer ID is the purchase that removes it, `docs/backlog.md`), plus the
+`enable-jobs.sh` step that fills a background-job host in from the user's own PowerShell 7.
 
 ## Per release
 
-`version` and `sha256`, both read off the release without downloading it:
+`version`, `url` and `sha256` in the tap's `Formula/ps7ise.rb`, read off the release without downloading it:
 
 ```sh
 gh release view "v$v" --json assets \
   | ConvertFrom-Json | ForEach-Object { $_.assets } \
-  | Where-Object name -like '*osx-arm64.dmg' | ForEach-Object { $_.name, $_.digest }
+  | Where-Object name -like '*osx-arm64.tar.gz' | ForEach-Object { $_.name, $_.digest }
 ```
 
-`livecheck` uses `strategy :github_latest`, so `brew livecheck --cask ps7ise` reports a new release on its
-own and `brew-bump`-style automation can open the version PR. The URL is built out of `#{version}`, and the
-`.dmg` name has been stable since it first shipped, so nothing else in the file moves.
+then push the tap repository and mirror the file here. Mainline `homebrew-core` is not the target - a
+prebuilt-binary formula is tap-only territory; the tap is the channel.
 
 ## What a Mac has to check
 
-`brew audit --cask --strict` and `brew style` are what CI on a Homebrew PR runs, and both need Homebrew
-itself, which means a Mac (Homebrew runs on Linux, but refuses to audit a cask there). Locally, the file was
-syntax-checked with `ruby -c`; the app name inside the image, `PS7 ISE.app`, is what `build.ps1` writes
-(`Build-MacBundle`) and what CI's bundle launch confirms.
-
-Two things this cask states instead of hiding: the build is unsigned and unnotarised, so Gatekeeper refuses
-the first run and `caveats` carries the `xattr` line (a Developer ID is the purchase that removes it,
-`docs/backlog.md`); and `depends_on macos:` is the bundle's own `LSMinimumSystemVersion` of 12.0, which is a
-planning floor rather than a measured one - the only runner this has executed on is `macos-15`.
+A personal tap has no CI, so the check is hardware: `brew install --build-from-source`, then `brew test
+ps7ise` (bundle structure, Mach-O ARM64 executable), then launch it once. 2.3.5 was hand-tested on real macOS
+hardware on 29 December 2026; the formula's `test` block was fixed afterwards to match the installed bundle
+name and has not been run yet - its first pass is owed on the next Mac session.

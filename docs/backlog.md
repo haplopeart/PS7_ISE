@@ -265,8 +265,6 @@ Still in the tree, needing only an account:
   binaries are ARM aarch64 ELFs. `packaging/obs/README.md` is the `osc` sequence and the evidence table. One
   spec, both architectures - and its Arch build root is the way to get an `aarch64` `.pkg.tar.zst`, which CI
   cannot produce.
-- `packaging/homebrew/Casks/ps7ise.rb` - the cask for the `.dmg`, with `livecheck` so a new release is detected
-  without anyone remembering. Syntax-checked with `ruby -c`; `brew audit --cask --strict` is a Mac-only check.
 - `packaging/gentoo/` - a Portage overlay as files: `profiles/repo_name`, `metadata/layout.conf` and
   `app-editors/ps7ise-bin/` with its `metadata.xml`. Copy the folder to `/var/db/repos/ps7ise` and `emerge`
   it, or publish it as its own overlay repository (`packaging/gentoo/README.md`).
@@ -302,7 +300,9 @@ that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR
 an account that currently cannot be created (`docs/aur.md`). The Gentoo overlay still needs a repository of
 its own - one `git push` from being installable, and the first `emerge` is the check still owed. Homebrew is
 done: `haplopeart/homebrew-ps7ise` carries `Formula/ps7ise.rb` and it was verified on real macOS hardware on
-29 December 2026.
+29 December 2026. The `.dmg` cask draft that used to sit in `packaging/homebrew/Casks/` was removed - never
+tested, and the tap never carried a `Casks/` folder - and the formula's `test` block, fixed to match the
+installed bundle name, owes its first `brew test` pass on the next Mac session.
 
 What each first submission needs is an account that only the project owner can create: GitHub for winget
 (done, the PR is open), Chocolatey, OBS, snapcraft, Launchpad. One channel is blocked by something other than
