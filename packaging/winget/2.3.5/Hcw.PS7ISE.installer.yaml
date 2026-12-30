@@ -36,6 +36,6 @@ AppsAndFeaturesEntries:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/haplopeart/PS7_ISE/releases/download/v2.3.5/PS7ISE-2.3.5-win-x64-Setup.exe
-    InstallerSha256: 70107efb2ccdf99180bf57ab50c924e7584d63a5c6422773daf083c82ab1c8cd
+    InstallerSha256: 6c768e5c42e38c7e4c53f964971a7b96c14da39560ce4947c358f8aa596edd72
 ManifestType: installer
 ManifestVersion: 1.28.0
