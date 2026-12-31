@@ -34,13 +34,15 @@ missing `Manifest` is a fetch complaint, not a broken recipe.
 ## Publish it as its own overlay
 
 `eselect repository add ps7ise git <url>` clones a repository and expects `profiles/repo_name` **at its
-root**, which this folder has and this repository does not. So the overlay needs its own repository, and the
-cheap way to keep one source of truth is a subtree of this folder:
+root**, which this folder has and the product repository does not. The overlay repository therefore exists:
+**https://github.com/haplopeart/ps7ise-overlay**, seeded 30 December 2026 with a plain copy of this folder
+(commit `4e349d6`). This folder stays the single source of truth; each release, copy it over the top and push:
 
 ```sh
-git subtree split --prefix=packaging/gentoo -b gentoo-overlay    # in a clone of PS7_ISE
-git remote add overlay https://github.com/haplopeart/ps7ise-overlay.git   # the account is yours to make
-git push overlay gentoo-overlay:master
+git clone https://github.com/haplopeart/ps7ise-overlay && cd ps7ise-overlay
+rm -rf app-editors metadata profiles README.md
+cp -r <PS7_ISE>/packaging/gentoo/* .
+git add -A && git commit -m "ps7ise-bin <version>" && git push
 ```
 
 Then:

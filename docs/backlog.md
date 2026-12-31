@@ -297,8 +297,9 @@ and unpacked again here, and what was not:
 Still unauthored, because the missing thing is work rather than an account: snap and Flathub (Flathub's
 generative-AI policy applies to manifests and to who may open the submission - read
 that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR is authored and waiting on
-an account that currently cannot be created (`docs/aur.md`). The Gentoo overlay still needs a repository of
-its own - one `git push` from being installable, and the first `emerge` is the check still owed. Homebrew is
+an account that currently cannot be created (`docs/aur.md`). The Gentoo overlay now has its own repository -
+`haplopeart/ps7ise-overlay`, seeded 30 December 2026 with this folder, `packaging/gentoo/README.md` carries the
+per-release sync - and the first `emerge` on a real box is the check still owed. Homebrew is
 done: `haplopeart/homebrew-ps7ise` carries `Formula/ps7ise.rb` and it was verified on real macOS hardware on
 29 December 2026. The `.dmg` cask draft that used to sit in `packaging/homebrew/Casks/` was removed - never
 tested, and the tap never carried a `Casks/` folder - and the formula's `test` block, fixed to match the
