@@ -25,8 +25,8 @@ raised again until it is actually dealt with:
   recording on each of the three platforms.
 - [Ship `Update-System2.ps1` as a bundled example script](#ship-update-system2ps1-as-a-bundled-example-script)
   - owner's wish, 31 December 2026: his real maintenance script, generalised, shipped as the example.
-- [Replicate the ISE's scriptlets](#replicate-the-ise-scriptlets) - owner's wish, 31 December 2026: bring back
-  the ISE's scriptlets; the exact list is the owner's to confirm at pick-up.
+- [Replicate the ISE's scriptlets](#replicate-the-ise-scriptlets) - owner's wish, 31 December 2026: the ISE's
+  canned snippets and templates; the owner's list of which ones is owed at pick-up.
 
 ## The command pane is a line prompt, not a terminal
 
@@ -430,14 +430,19 @@ first. What it owes before it can ship:
 ## Replicate the ISE's scriptlets
 
 **Asked for 31 December 2026:** the owner wants the original ISE's scriptlets functionality replicated in
-PS7 ISE. The word is his, and it is the word the ISE era used for its built-in canned scripts - a
-first-party Windows 8 beta preview deck lists "Scriptlets" among the ISE's features without a gloss, and
-Microsoft's guides of the time used "scriptlet" for the small ready-made scripts a host ships or a guide
-publishes. The repo has never carried the term before this entry.
+PS7 ISE.
 
-What picking it up owes first is a list, from the owner: which of the ISE's built-in pieces he means - the
-toolbar and menu one-click scripts, the canned snippets and templates, or the add-on script library -
-because they are three different amounts of work and only one of them is actually missing here. The
-debugger, run/step/breakpoint, completions and masked input are already replicated; the command pane's
-gaps are their own entry at the top of this file.
+**Resolved the same day:** he means the ISE's **canned snippets and templates** - the small ready-made
+script fragments the ISE offered to insert - not the toolbar one-click scripts and not the add-on script
+library. What picking it up owes:
+
+- **The list, from the owner.** He knows which snippets and templates he misses; the entry should carry the
+  exact set when it is written down, and the ISE on a Windows box is the reference to read them off.
+- **The surface.** The smallest that works is a menu or context-menu entry in the script pane inserting the
+  chosen snippet at the cursor, over a shipped set. Whether that set is user-editable (a snippets folder,
+  like the settings file already writes) is the owner's call, and the difference between a feature and a
+  project.
+
+The debugger, run/step/breakpoint, completions and masked input are already replicated; the command
+pane's gaps are their own entry at the top of this file.
 
