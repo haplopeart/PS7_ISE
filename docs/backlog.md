@@ -23,6 +23,10 @@ raised again until it is actually dealt with:
 - [`docs/filming-script.md`](filming-script.md) - **written**: running order, narration, the demo script, the
   description and chapters, and the support links the README already carries. What it still waits on is a screen
   recording on each of the three platforms.
+- [Ship `Update-System2.ps1` as a bundled example script](#ship-update-system2ps1-as-a-bundled-example-script)
+  - owner's wish, 31 December 2026: his real maintenance script, generalised, shipped as the example.
+- [Replicate the ISE's scriptlets](#replicate-the-ise-scriptlets) - owner's wish, 31 December 2026: bring back
+  the ISE's scriptlets; the exact list is the owner's to confirm at pick-up.
 
 ## The command pane is a line prompt, not a terminal
 
@@ -400,4 +404,40 @@ once. What the video still needs is not a document:
 The screenshots in `docs/` (`v2-window`, `v2-completions`, `v2-debug`, `v2-jobs`, `v2-mru`, `layout-dark`,
 `layout-light`, `v2-light`) are already mapped to the segments they belong to, so a take can be replaced with a
 still without inventing a shot.
+
+## Ship `Update-System2.ps1` as a bundled example script
+
+**Asked for 31 December 2026:** the owner wants his own Windows maintenance script to ship as the example
+script with future releases. It lives outside the repo today, at
+`C:\Users\haplo\OneDrive\Documents\Update-System2.ps1`, and is eight lines of the real thing:
+`Get-WindowsUpdate -MicrosoftUpdate -AcceptAll -Verbose -Install -UpdateType Software -IgnoreReboot`,
+`Get-WindowsUpdateLog`, a DISM `/StartComponentCleanup /ResetBase` and `/RestoreHealth` pair, a
+`MpCmdRun.exe -removedefinitions -dynamicsignatures` / `-SignatureUpdate -MMPC` pair, and `rustup update`.
+
+It is a good example precisely because it is not a toy: a real admin script, run by the person maintaining
+this app, that exercises modules, external executables and elevation - the three things a new user tries
+first. What it owes before it can ship:
+
+- **Generalise it.** It assumes PSWindowsUpdate is installed, an elevated shell, Defender's folder and
+  `rustup` on the owner's machine. A sample needs the prerequisites stated, the paths explained, and the
+  destructive lines (`-ResetBase`, `-removedefinitions`) labelled with what they cost.
+- **Pick the surface.** A `samples/` folder in the repo and the release tarballs is the smallest that
+  works. An app-bundled copy or a File-menu entry is a bigger promise: it then has to survive every
+  platform's path and permission rules, and most of these lines are Windows-only.
+- **The owner's call, in writing.** It publishes his personal maintenance routine; he asked for that, but
+  the entry should say so next to the file when it ships.
+
+## Replicate the ISE's scriptlets
+
+**Asked for 31 December 2026:** the owner wants the original ISE's scriptlets functionality replicated in
+PS7 ISE. The word is his, and it is the word the ISE era used for its built-in canned scripts - a
+first-party Windows 8 beta preview deck lists "Scriptlets" among the ISE's features without a gloss, and
+Microsoft's guides of the time used "scriptlet" for the small ready-made scripts a host ships or a guide
+publishes. The repo has never carried the term before this entry.
+
+What picking it up owes first is a list, from the owner: which of the ISE's built-in pieces he means - the
+toolbar and menu one-click scripts, the canned snippets and templates, or the add-on script library -
+because they are three different amounts of work and only one of them is actually missing here. The
+debugger, run/step/breakpoint, completions and masked input are already replicated; the command pane's
+gaps are their own entry at the top of this file.
 
