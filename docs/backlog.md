@@ -257,8 +257,7 @@ Submitted:
 
 Still in the tree, needing only an account:
 
-- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; `choco pack && choco push`, which needs a
-  community account's API key. The release is published now, so its download URL resolves for the moderators.
+- `packaging/chocolatey/` - `ps7ise.nuspec` and its two scripts; **2.3.5 submitted 30 December 2026** - the corrected package is queued (first push failed validation on a stale 2.3.4 asset URL, fixed and re-pushed); push-chocolatey.ps1 reads the key from the gitignored .apikey.
 - `packaging/obs/ps7ise.spec` - the `.rpm` over a **published** release tarball, for an OBS project and for
   COPR. Built with `rpmbuild` and installed with `dnf` in a Fedora 45 container, with the engine gate passing
   76/76 against the installed `/opt/ps7ise`; the `aarch64` branch builds from the same spec and its packaged
@@ -306,7 +305,7 @@ tested, and the tap never carried a `Casks/` folder - and the formula's `test` b
 installed bundle name, passed `brew test ps7ise` on real hardware on 30 December 2026.
 
 What each first submission needs is an account that only the project owner can create: GitHub for winget
-(done, the PR is open), Chocolatey, OBS, snapcraft, Launchpad. One channel is blocked by something other than
+(done, the PR is open), Chocolatey (done - 2.3.5 in moderation), OBS, snapcraft, Launchpad. One channel is blocked by something other than
 an account: **the AUR has stopped issuing new accounts**, since June 2026, with no ETA - see
 [`docs/aur.md`](aur.md), which records what was measured, what Arch users can install today without it, and
 how to tell when sign-ups reopen. Nothing else here is technically blocked.
