@@ -110,6 +110,20 @@ struct App {
     /// Index into `cmds.modules()`, None = every module.
     cmd_module: Option<usize>,
     cmd_selected: Option<String>,
+    // ─── Command-pane spike (throwaway branch) ───────────────────────────
+    // Mock UI only: nothing here talks to the engine, and all of it leaves
+    // with the branch. Driven from the Spike menu, or at startup through
+    // `PS7ISE_SPIKE` (term-tab | term-split | term-replace | picker |
+    // records), so the screenshot harness gives each concept its own window.
+    /// Where the mock pseudoconsole terminal view sits. `None` = hidden.
+    spike_term: Option<SpikeTermView>,
+    /// Which view the tab-style switcher shows in the Tab placement:
+    /// `true` = the terminal, `false` = the record pane.
+    spike_term_active: bool,
+    /// Mock completion picker drawn above the command pane's input.
+    spike_picker: bool,
+    /// Mock record-stream upgrades: Write-Progress as a block, Ctrl+R search.
+    spike_records: bool,
 }
 
 /// One colored run of text in the console pane.
@@ -117,6 +131,17 @@ struct App {
 struct ConsoleLine {
     fg: [u8; 3],
     text: String,
+}
+
+/// Spike: where the mock terminal view sits. See `editor_and_console`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpikeTermView {
+    /// A tab-style switcher shares the record pane's slot: Record / Terminal.
+    Tab,
+    /// A split below the record pane.
+    Split,
+    /// Replaces the script pane.
+    Replace,
 }
 
 /// One script buffer. Each tab owns its editor, so switching tabs keeps every
@@ -319,6 +344,11 @@ enum Message {
     CmdInsert,
     CmdRun,
     CmdRefresh,
+    // Command-pane spike (throwaway branch: mock UI, nothing wired)
+    SpikeTerm(Option<SpikeTermView>),
+    SpikeTermActive(bool),
+    SpikePicker(bool),
+    SpikeRecords(bool),
     // Editor overlays (completion popup, hover card)
     Overlay(LspOverlayMessage),
 }
@@ -389,6 +419,18 @@ impl App {
             }
         }
 
+        // Spike driver: one concept per launch, so the screenshot harness can
+        // photograph each on its own and a quick look needs no menu clicking.
+        let (spike_term, spike_term_active, spike_picker, spike_records) =
+            match std::env::var("PS7ISE_SPIKE").unwrap_or_default().as_str() {
+                "term-tab" => (Some(SpikeTermView::Tab), false, false, false),
+                "term-split" => (Some(SpikeTermView::Split), false, false, false),
+                "term-replace" => (Some(SpikeTermView::Replace), false, false, false),
+                "picker" => (None, false, true, false),
+                "records" => (None, false, false, true),
+                _ => (None, false, false, false),
+            };
+
         (
             Self {
                 tabs,
@@ -424,6 +466,10 @@ impl App {
                 cmd_find: String::new(),
                 cmd_module: None,
                 cmd_selected: None,
+                spike_term,
+                spike_term_active,
+                spike_picker,
+                spike_records,
             },
             task,
         )
@@ -569,6 +615,40 @@ impl App {
                     ("PowerShell 7 Help\tF1", Some(Message::Help)),
                     ("About PowerShell ISE", Some(Message::About)),
                     ("Run as Administrator", Some(Message::RunAsAdmin)),
+                ],
+            ),
+            (
+                "Spike (command pane)",
+                vec![
+                    (
+                        "Terminal view: tab beside record",
+                        Some(Message::SpikeTerm(Some(SpikeTermView::Tab))),
+                    ),
+                    (
+                        "Terminal view: split below",
+                        Some(Message::SpikeTerm(Some(SpikeTermView::Split))),
+                    ),
+                    (
+                        "Terminal view: replace script pane",
+                        Some(Message::SpikeTerm(Some(SpikeTermView::Replace))),
+                    ),
+                    ("Terminal view: hide", Some(Message::SpikeTerm(None))),
+                    (
+                        "Completion picker: show",
+                        Some(Message::SpikePicker(true)),
+                    ),
+                    (
+                        "Completion picker: hide",
+                        Some(Message::SpikePicker(false)),
+                    ),
+                    (
+                        "Record stream: progress + Ctrl+R",
+                        Some(Message::SpikeRecords(true)),
+                    ),
+                    (
+                        "Record stream: plain",
+                        Some(Message::SpikeRecords(false)),
+                    ),
                 ],
             ),
         ]
@@ -973,6 +1053,29 @@ impl App {
 
             Message::ClearConsole => {
                 self.console_lines.clear();
+                Task::none()
+            }
+
+            // ─── Command-pane spike (throwaway branch) ────────────────────
+
+            Message::SpikeTerm(view) => {
+                self.spike_term = view;
+                self.spike_term_active = false;
+                Task::none()
+            }
+
+            Message::SpikeTermActive(terminal) => {
+                self.spike_term_active = terminal;
+                Task::none()
+            }
+
+            Message::SpikePicker(on) => {
+                self.spike_picker = on;
+                Task::none()
+            }
+
+            Message::SpikeRecords(on) => {
+                self.spike_records = on;
                 Task::none()
             }
 
@@ -1895,16 +1998,143 @@ impl App {
 
     fn editor_and_console(&self) -> Element<'_, Message> {
         let mut parts: Vec<Element<'_, Message>> = vec![self.tab_bar()];
-        if self.show_script {
+        let term = self.spike_term;
+
+        // Spike placement: Replace swaps the script pane for the terminal.
+        // FillPortion(40) is the script pane's own share: a lone Fill child
+        // beside a FillPortion sibling gets squeezed out in iced's column.
+        let script_shown = self.show_script && term != Some(SpikeTermView::Replace);
+        if script_shown {
             parts.push(self.script_pane());
-            if self.show_console {
-                parts.push(container("").height(1).into());
+        }
+        if term == Some(SpikeTermView::Replace) {
+            parts.push(self.terminal_mock(Length::FillPortion(40)));
+        }
+
+        match term {
+            Some(SpikeTermView::Split) => {
+                if script_shown && self.show_console {
+                    parts.push(container("").height(1).into());
+                }
+                if self.show_console {
+                    parts.push(self.console_pane());
+                }
+                parts.push(self.terminal_mock(Length::FillPortion(30)));
+            }
+            Some(SpikeTermView::Tab) => {
+                parts.push(self.term_switcher());
+                if self.spike_term_active {
+                    parts.push(self.terminal_mock(Length::Fill));
+                } else if self.show_console {
+                    parts.push(self.console_pane());
+                }
+            }
+            _ => {
+                if script_shown && self.show_console {
+                    parts.push(container("").height(1).into());
+                }
+                if self.show_console {
+                    parts.push(self.console_pane());
+                }
             }
         }
-        if self.show_console {
-            parts.push(self.console_pane());
-        }
         column(parts).height(Fill).into()
+    }
+
+    /// Spike: the tab-style switcher for the terminal view's Tab placement -
+    /// the record pane and the terminal share one slot, and this picks which
+    /// shows. Mock only: both sides are drawn, neither is wired.
+    fn term_switcher(&self) -> Element<'_, Message> {
+        let style = |active: bool| {
+            if active {
+                button::primary
+            } else {
+                button::text
+            }
+        };
+        row![
+            button(text("Record").size(12))
+                .style(style(!self.spike_term_active))
+                .on_press(Message::SpikeTermActive(false)),
+            button(text("Terminal").size(12))
+                .style(style(self.spike_term_active))
+                .on_press(Message::SpikeTermActive(true)),
+            space::horizontal(),
+            text("spike: pseudoconsole mock - nothing attached")
+                .size(11)
+                .style(|_| text::Style {
+                    color: Some(iced::Color::from_rgb8(0x80, 0x80, 0x80)),
+                }),
+        ]
+        .spacing(2)
+        .align_y(iced::Alignment::Center)
+        .padding([2, 4])
+        .into()
+    }
+
+    /// Spike: the mock pseudoconsole surface. Static content shaped like a
+    /// real session - banner, a pipeline and its table, a prompt with a block
+    /// caret - so the three placements can be judged on look alone. Nothing
+    /// is attached: the real question (can a pseudoconsole attach at all, to
+    /// which console, with no `pwsh` in the payload) is the backend probe
+    /// this mock cannot answer.
+    fn terminal_mock(&self, height: Length) -> Element<'_, Message> {
+        let white = iced::Color::from_rgb8(0xcc, 0xcc, 0xcc);
+        let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
+        let green = iced::Color::from_rgb8(0x16, 0xc6, 0x0c);
+        let blue = iced::Color::from_rgb8(0x3b, 0x78, 0xff);
+        let line = |t: &str, c: iced::Color| {
+            text(t.to_string())
+                .font(iced::Font::MONOSPACE)
+                .size(13)
+                .style(move |_| text::Style { color: Some(c) })
+        };
+
+        let body = column![
+            line("PowerShell 7.7.1", blue),
+            line("Copyright (C) Microsoft Corporation. All rights reserved.", dim),
+            line("", white),
+            row![
+                line("PS C:\\src\\proj> ", green),
+                line(
+                    "Get-Process | Sort-Object WS -Descending | Select-Object -First 3",
+                    white
+                ),
+            ]
+            .spacing(0),
+            line("", white),
+            line(
+                "Handles  NPM(K)    PM(M)   WS(M)  ProcessName",
+                dim
+            ),
+            line("-------  -------  ------  ------  -----------", dim),
+            line("  4821    1523   1042.5   733.8  msedge", white),
+            line("  1102     486    310.2   244.1  pwsh", white),
+            line("   877     233    198.4   152.6  explorer", white),
+            line("", white),
+            row![
+                line("PS C:\\src\\proj> ", green),
+                line("\u{258b}", white),
+            ]
+            .spacing(0),
+        ]
+        .spacing(0);
+
+        container(scrollable(body))
+            .style(move |_| container::Style {
+                text_color: Some(white),
+                background: Some(iced::Color::from_rgb8(0x0c, 0x0c, 0x0c).into()),
+                border: iced::Border {
+                    width: 0.0,
+                    color: iced::Color::TRANSPARENT,
+                    radius: 0.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+                snap: true,
+            })
+            .padding([6, 8])
+            .height(height)
+            .into()
     }
 
     fn tab_bar(&self) -> Element<'_, Message> {
@@ -1948,7 +2178,7 @@ impl App {
 
     fn console_pane(&self) -> Element<'_, Message> {
         let dark = self.dark_mode;
-        let lines: Vec<Element<Message>> = self
+        let mut lines: Vec<Element<Message>> = self
             .console_lines
             .iter()
             .map(|line| {
@@ -1961,6 +2191,41 @@ impl App {
                     .into()
             })
             .collect();
+
+        // Spike: the record-stream upgrades drawn as they would appear in the
+        // stream itself - a Write-Progress block in place of the bare status
+        // lines a job emits today. Static content; nothing is wired.
+        if self.spike_records {
+            let yellow = iced::Color::from_rgb8(0xdc, 0xaa, 0x5f);
+            let cyan = iced::Color::from_rgb8(0x61, 0xaf, 0xef);
+            let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
+            let rec = |t: &str, c: iced::Color| {
+                text(t.to_string())
+                    .size(12)
+                    .style(move |_| text::Style { color: Some(c) })
+                    .into()
+            };
+            lines.push(rec(
+                "Executing: pipeline job {1} - foreach ($file in Get-ChildItem -Recurse -Filter *.ps1)",
+                dim,
+            ));
+            lines.push(rec("Processing file 5 of 12: helpers\\deploy.ps1", yellow));
+            lines.push(
+                row![
+                    text("\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}")
+                        .size(12)
+                        .style(move |_| text::Style { color: Some(cyan) }),
+                    text("\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}")
+                        .size(12)
+                        .style(move |_| text::Style { color: Some(dim) }),
+                    text(" 42%   Status: elapsed 00:00:07   remaining 00:00:09")
+                        .size(12)
+                        .style(move |_| text::Style { color: Some(yellow) }),
+                ]
+                .spacing(0)
+                .into(),
+            );
+        }
 
         let output = scrollable(column(lines).spacing(0)).id(CONSOLE_OUTPUT).height(Fill);
 
@@ -2022,8 +2287,92 @@ impl App {
             .into()
         });
 
+        // Spike: the completion picker over the pane - the menu-selection list
+        // path 1 wants, drawn with the shape TabExpansion2's answers have:
+        // name, kind, module. The first row is the selection. Static content;
+        // the real picker would answer from the engine's own TabExpansion2.
+        let picker: Option<Element<Message>> = self.spike_picker.then(|| {
+            let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
+            let rows = [
+                ("Get-PfxCertificate", "Cmdlet", "Microsoft.PowerShell.Security"),
+                ("Get-PfxData", "Cmdlet", "Microsoft.PowerShell.Security"),
+                ("Get-Process", "Cmdlet", "Microsoft.PowerShell.Management"),
+                ("Get-PSBreakpoint", "Cmdlet", "Microsoft.PowerShell.Utility"),
+                ("Get-PSCallStack", "Cmdlet", "Microsoft.PowerShell.Utility"),
+                ("Get-PSDrive", "Cmdlet", "Microsoft.PowerShell.Management"),
+            ];
+            let items: Vec<Element<Message>> = rows
+                .iter()
+                .map(|(name, kind, module)| {
+                    let selected = *name == "Get-Process";
+                    let marker = if selected { "\u{25b8} " } else { "  " };
+                    let color = if selected {
+                        iced::Color::WHITE
+                    } else {
+                        iced::Color::from_rgb8(0xcc, 0xcc, 0xcc)
+                    };
+                    text(format!(
+                        "{marker}{name:<22}{kind:<9}{module}"
+                    ))
+                    .font(iced::Font::MONOSPACE)
+                    .size(12)
+                    .style(move |_| text::Style { color: Some(color) })
+                    .into()
+                })
+                .collect();
+            container(
+                column![
+                    text("TabExpansion2 - SPIKE MOCK (token: Get-P)")
+                        .size(11)
+                        .style(move |_| text::Style { color: Some(dim) }),
+                    column(items).spacing(1),
+                    text("Tab completes, arrows move, Enter inserts - the look only")
+                        .size(11)
+                        .style(move |_| text::Style { color: Some(dim) }),
+                ]
+                .spacing(3),
+            )
+            .style(|_| container::Style {
+                text_color: Some(iced::Color::WHITE),
+                background: Some(iced::Color::from_rgb8(0x1e, 0x1e, 0x1e).into()),
+                border: iced::Border {
+                    width: 1.0,
+                    color: iced::Color::from_rgb8(0x3b, 0x78, 0xff),
+                    radius: 3.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+                snap: true,
+            })
+            .padding([5, 8])
+            .into()
+        });
+
+        // Spike: the Ctrl+R search prompt pinned above the input, as the record
+        // stream's own history search: what was typed, the match it landed on.
+        let search_row: Option<Element<Message>> = self.spike_records.then(|| {
+            let blue = iced::Color::from_rgb8(0x61, 0xaf, 0xef);
+            let white = iced::Color::from_rgb8(0xcc, 0xcc, 0xcc);
+            let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
+            row![
+                text("(reverse-i-search)")
+                    .size(12)
+                    .style(move |_| text::Style { color: Some(blue) }),
+                text("\\proj")
+                    .size(13)
+                    .style(move |_| text::Style { color: Some(white) }),
+                text("Get-Process -Name pwsh | Select-Object Id, StartTime")
+                    .size(12)
+                    .style(move |_| text::Style { color: Some(dim) }),
+            ]
+            .spacing(6)
+            .align_y(iced::Alignment::Center)
+            .into()
+        });
+
         let mut parts: Vec<Element<Message>> = vec![output.into()];
         parts.extend(offer);
+        parts.extend(picker);
+        parts.extend(search_row);
         parts.push(input_row.into());
 
         let pane = container(column(parts).spacing(2))
