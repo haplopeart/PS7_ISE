@@ -7,7 +7,8 @@ not enough to implement it.
 raised again until it is actually dealt with:
 
 - [The command pane is a line prompt, not a terminal](#the-command-pane-is-a-line-prompt-not-a-terminal)
-  - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round.
+  - deferred to be re-read and re-argued after the 2.3.1 / 2.4.1 round; re-read 31 December 2026 and
+    tabled again by the owner, so the entry stands as the record of the argument.
 - [A cleaner macOS install (`.app` and `.dmg`)](#a-cleaner-macos-install) - built and launched in CI; what it
   owes is a hand-test on a Mac someone is sitting at.
 - [Build for Windows ARM64](#build-for-windows-arm64) - **building in CI since 12 December 2026**: GitHub's hosted
