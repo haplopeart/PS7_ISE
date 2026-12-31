@@ -31,3 +31,6 @@
 *.user
 Thumbs.db
 Desktop.ini
+
+# Local Chocolatey push credential - never commit.
+packaging/chocolatey/.apikey

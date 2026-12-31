@@ -8,7 +8,8 @@
 
 .PREREQUISITES
     - choco.exe on PATH (Chocolatey CLI)
-    - A Chocolatey API key from https://community.chocolatey.org/account/apikey
+    - A Chocolatey API key from https://community.chocolatey.org/account/apikey, either as -ApiKey or in the
+  gitignored .apikey file next to this script, which is read automatically
     - The current release must already be published on GitHub (so the asset URL exists)
 
 .PARAMETER ApiKey
@@ -52,12 +53,18 @@ if (-not $chocoExe) {
     exit 1
 }
 
-# Get API key
+# Get API key: the parameter, else the local .apikey file (gitignored - never commit a key), else prompt
 if (-not $ApiKey) {
-    $ApiKey = Read-Host "Enter your Chocolatey API key" -AsSecureString
-    $ApiKey = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
-        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ApiKey)
-    )
+    $keyFile = Join-Path $PSScriptRoot '.apikey'
+    if (Test-Path $keyFile) {
+        $ApiKey = (Get-Content $keyFile -Raw).Trim()
+        Write-Host "Using API key from $keyFile" -ForegroundColor DarkGray
+    } else {
+        $ApiKey = Read-Host "Enter your Chocolatey API key" -AsSecureString
+        $ApiKey = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
+            [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ApiKey)
+        )
+    }
 }
 
 Write-Host "Packing $nuspec..." -ForegroundColor Cyan
