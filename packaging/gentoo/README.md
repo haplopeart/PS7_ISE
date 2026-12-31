@@ -90,8 +90,15 @@ Checked from here: the ebuild is valid shell (`bash -n`), the architecture mappi
 names the release actually publishes for both `amd64` and `arm64`, `metadata.xml` is well-formed, and every
 atom was looked up in the current tree - including `media-libs/mesa`, whose flag for building a Vulkan driver
 is `vulkan` (`vulkan-drivers` is not a flag; the driver itself is selected by `VIDEO_CARDS`).
-**Not** checked from here, because there is no Gentoo machine in reach: `pkgcheck` or `repoman`, and an
-actual `emerge`. The first `emerge` on a real box is the review, and the failures it would hit - a QA
-complaint about the prebuilt ELFs, a wrong atom - are loud, not silent. `QA_PREBUILT="opt/ps7ise/*"` is set
-for the first of those; the atoms used (`sys-libs/glibc`, `dev-libs/icu`, `media-libs/vulkan-loader`,
+Checked in a `gentoo/stage3` container (30 December 2026, amd64): `ebuild manifest` fetched the real
+release tarballs and the digests in the `Manifest` beside the ebuilds match them; `unpack` and `install`
+exited 0 and produced `/opt/ps7ise` with the payload, `/usr/bin/ps7ise` a relative symlink into it, the
+desktop entry under `/usr/share/applications/` and the icon under `/usr/share/icons/hicolor/256x256/apps/`;
+and `engine-protocol-test.ps1`, driven against the installed payload, passed **all 76 checks** - the count
+moves with the data the engine returns; the gate is that every check passes. Two things a reviewer should
+know up front: `QA_PREBUILT="opt/ps7ise/*"` is set for the prebuilt-ELF complaint, and the install prints
+one QA notice - `libcoreclrtraceptprovider.so: liblttng-ust.so.0` unresolved - the optional .NET tracing
+provider, which the `.deb` and `.rpm` carry too and the app runs without. Still **not** checked: `pkgcheck`
+or `repoman`, and a full dependency `emerge` - the container proved the recipe, the layout and the engine,
+not the dependency graph. The atoms used (`sys-libs/glibc`, `dev-libs/icu`, `media-libs/vulkan-loader`,
 `sys-apps/xdg-desktop-portal`, `gnome-extra/zenity`, `media-libs/mesa`) are the ones in the tree today.

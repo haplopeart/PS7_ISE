@@ -298,7 +298,7 @@ generative-AI policy applies to manifests and to who may open the submission - r
 that row before starting), and Nixpkgs (a derivation and a reviewed PR). The AUR is authored and waiting on
 an account that currently cannot be created (`docs/aur.md`). The Gentoo overlay now has its own repository -
 `haplopeart/ps7ise-overlay`, seeded 30 December 2026 with this folder, `packaging/gentoo/README.md` carries the
-per-release sync - and the first `emerge` on a real box is the check still owed. Homebrew is
+per-release sync - and verified end to end in a `gentoo/stage3` container on 30 December 2026 (Manifest, install layout, `engine-protocol-test.ps1` at 76/76 against the installed payload; `pkgcheck` still wants a full Gentoo box). The Bugzilla request that opens the ::gentoo door is drafted in `docs/gentoo-bug-draft.md`. Homebrew is
 done: `haplopeart/homebrew-ps7ise` carries `Formula/ps7ise.rb` and it was verified on real macOS hardware on
 29 December 2026. The `.dmg` cask draft that used to sit in `packaging/homebrew/Casks/` was removed - never
 tested, and the tap never carried a `Casks/` folder - and the formula's `test` block, fixed to match the
