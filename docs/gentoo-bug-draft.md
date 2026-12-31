@@ -16,6 +16,14 @@ and metadata.xml now lists haplopeart@gmail.com in both this repository and the 
 overlay, pushed before the bug is filed, so the address a developer reads is the one Bugzilla
 knows.
 
+## Filing status: blocked until 24h after account creation
+
+The form was filled and submitted on 30 December 2026 and Bugzilla refused it: new accounts may
+not post URLs in bug comments for 24 hours after registration (anti-spam). Nothing is wrong with
+the form and there is nothing to fix - re-file after the cooldown with the text below, which is
+verified against the ebuild in the overlay. The URLs stay in the text; do not file a URL-less
+version to dodge the filter.
+
 ## The bug
 
 File at https://bugs.gentoo.org (product **Gentoo Linux**; new-package bugs filed through this
