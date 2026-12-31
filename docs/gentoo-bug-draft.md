@@ -8,18 +8,20 @@ if you want to maintain a newly submitted package yourself, nobody stops you. Th
 reviews and merges; the author carries version bumps and bug reports. That is the standing
 obligation to accept before filing.
 
-## Before filing (one correction to make)
+## Before filing (done)
 
-`metadata.xml` lists `haplopeart@users.noreply.github.com`. The wiki: the email in metadata.xml
-"must correspond to a registered Gentoo Bugzilla" account, because it is how package bugs get
-assigned to the maintainer. Register the Bugzilla account first, then replace the noreply
-address with one that can actually receive mail, and push the overlay update before anyone reads
-the bug.
+The wiki requires the email in metadata.xml to "correspond to a registered Gentoo Bugzilla"
+account, because it is how package bugs get assigned to the maintainer. The account is registered
+and metadata.xml now lists haplopeart@gmail.com in both this repository and the published
+overlay, pushed before the bug is filed, so the address a developer reads is the one Bugzilla
+knows.
 
 ## The bug
 
 File at https://bugs.gentoo.org (product **Gentoo Linux**; new-package bugs filed through this
-flow land with maintainer-wanted and the proxy-maint team). Summary, then description:
+flow land with maintainer-wanted and the proxy-maint team). Registration, if the account does
+not exist yet: https://bugs.gentoo.org/createaccount.cgi - use an email that can receive mail,
+because the address that ends up in `metadata.xml` has to match this account. Summary, then description:
 
     app-editors/ps7ise-bin: new package, PowerShell 7 console and script editor
 

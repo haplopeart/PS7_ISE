@@ -2,7 +2,7 @@
 <!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
 <pkgmetadata>
 	<maintainer type="person">
-		<email>haplopeart@users.noreply.github.com</email>
+		<email>haplopeart@gmail.com</email>
 		<name>haplopeart</name>
 		<description>Upstream author. Reports for this ebuild go to the GitHub issue tracker below, which is
 			where the packaging and the application are the same project.</description>
