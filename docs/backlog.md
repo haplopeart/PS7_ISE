@@ -81,6 +81,13 @@ placeholder, because path 2's pseudoconsole probe has not been scheduled yet. St
 tries that build and rules on the merge (it targets the Test line, front end 2.4.x), and a go-ahead
 on the ConPTY probe before the Console pane can become real.
 
+**Live-demo bug, resolved 31 December:** the "Console tab makes the pane disappear" clip came from a
+demo exe built from an intermediate working-tree state minutes before `f7ada5a` was committed - it
+ignored `PS7ISE_VIEW` and rendered no placeholder band at any window size. A clean build of the
+committed tree renders the placeholder (397 px band at 1216x839, scaling down with the window) and
+the same intermediate exe reproduces the collapse on the same machine, so the committed code is not
+at fault. The demo folder carries the fixed exe; the merge decision above is still the owner's.
+
 
 ## A cleaner macOS install
 
