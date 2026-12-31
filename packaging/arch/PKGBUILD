@@ -16,7 +16,7 @@
 
 _pkgname=ps7ise
 pkgname=$_pkgname-bin
-pkgver=2.3.4
+pkgver=2.3.5
 pkgrel=1
 pkgdesc='PowerShell 7 console and script editor in one window'
 # Both architectures from 2.3.3, the first published release carrying an aarch64 payload (2.3.2 built one too,
@@ -61,9 +61,9 @@ sha256sums=('7deb3a33e92fafc2a6c6da0fccc6a22de72b3c25a615931861a87c23350fbc14'
 # array of the same name, so an ARM machine downloads the arm64 tarball and compares it to the arm64 number
 # - which is why these are two arrays rather than one URL built out of _rid.
 source_x86_64=("PS7ISE-${pkgver}-linux-x64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-x64.tar.gz")
-sha256sums_x86_64=('111a58dced2e55cc7977a1db78e126ebd496ee3aabc34e129df43e633f366850')
+sha256sums_x86_64=('536aede575d9cd75203560962dbddcd28ca31ecc10b1850643221626bb86847a')
 source_aarch64=("PS7ISE-${pkgver}-linux-arm64.tar.gz::${url}/releases/download/v${pkgver}/PS7ISE-${pkgver}-linux-arm64.tar.gz")
-sha256sums_aarch64=('1b9dec22a53f07220d0ef9ba6422c8f481b496cdb802f99791ad28f95213e36e')
+sha256sums_aarch64=('5bc8e708cd3deae24c8021f4024e6bdd25c39036ef7f56b80eec34ced8c093d4')
 
 package() {
   install -d "$pkgdir/opt/$_pkgname" "$pkgdir/usr/bin" \

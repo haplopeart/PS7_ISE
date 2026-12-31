@@ -73,7 +73,7 @@ are built on GitHub's hosted ARM64 runners. The executables inside are native AR
 emulation. The NSIS installer stub is still x86 (no ARM64 stub yet), so the installer runs under emulation
 while the installed files are native.
 
-**2.3.4 is the first published release with `aarch64` Linux** — v2.3.3 built both architectures and was
+**2.3.3 is the first published release with `aarch64` Linux** — v2.3.2 built one too, and was
 superseded before anyone published it. The ARM packages are built on an ARM runner rather than
 cross-compiled, so both carry the same glibc floor. The Arch package is the one format that stays `x86_64`,
 and the `aarch64` answer there is the AUR (`PLATFORMS.md`, *Packaging, per platform*).
