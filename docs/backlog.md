@@ -70,6 +70,17 @@ If this is taken up, the useful first move is to pick from the list of what is m
 start at "be a terminal" - the items in path 1 are individually small, and path 2 is the one that
 needs a design conversation first.
 
+**Status 31 December 2026:** the argument settled. The owner reviewed the mock-UI
+spike (`spike/command-pane`, findings in [spike-command-pane.md](spike-command-pane.md)) and ruled:
+tab-style switcher for the terminal view, View-menu per-pane visibility (Script/Command/Console),
+the completion picker and the records upgrades (progress block, `Ctrl+R`) in for the next version
+whatever else is decided. Path 1 then shipped functionally on `feature/command-pane`: picker wired to
+the engine's `TabExpansion2`, live progress block from real Progress records, `Ctrl+R` over
+`console_history`, Command/Console switcher with View toggles - and the Console pane a labelled
+placeholder, because path 2's pseudoconsole probe has not been scheduled yet. Still owed: the owner
+tries that build and rules on the merge (it targets the Test line, front end 2.4.x), and a go-ahead
+on the ConPTY probe before the Console pane can become real.
+
 
 ## A cleaner macOS install
 

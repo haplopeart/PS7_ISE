@@ -110,20 +110,32 @@ struct App {
     /// Index into `cmds.modules()`, None = every module.
     cmd_module: Option<usize>,
     cmd_selected: Option<String>,
-    // ─── Command-pane spike (throwaway branch) ───────────────────────────
-    // Mock UI only: nothing here talks to the engine, and all of it leaves
-    // with the branch. Driven from the Spike menu, or at startup through
-    // `PS7ISE_SPIKE` (term-tab | term-split | term-replace | picker |
-    // records), so the screenshot harness gives each concept its own window.
-    /// Where the mock pseudoconsole terminal view sits. `None` = hidden.
-    spike_term: Option<SpikeTermView>,
-    /// Which view the tab-style switcher shows in the Tab placement:
-    /// `true` = the terminal, `false` = the record pane.
-    spike_term_active: bool,
-    /// Mock completion picker drawn above the command pane's input.
-    spike_picker: bool,
-    /// Mock record-stream upgrades: Write-Progress as a block, Ctrl+R search.
-    spike_records: bool,
+    // ─── Command pane (functional; the spike's rulings made real) ─────────
+    /// The Console pane's visibility (View > Show/Hide Console Pane). When
+    /// shown, the Command pane's slot carries a Command/Console switcher and
+    /// Console draws a labelled placeholder until the pseudoconsole probe
+    /// attaches a real terminal.
+    show_term: bool,
+    /// Which tab the switcher shows: `true` = Console, `false` = Command.
+    term_active: bool,
+    /// The live Write-Progress block: the newest progress line, replaced in
+    /// place while the command runs and settled into the stream (one dim
+    /// line) when the engine reports the record completed. `None` = idle.
+    progress: Option<String>,
+    /// The completion picker above the command input: the engine's own
+    /// TabExpansion2 answers for the token at the end of the input, Up/Down
+    /// move `picker_sel`, Enter inserts, Esc closes.
+    picker_items: Vec<String>,
+    picker_sel: usize,
+    /// The token `picker_items` was asked for, so each token queries once.
+    picker_token: String,
+    /// Ctrl+R reverse search over `console_history`: the query is typed into
+    /// the command input itself, the newest match shows above it, Enter
+    /// accepts the match, Esc restores the draft.
+    searching: bool,
+    /// The half-typed line put aside when the search started.
+    search_draft: String,
+    search_match: Option<String>,
 }
 
 /// One colored run of text in the console pane.
@@ -131,17 +143,6 @@ struct App {
 struct ConsoleLine {
     fg: [u8; 3],
     text: String,
-}
-
-/// Spike: where the mock terminal view sits. See `editor_and_console`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SpikeTermView {
-    /// A tab-style switcher shares the record pane's slot: Record / Terminal.
-    Tab,
-    /// A split below the record pane.
-    Split,
-    /// Replaces the script pane.
-    Replace,
 }
 
 /// One script buffer. Each tab owns its editor, so switching tabs keeps every
@@ -344,11 +345,10 @@ enum Message {
     CmdInsert,
     CmdRun,
     CmdRefresh,
-    // Command-pane spike (throwaway branch: mock UI, nothing wired)
-    SpikeTerm(Option<SpikeTermView>),
-    SpikeTermActive(bool),
-    SpikePicker(bool),
-    SpikeRecords(bool),
+    // Command pane
+    ToggleTermPane,
+    TermSelected(bool),
+    ConsoleSearchToggle,
     // Editor overlays (completion popup, hover card)
     Overlay(LspOverlayMessage),
 }
@@ -362,6 +362,40 @@ enum Message {
 /// breakpoint points at; save the script and reopen it to re-bind.
 fn temp_script_path(tab_index: usize) -> PathBuf {
     std::env::temp_dir().join(format!("ps7ise-unsaved-{tab_index}.ps1"))
+}
+
+/// The identifier-ish token at the end of `line` (letters, digits, `-`, `_`) -
+/// the rule `token_at_caret` applies to the editor, applied to the command input.
+fn input_token(line: &str) -> String {
+    line.chars()
+        .rev()
+        .take_while(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
+        .collect::<Vec<char>>()
+        .into_iter()
+        .rev()
+        .collect()
+}
+
+/// Replace the token at the end of `line` with `label` - the picker's Enter.
+/// Char-counted, not byte-sliced: the token can hold non-ASCII letters.
+fn apply_completion(line: &str, label: &str) -> String {
+    let keep = line.chars().count() - input_token(line).chars().count();
+    let head = line.chars().take(keep).collect::<String>();
+    head + label
+}
+
+/// The newest history entry containing `query`, case-insensitive; `None` when
+/// the query is empty or nothing matches (Ctrl+R).
+fn history_match(history: &[String], query: &str) -> Option<String> {
+    if query.is_empty() {
+        return None;
+    }
+    let q = query.to_lowercase();
+    history
+        .iter()
+        .rev()
+        .find(|h| h.to_lowercase().contains(&q))
+        .cloned()
 }
 
 impl App {
@@ -419,17 +453,9 @@ impl App {
             }
         }
 
-        // Spike driver: one concept per launch, so the screenshot harness can
-        // photograph each on its own and a quick look needs no menu clicking.
-        let (spike_term, spike_term_active, spike_picker, spike_records) =
-            match std::env::var("PS7ISE_SPIKE").unwrap_or_default().as_str() {
-                "term-tab" => (Some(SpikeTermView::Tab), false, false, false),
-                "term-split" => (Some(SpikeTermView::Split), false, false, false),
-                "term-replace" => (Some(SpikeTermView::Replace), false, false, false),
-                "picker" => (None, false, true, false),
-                "records" => (None, false, false, true),
-                _ => (None, false, false, false),
-            };
+        // Screenshot hook: `PS7ISE_VIEW=console` starts with the Console tab
+        // selected, so the pane can be photographed without menu clicking.
+        let term_active = std::env::var("PS7ISE_VIEW").as_deref() == Ok("console");
 
         (
             Self {
@@ -466,10 +492,15 @@ impl App {
                 cmd_find: String::new(),
                 cmd_module: None,
                 cmd_selected: None,
-                spike_term,
-                spike_term_active,
-                spike_picker,
-                spike_records,
+                show_term: true,
+                term_active,
+                progress: None,
+                picker_items: Vec::new(),
+                picker_sel: 0,
+                picker_token: String::new(),
+                searching: false,
+                search_draft: String::new(),
+                search_match: None,
             },
             task,
         )
@@ -594,6 +625,10 @@ impl App {
                         "Show/Hide Command Pane",
                         Some(Message::ToggleConsolePane),
                     ),
+                    (
+                        "Show/Hide Console Pane",
+                        Some(Message::ToggleTermPane),
+                    ),
                     ("Clear Command Pane", Some(Message::ClearConsole)),
                     (
                         "Show/Hide Commands Column",
@@ -615,40 +650,6 @@ impl App {
                     ("PowerShell 7 Help\tF1", Some(Message::Help)),
                     ("About PowerShell ISE", Some(Message::About)),
                     ("Run as Administrator", Some(Message::RunAsAdmin)),
-                ],
-            ),
-            (
-                "Spike (command pane)",
-                vec![
-                    (
-                        "Terminal view: tab beside record",
-                        Some(Message::SpikeTerm(Some(SpikeTermView::Tab))),
-                    ),
-                    (
-                        "Terminal view: split below",
-                        Some(Message::SpikeTerm(Some(SpikeTermView::Split))),
-                    ),
-                    (
-                        "Terminal view: replace script pane",
-                        Some(Message::SpikeTerm(Some(SpikeTermView::Replace))),
-                    ),
-                    ("Terminal view: hide", Some(Message::SpikeTerm(None))),
-                    (
-                        "Completion picker: show",
-                        Some(Message::SpikePicker(true)),
-                    ),
-                    (
-                        "Completion picker: hide",
-                        Some(Message::SpikePicker(false)),
-                    ),
-                    (
-                        "Record stream: progress + Ctrl+R",
-                        Some(Message::SpikeRecords(true)),
-                    ),
-                    (
-                        "Record stream: plain",
-                        Some(Message::SpikeRecords(false)),
-                    ),
                 ],
             ),
         ]
@@ -723,6 +724,23 @@ impl App {
             }
 
             Message::ConsoleSubmitted => {
+                // With the picker open, Enter inserts the selection instead of
+                // submitting; with a search open, Enter accepts the match.
+                if !self.picker_items.is_empty() {
+                    if let Some(item) = self.picker_items.get(self.picker_sel).cloned() {
+                        self.console_input = apply_completion(&self.console_input, &item);
+                        self.picker_close();
+                    }
+                    return Task::none();
+                }
+                if self.searching {
+                    if let Some(m) = self.search_match.take() {
+                        self.console_input = m;
+                    }
+                    self.searching = false;
+                    self.search_draft.clear();
+                    return Task::none();
+                }
                 let line = std::mem::take(&mut self.console_input);
                 if !line.is_empty() {
                     let masked = std::mem::take(&mut self.masked);
@@ -747,11 +765,18 @@ impl App {
 
             Message::ConsoleInputChanged(val) => {
                 self.console_input = val;
+                if self.searching {
+                    self.search_match = history_match(&self.console_history, &self.console_input);
+                } else {
+                    self.picker_refresh();
+                }
                 Task::none()
             }
 
             Message::ConsoleHistoryUp => {
-                if !self.console_history.is_empty() {
+                if !self.picker_items.is_empty() {
+                    self.picker_sel = self.picker_sel.saturating_sub(1);
+                } else if !self.searching && !self.console_history.is_empty() {
                     if self.history_pos == self.console_history.len() {
                         self.history_draft = std::mem::take(&mut self.console_input);
                     }
@@ -762,7 +787,10 @@ impl App {
             }
 
             Message::ConsoleHistoryDown => {
-                if self.history_pos < self.console_history.len() {
+                if !self.picker_items.is_empty() {
+                    let last = self.picker_items.len() - 1;
+                    self.picker_sel = (self.picker_sel + 1).min(last);
+                } else if !self.searching && self.history_pos < self.console_history.len() {
                     self.history_pos += 1;
                     self.console_input = if self.history_pos == self.console_history.len() {
                         std::mem::take(&mut self.history_draft)
@@ -1009,6 +1037,15 @@ impl App {
             }
 
             Message::MenuClose => {
+                // Esc has one job at a time: leave the search, then dismiss
+                // the picker, then close the menu - in that order.
+                if self.searching {
+                    self.searching = false;
+                    self.console_input = std::mem::take(&mut self.search_draft);
+                    self.search_match = None;
+                } else if !self.picker_items.is_empty() {
+                    self.picker_close();
+                }
                 self.open_menu = None;
                 Task::none()
             }
@@ -1056,26 +1093,30 @@ impl App {
                 Task::none()
             }
 
-            // ─── Command-pane spike (throwaway branch) ────────────────────
+            // ─── Command pane ─────────────────────────────────────────────
 
-            Message::SpikeTerm(view) => {
-                self.spike_term = view;
-                self.spike_term_active = false;
+            Message::ToggleTermPane => {
+                self.show_term = !self.show_term;
                 Task::none()
             }
 
-            Message::SpikeTermActive(terminal) => {
-                self.spike_term_active = terminal;
+            Message::TermSelected(active) => {
+                self.term_active = active;
                 Task::none()
             }
 
-            Message::SpikePicker(on) => {
-                self.spike_picker = on;
-                Task::none()
-            }
-
-            Message::SpikeRecords(on) => {
-                self.spike_records = on;
+            Message::ConsoleSearchToggle => {
+                if self.searching {
+                    // Ctrl+R again cancels, as Esc does.
+                    self.searching = false;
+                    self.console_input = std::mem::take(&mut self.search_draft);
+                    self.search_match = None;
+                } else {
+                    self.picker_close();
+                    self.search_draft = std::mem::take(&mut self.console_input);
+                    self.searching = true;
+                    self.search_match = None;
+                }
                 Task::none()
             }
 
@@ -1411,6 +1452,11 @@ impl App {
                     iced::keyboard::Key::Named(Named::ArrowDown) => {
                         Some(Message::ConsoleHistoryDown)
                     }
+                    iced::keyboard::Key::Character(c)
+                        if c.eq_ignore_ascii_case("r") && modifiers.control() && !shift =>
+                    {
+                        Some(Message::ConsoleSearchToggle)
+                    }
                     _ => None,
                 }
             } else {
@@ -1494,6 +1540,27 @@ impl App {
                     let (name, reason) = (name.trim(), reason.trim());
                     if !name.is_empty() {
                         self.cmds.note_broken(name, reason);
+                    }
+                }
+                EventKind::Progress => {
+                    // The engine renders each record as one overwrite line
+                    // ("\r" + text); the UI keeps the newest as a live block
+                    // above the input, and the Completed record (whitespace
+                    // only) settles it into the stream as one dim line.
+                    let flat: String = ev
+                        .text
+                        .chars()
+                        .map(|c| if c == '\r' { ' ' } else { c })
+                        .collect();
+                    if flat.trim().is_empty() {
+                        if let Some(done) = self.progress.take() {
+                            self.console_lines.push(ConsoleLine {
+                                fg: [0x76, 0x76, 0x76],
+                                text: done,
+                            });
+                        }
+                    } else {
+                        self.progress = Some(flat.trim().to_string());
                     }
                 }
                 _ => {
@@ -1848,6 +1915,40 @@ impl App {
         self.completion_retry = 0;
     }
 
+    /// Ask the engine's TabExpansion2 for the token at the end of the command
+    /// input. The picker opens when the token looks like a command (contains
+    /// `-`, the same gate the editor's popup uses) and closes on any other
+    /// input. Same synchronous round-trip as the editor popup.
+    /// shortcut: no busy-retry like the editor's `completion_retry` - an empty
+    /// answer (session busy) just leaves the picker closed until the token changes.
+    fn picker_refresh(&mut self) {
+        let token = input_token(&self.console_input);
+        if token == self.picker_token {
+            return;
+        }
+        self.picker_token = token.clone();
+        self.picker_items.clear();
+        self.picker_sel = 0;
+        if !token.contains('-') {
+            return;
+        }
+        let line = self.console_input.clone();
+        let caret = line.chars().count();
+        if let Ok(mut g) = self.engine.lock() {
+            if let Some(eng) = g.as_mut() {
+                self.picker_items = eng.completions(&line, caret);
+            }
+        }
+    }
+
+    /// Close the picker and re-arm its token so the text just placed by an
+    /// insert does not immediately re-ask for the completion of itself.
+    fn picker_close(&mut self) {
+        self.picker_items.clear();
+        self.picker_sel = 0;
+        self.picker_token = input_token(&self.console_input);
+    }
+
     // ─── Spell check ──────────────────────────────────────────────────────────
 
     fn run_spell_check(&mut self) {
@@ -1998,52 +2099,29 @@ impl App {
 
     fn editor_and_console(&self) -> Element<'_, Message> {
         let mut parts: Vec<Element<'_, Message>> = vec![self.tab_bar()];
-        let term = self.spike_term;
-
-        // Spike placement: Replace swaps the script pane for the terminal.
-        // FillPortion(40) is the script pane's own share: a lone Fill child
-        // beside a FillPortion sibling gets squeezed out in iced's column.
-        let script_shown = self.show_script && term != Some(SpikeTermView::Replace);
-        if script_shown {
+        let shared_slot = self.show_console || self.show_term;
+        if self.show_script {
             parts.push(self.script_pane());
         }
-        if term == Some(SpikeTermView::Replace) {
-            parts.push(self.terminal_mock(Length::FillPortion(40)));
-        }
-
-        match term {
-            Some(SpikeTermView::Split) => {
-                if script_shown && self.show_console {
-                    parts.push(container("").height(1).into());
-                }
-                if self.show_console {
-                    parts.push(self.console_pane());
-                }
-                parts.push(self.terminal_mock(Length::FillPortion(30)));
+        if shared_slot {
+            if self.show_script {
+                parts.push(container("").height(1).into());
             }
-            Some(SpikeTermView::Tab) => {
+            if self.show_term {
                 parts.push(self.term_switcher());
-                if self.spike_term_active {
-                    parts.push(self.terminal_mock(Length::Fill));
-                } else if self.show_console {
-                    parts.push(self.console_pane());
-                }
             }
-            _ => {
-                if script_shown && self.show_console {
-                    parts.push(container("").height(1).into());
-                }
-                if self.show_console {
-                    parts.push(self.console_pane());
-                }
+            if self.term_active {
+                parts.push(self.console_placeholder());
+            } else if self.show_console {
+                parts.push(self.console_pane());
             }
         }
         column(parts).height(Fill).into()
     }
 
-    /// Spike: the tab-style switcher for the terminal view's Tab placement -
-    /// the record pane and the terminal share one slot, and this picks which
-    /// shows. Mock only: both sides are drawn, neither is wired.
+    /// The Command/Console switcher: the two views share the pane's slot (the
+    /// spike's tab placement, the owner's pick). Console is a labelled
+    /// placeholder until the pseudoconsole probe lands.
     fn term_switcher(&self) -> Element<'_, Message> {
         let style = |active: bool| {
             if active {
@@ -2053,14 +2131,14 @@ impl App {
             }
         };
         row![
-            button(text("Record").size(12))
-                .style(style(!self.spike_term_active))
-                .on_press(Message::SpikeTermActive(false)),
-            button(text("Terminal").size(12))
-                .style(style(self.spike_term_active))
-                .on_press(Message::SpikeTermActive(true)),
+            button(text("Command").size(12))
+                .style(style(!self.term_active))
+                .on_press(Message::TermSelected(false)),
+            button(text("Console").size(12))
+                .style(style(self.term_active))
+                .on_press(Message::TermSelected(true)),
             space::horizontal(),
-            text("spike: pseudoconsole mock - nothing attached")
+            text("Console is a placeholder - no pseudoconsole attached yet")
                 .size(11)
                 .style(|_| text::Style {
                     color: Some(iced::Color::from_rgb8(0x80, 0x80, 0x80)),
@@ -2072,17 +2150,13 @@ impl App {
         .into()
     }
 
-    /// Spike: the mock pseudoconsole surface. Static content shaped like a
-    /// real session - banner, a pipeline and its table, a prompt with a block
-    /// caret - so the three placements can be judged on look alone. Nothing
-    /// is attached: the real question (can a pseudoconsole attach at all, to
-    /// which console, with no `pwsh` in the payload) is the backend probe
-    /// this mock cannot answer.
-    fn terminal_mock(&self, height: Length) -> Element<'_, Message> {
+    /// The Console pane until a pseudoconsole is attached: the tab and the
+    /// switcher are real, the surface says so. Whether a pseudoconsole can
+    /// attach at all - to which console, with no `pwsh` in the payload - is
+    /// the backend probe this pane waits for; until then it stays honest.
+    fn console_placeholder(&self) -> Element<'_, Message> {
         let white = iced::Color::from_rgb8(0xcc, 0xcc, 0xcc);
         let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
-        let green = iced::Color::from_rgb8(0x16, 0xc6, 0x0c);
-        let blue = iced::Color::from_rgb8(0x3b, 0x78, 0xff);
         let line = |t: &str, c: iced::Color| {
             text(t.to_string())
                 .font(iced::Font::MONOSPACE)
@@ -2091,36 +2165,15 @@ impl App {
         };
 
         let body = column![
-            line("PowerShell 7.7.1", blue),
-            line("Copyright (C) Microsoft Corporation. All rights reserved.", dim),
+            line("Console", white),
             line("", white),
-            row![
-                line("PS C:\\src\\proj> ", green),
-                line(
-                    "Get-Process | Sort-Object WS -Descending | Select-Object -First 3",
-                    white
-                ),
-            ]
-            .spacing(0),
-            line("", white),
-            line(
-                "Handles  NPM(K)    PM(M)   WS(M)  ProcessName",
-                dim
-            ),
-            line("-------  -------  ------  ------  -----------", dim),
-            line("  4821    1523   1042.5   733.8  msedge", white),
-            line("  1102     486    310.2   244.1  pwsh", white),
-            line("   877     233    198.4   152.6  explorer", white),
-            line("", white),
-            row![
-                line("PS C:\\src\\proj> ", green),
-                line("\u{258b}", white),
-            ]
-            .spacing(0),
+            line("Pseudoconsole not attached yet - this pane is a placeholder.", dim),
+            line("The Command/Console switcher and the View toggles are functional;", dim),
+            line("attaching a real terminal (ConPTY) is a separate probe.", dim),
         ]
-        .spacing(0);
+        .spacing(1);
 
-        container(scrollable(body))
+        container(body)
             .style(move |_| container::Style {
                 text_color: Some(white),
                 background: Some(iced::Color::from_rgb8(0x0c, 0x0c, 0x0c).into()),
@@ -2132,8 +2185,9 @@ impl App {
                 shadow: iced::Shadow::default(),
                 snap: true,
             })
-            .padding([6, 8])
-            .height(height)
+            .padding([10, 12])
+            .height(Length::FillPortion(60))
+            .width(Fill)
             .into()
     }
 
@@ -2192,38 +2246,17 @@ impl App {
             })
             .collect();
 
-        // Spike: the record-stream upgrades drawn as they would appear in the
-        // stream itself - a Write-Progress block in place of the bare status
-        // lines a job emits today. Static content; nothing is wired.
-        if self.spike_records {
-            let yellow = iced::Color::from_rgb8(0xdc, 0xaa, 0x5f);
-            let cyan = iced::Color::from_rgb8(0x61, 0xaf, 0xef);
-            let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
-            let rec = |t: &str, c: iced::Color| {
-                text(t.to_string())
-                    .size(12)
-                    .style(move |_| text::Style { color: Some(c) })
-                    .into()
-            };
-            lines.push(rec(
-                "Executing: pipeline job {1} - foreach ($file in Get-ChildItem -Recurse -Filter *.ps1)",
-                dim,
-            ));
-            lines.push(rec("Processing file 5 of 12: helpers\\deploy.ps1", yellow));
+        // The live Write-Progress block: the newest progress line, replaced in
+        // place while the command runs, settled into the stream above as one
+        // dim line when the record completes (see poll_engine).
+        if let Some(prog) = &self.progress {
+            let yellow = pane_color([0xdc, 0xaa, 0x5f], dark);
             lines.push(
-                row![
-                    text("\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}")
-                        .size(12)
-                        .style(move |_| text::Style { color: Some(cyan) }),
-                    text("\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}\u{2591}")
-                        .size(12)
-                        .style(move |_| text::Style { color: Some(dim) }),
-                    text(" 42%   Status: elapsed 00:00:07   remaining 00:00:09")
-                        .size(12)
-                        .style(move |_| text::Style { color: Some(yellow) }),
-                ]
-                .spacing(0)
-                .into(),
+                text(prog.clone())
+                    .font(iced::Font::MONOSPACE)
+                    .size(12)
+                    .style(move |_| text::Style { color: Some(yellow) })
+                    .into(),
             );
         }
 
@@ -2287,46 +2320,40 @@ impl App {
             .into()
         });
 
-        // Spike: the completion picker over the pane - the menu-selection list
-        // path 1 wants, drawn with the shape TabExpansion2's answers have:
-        // name, kind, module. The first row is the selection. Static content;
-        // the real picker would answer from the engine's own TabExpansion2.
-        let picker: Option<Element<Message>> = self.spike_picker.then(|| {
+        // The completion picker: the engine's own TabExpansion2 answers for
+        // the token at the end of the input. Up/Down move, Enter inserts,
+        // Esc closes - the mock's behaviour on real data.
+        let picker: Option<Element<Message>> = (!self.picker_items.is_empty()).then(|| {
             let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
-            let rows = [
-                ("Get-PfxCertificate", "Cmdlet", "Microsoft.PowerShell.Security"),
-                ("Get-PfxData", "Cmdlet", "Microsoft.PowerShell.Security"),
-                ("Get-Process", "Cmdlet", "Microsoft.PowerShell.Management"),
-                ("Get-PSBreakpoint", "Cmdlet", "Microsoft.PowerShell.Utility"),
-                ("Get-PSCallStack", "Cmdlet", "Microsoft.PowerShell.Utility"),
-                ("Get-PSDrive", "Cmdlet", "Microsoft.PowerShell.Management"),
-            ];
-            let items: Vec<Element<Message>> = rows
+            let items: Vec<Element<Message>> = self
+                .picker_items
                 .iter()
-                .map(|(name, kind, module)| {
-                    let selected = *name == "Get-Process";
+                .enumerate()
+                .map(|(i, name)| {
+                    let selected = i == self.picker_sel;
                     let marker = if selected { "\u{25b8} " } else { "  " };
                     let color = if selected {
                         iced::Color::WHITE
                     } else {
                         iced::Color::from_rgb8(0xcc, 0xcc, 0xcc)
                     };
-                    text(format!(
-                        "{marker}{name:<22}{kind:<9}{module}"
-                    ))
-                    .font(iced::Font::MONOSPACE)
-                    .size(12)
-                    .style(move |_| text::Style { color: Some(color) })
-                    .into()
+                    text(format!("{marker}{name}"))
+                        .font(iced::Font::MONOSPACE)
+                        .size(12)
+                        .style(move |_| text::Style { color: Some(color) })
+                        .into()
                 })
                 .collect();
             container(
                 column![
-                    text("TabExpansion2 - SPIKE MOCK (token: Get-P)")
-                        .size(11)
-                        .style(move |_| text::Style { color: Some(dim) }),
+                    text(format!(
+                        "TabExpansion2 - token: {}",
+                        input_token(&self.console_input)
+                    ))
+                    .size(11)
+                    .style(move |_| text::Style { color: Some(dim) }),
                     column(items).spacing(1),
-                    text("Tab completes, arrows move, Enter inserts - the look only")
+                    text("Up/Down move, Enter inserts, Esc closes")
                         .size(11)
                         .style(move |_| text::Style { color: Some(dim) }),
                 ]
@@ -2347,26 +2374,38 @@ impl App {
             .into()
         });
 
-        // Spike: the Ctrl+R search prompt pinned above the input, as the record
-        // stream's own history search: what was typed, the match it landed on.
-        let search_row: Option<Element<Message>> = self.spike_records.then(|| {
+        // Ctrl+R reverse search over the command history: the query is typed
+        // into the input itself, the newest match shows here, Enter accepts,
+        // Esc restores the draft.
+        let search_row: Option<Element<Message>> = self.searching.then(|| {
             let blue = iced::Color::from_rgb8(0x61, 0xaf, 0xef);
             let white = iced::Color::from_rgb8(0xcc, 0xcc, 0xcc);
             let dim = iced::Color::from_rgb8(0x76, 0x76, 0x76);
-            row![
+            let mut r = row![
                 text("(reverse-i-search)")
                     .size(12)
                     .style(move |_| text::Style { color: Some(blue) }),
-                text("\\proj")
+                text(format!("`{}': ", self.console_input))
                     .size(13)
                     .style(move |_| text::Style { color: Some(white) }),
-                text("Get-Process -Name pwsh | Select-Object Id, StartTime")
+            ];
+            let hint = match &self.search_match {
+                Some(m) => text(m.clone())
                     .size(12)
                     .style(move |_| text::Style { color: Some(dim) }),
-            ]
-            .spacing(6)
-            .align_y(iced::Alignment::Center)
-            .into()
+                None => text("(no match)".to_string())
+                    .size(12)
+                    .style(move |_| text::Style { color: Some(dim) }),
+            };
+            r = r
+                .push(hint)
+                .push(space::horizontal())
+                .push(
+                    text("Enter accepts, Esc cancels".to_string())
+                        .size(11)
+                        .style(move |_| text::Style { color: Some(dim) }),
+                );
+            r.spacing(6).align_y(iced::Alignment::Center).into()
         });
 
         let mut parts: Vec<Element<Message>> = vec![output.into()];
@@ -3202,6 +3241,58 @@ mod tests {
         assert_eq!(app.console_input, "second");
         let _ = app.update(Message::ConsoleHistoryDown);
         assert_eq!(app.console_input, "mid-typed", "the draft comes back");
+    }
+
+    #[test]
+    fn ctrl_r_search_finds_the_newest_match_and_enter_accepts_it() {
+        let (mut app, _) = App::new();
+        submit(&mut app, "Get-Process");
+        submit(&mut app, "Get-ChildItem *.rs");
+        let _ = app.update(Message::ConsoleSearchToggle);
+        assert!(app.searching);
+        let _ = app.update(Message::ConsoleInputChanged("child".into()));
+        assert_eq!(app.search_match.as_deref(), Some("Get-ChildItem *.rs"));
+        let _ = app.update(Message::ConsoleSubmitted);
+        assert_eq!(app.console_input, "Get-ChildItem *.rs");
+        assert!(!app.searching, "Enter accepts and leaves the search");
+        assert_eq!(app.console_history.len(), 2, "accepting is not submitting");
+    }
+
+    #[test]
+    fn search_cancel_restores_the_draft() {
+        let (mut app, _) = App::new();
+        submit(&mut app, "first");
+        let _ = app.update(Message::ConsoleInputChanged("draft".into()));
+        let _ = app.update(Message::ConsoleSearchToggle);
+        let _ = app.update(Message::ConsoleInputChanged("ch".into()));
+        let _ = app.update(Message::MenuClose); // Esc cancels the search
+        assert!(!app.searching);
+        assert_eq!(app.console_input, "draft");
+        assert!(app.search_match.is_none());
+    }
+
+    #[test]
+    fn apply_completion_replaces_the_typed_token() {
+        assert_eq!(input_token("foo bar"), "bar");
+        assert_eq!(input_token("Get-Pro"), "Get-Pro");
+        assert_eq!(input_token(""), "");
+        assert_eq!(apply_completion("Get-Pro", "Get-Process"), "Get-Process");
+        assert_eq!(apply_completion("dir Get-Pro", "Get-Process"), "dir Get-Process");
+        // No token at the end (trailing space): nothing to replace, it appends.
+        assert_eq!(apply_completion("Get-Pro ", "Get-Process"), "Get-Pro Get-Process");
+    }
+
+    #[test]
+    fn history_match_is_case_insensitive_and_prefers_the_newest() {
+        let h = vec![
+            "alpha".to_string(),
+            "BETA gamma".to_string(),
+            "alpha2".to_string(),
+        ];
+        assert_eq!(history_match(&h, "AL").as_deref(), Some("alpha2"));
+        assert_eq!(history_match(&h, "beta").as_deref(), Some("BETA gamma"));
+        assert_eq!(history_match(&h, ""), None);
+        assert_eq!(history_match(&h, "zzz"), None);
     }
 
     #[test]

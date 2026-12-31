@@ -97,8 +97,25 @@ One harness lesson for later: matching a window by pid alone catches winit's
 tiny helper windows - the first run photographed a 16x16 ghost. The shot must
 be size-checked (>= 400x300) as well.
 
-## Ruling owed
+## Ruling (31 December 2026)
 
-The owner picks a placement (1, 2, or reject all three) and whether the picker
-floats or pins. Until then the branch stays a look-only record; `main` never
-sees any of it.
+The owner reviewed the six shots on the spike branch and ruled:
+
+- **term-tab is the placement** - the switcher sharing the record pane's slot.
+  He asked for a shot with the terminal tab selected, showing the terminal.
+- **term-split is too busy; term-replace is awful.** Instead of choosing between
+  them, the View menu carries per-pane visibility; his names for the panes are
+  **Script / Command / Console**.
+- **The picker is in "no matter what other choices we make".**
+- **The records entry (progress block + Ctrl+R) is "another must add".**
+
+The functional version followed on `feature/command-pane`: picker wired to the
+engine's own `TabExpansion2`, live progress block fed by real Progress records
+(settling into the stream on completion), Ctrl+R over the model's existing
+`console_history`, a real Command/Console switcher with View toggles, and the
+Console pane a labelled placeholder - the pseudoconsole probe was not run, and
+the pane says so. The harness there is `harness\console_shots.ps1`
+(`command.png`, `console.png` - the terminal-tab-selected shot he asked for).
+
+`main` still never sees the spike branch; this branch is the throwaway record,
+the feature branch carries the working version.
