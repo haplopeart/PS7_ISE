@@ -302,7 +302,7 @@ its own - one `git push` from being installable, and the first `emerge` is the c
 done: `haplopeart/homebrew-ps7ise` carries `Formula/ps7ise.rb` and it was verified on real macOS hardware on
 29 December 2026. The `.dmg` cask draft that used to sit in `packaging/homebrew/Casks/` was removed - never
 tested, and the tap never carried a `Casks/` folder - and the formula's `test` block, fixed to match the
-installed bundle name, owes its first `brew test` pass on the next Mac session.
+installed bundle name, passed `brew test ps7ise` on real hardware on 30 December 2026.
 
 What each first submission needs is an account that only the project owner can create: GitHub for winget
 (done, the PR is open), Chocolatey, OBS, snapcraft, Launchpad. One channel is blocked by something other than

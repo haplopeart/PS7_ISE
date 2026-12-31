@@ -43,5 +43,4 @@ prebuilt-binary formula is tap-only territory; the tap is the channel.
 
 A personal tap has no CI, so the check is hardware: `brew install --build-from-source`, then `brew test
 ps7ise` (bundle structure, Mach-O ARM64 executable), then launch it once. 2.3.5 was hand-tested on real macOS
-hardware on 29 December 2026; the formula's `test` block was fixed afterwards to match the installed bundle
-name and has not been run yet - its first pass is owed on the next Mac session.
+hardware on 29 December 2026, and the fixed `test` block passed `brew test ps7ise` on 30 December 2026.
