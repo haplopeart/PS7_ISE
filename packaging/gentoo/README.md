@@ -8,9 +8,11 @@ source tree.
 
 Publishing a prebuilt binary is not by itself what keeps this out of the main tree: `app-shells/pwsh-bin`
 installs Microsoft's own GitHub payload and `app-editors/vscode` installs Chromium's, both in the main tree
-today. What the main tree asks for that this project cannot give is a maintainer to adopt it, plus a source
-build of the engine being possible at all - here that means cargo plus an offline NuGet restore of a package
-nobody mirrors (`docs/packaging-channels.md`). An overlay is the honest route, it is ours to publish, and
+today. What the main tree asks for that this project cannot give is a maintainer to adopt it. Source
+buildability is the next question a reviewer asks, and the answer is the one `app-shells/pwsh-bin` gives: the
+engine needs cargo plus a NuGet restore of `Microsoft.PowerShell.SDK`, which no distribution mirrors, so
+Microsoft ships binaries for it and this package ships the same payload (`docs/packaging-channels.md`). An
+overlay is the honest route, it is ours to publish, and
 this ebuild copies those two: the `amd64? ( … ) arm64? ( … )` `SRC_URI` and `REQUIRED_USE` from `pwsh-bin`,
 the `optfeature` / `newicon` / `QA_PREBUILT` handling of an unpacked vendor payload from `vscode`.
 
@@ -27,9 +29,10 @@ printf '[ps7ise]\nlocation = /var/db/repos/ps7ise\n' | sudo tee /etc/portage/rep
 emerge -av app-editors/ps7ise-bin
 ```
 
-A fresh overlay has no `Manifest`, so either generate one (`ebuild /var/db/repos/ps7ise/app-editors/ps7ise-bin/ps7ise-bin-<version>.ebuild manifest`)
-or let Portage fetch and verify against the ebuild's own digests. Portage will tell you which it wants; a
-missing `Manifest` is a fetch complaint, not a broken recipe.
+This folder ships a `Manifest` beside the ebuilds, and it has to: Portage treats a missing one as a fetch
+failure, not a warning - `ebuild ... fetch` on an overlay without one exits 1 with `Manifest not found`
+(proven in a `gentoo/stage3` container, 30 December 2026). If a copy ever drops it, regenerate with
+`ebuild /var/db/repos/ps7ise/app-editors/ps7ise-bin/ps7ise-bin-<version>.ebuild manifest`.
 
 ## Publish it as its own overlay
 
