@@ -9,7 +9,7 @@
 .PREREQUISITES
     - choco.exe on PATH (Chocolatey CLI)
     - A Chocolatey API key from https://community.chocolatey.org/account/apikey
-    - The 2.3.4 release must already be published on GitHub (so the asset URL exists)
+    - The current release must already be published on GitHub (so the asset URL exists)
 
 .PARAMETER ApiKey
     Your Chocolatey API key. If not provided, will prompt securely.
